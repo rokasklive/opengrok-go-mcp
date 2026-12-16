@@ -6,6 +6,29 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.7.1] - 2026-12-16
+
+### Fixed
+
+- Search tools reject unknown explicit project scopes with `UNKNOWN_PROJECT`
+  when the server has a known project list, including when project selection is
+  optional. Update requests that use retired or misspelled project names.
+- Search results whose indexed line is beyond the end of a fetched file keep
+  the indexed hit and return a file-level citation with `STALE_SEARCH_HIT`.
+  Hits with uncertain project attribution emit `ATTRIBUTION_UNCERTAIN` and omit
+  source links and context windows.
+- Compact code search still returns `UNKNOWN_FIELD` for `max_results` and now
+  suggests `page_size` in the structured error and text response.
+
+### Security
+
+- Upgraded the CI and release toolchain to Go 1.27.5 and `golang.org/x/net` to
+  v0.64.0 to address advisories reported by the pinned vulnerability scan.
+
+### Changed
+
+- Updated the MCP Go SDK to v1.9.0.
+
 ### Removed
 
 - Repository-only clutter with no runtime effect: vendored Spec Kit commands for

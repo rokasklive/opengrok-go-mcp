@@ -95,7 +95,7 @@ Add to `~/.claude.json` under `mcpServers`, or run `claude mcp add`:
       "command": "go",
       "args": [
         "run",
-        "github.com/rokasklive/opengrok-go-mcp/cmd/opengrok-go-mcp@v0.7.0"
+        "github.com/rokasklive/opengrok-go-mcp/cmd/opengrok-go-mcp@v0.7.1"
       ],
       "env": {
         "OPENGROK_MCP_BASE_URL": "https://your-opengrok-host/source/api/v1"
@@ -122,7 +122,7 @@ Add to `opencode.json`:
       "command": [
         "go",
         "run",
-        "github.com/rokasklive/opengrok-go-mcp/cmd/opengrok-go-mcp@v0.7.0"
+        "github.com/rokasklive/opengrok-go-mcp/cmd/opengrok-go-mcp@v0.7.1"
       ],
       "environment": {
         "OPENGROK_MCP_BASE_URL": "https://your-opengrok-host/source/api/v1"
@@ -142,7 +142,7 @@ Add to `.codex/config.toml` in the project root or `~/.codex/config.toml`:
 ```toml
 [[mcp_servers]]
 name = "opengrok"
-command = ["go", "run", "github.com/rokasklive/opengrok-go-mcp/cmd/opengrok-go-mcp@v0.7.0"]
+command = ["go", "run", "github.com/rokasklive/opengrok-go-mcp/cmd/opengrok-go-mcp@v0.7.1"]
 
 [mcp_servers.env]
 OPENGROK_MCP_BASE_URL = "https://your-opengrok-host/source/api/v1"
