@@ -214,7 +214,12 @@ func (v *compactValidator) validate(params *mcp.CallToolParamsRaw) (ToolErrorBod
 		}
 	}
 	if len(unknownFields) > 0 {
-		return unknownFieldBody(operation, unknownFields[0], op.fieldNames()), true
+		field := unknownFields[0]
+		body := unknownFieldBody(operation, field, op.fieldNames())
+		if params.Name == "opengrok_search" && operation == "code" && field == "max_results" {
+			body.Suggestion = "Use `page_size` for `operation=code`. `max_results` is only supported by `operation=read`."
+		}
+		return body, true
 	}
 
 	return ToolErrorBody{}, false

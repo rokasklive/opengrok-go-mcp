@@ -22,7 +22,9 @@ Compact tools publish the enabled operations' fields at the top level. A field
 that applies to only some operations starts its description with the operations
 that accept it. For example, with `opengrok_search`, use `page_size` to cap results
 per page. Use `max_results` with `operation=read` to cap matches selected for file
-context below `page_size`.
+context below `page_size`. If a code search receives `max_results`, it returns
+`UNKNOWN_FIELD` and suggests using `page_size` in both the structured error and
+the error text.
 
 **Project scoping** is controlled by three mutually exclusive fields:
 

@@ -6,6 +6,11 @@ change before a stable release.
 
 ## Search And Discovery
 
+- **Compact search fields depend on the operation.** The top-level schema can
+  show `max_results` when `operation=read` is available. If you send it with
+  `operation=code`, the server returns `UNKNOWN_FIELD` and suggests
+  `page_size` to limit results per page.
+
 - **Multi-project result attribution is heuristic.** OpenGrok search results
   provide paths rather than a distinct project field. The server attributes
   results using the longest matching requested project prefix; when none

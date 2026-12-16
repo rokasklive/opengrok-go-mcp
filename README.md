@@ -27,6 +27,7 @@ It turns OpenGrok into a safer code-intelligence surface for LLM agents:
 
 - capability-gated tools that only appear when the backing OpenGrok feature works
 - paginated search and file reads with stable cursors
+- compact code search errors that point callers from `max_results` to `page_size`
 - source citations with file-level links and warnings when a fetched file no
   longer contains the indexed line
 - warnings for broad, heuristic, truncated, or best-effort results (`warnings[]`
