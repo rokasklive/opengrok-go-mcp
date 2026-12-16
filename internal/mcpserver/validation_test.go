@@ -82,6 +82,41 @@ func TestErrValidationClasses(t *testing.T) {
 	}
 }
 
+func TestCompactSearchResultLimitArguments(t *testing.T) {
+	clientSession, _ := compactTestServer(t, allCapabilities())
+	call := func(operation, field string) *mcp.CallToolResult {
+		t.Helper()
+		result, err := clientSession.CallTool(t.Context(), &mcp.CallToolParams{
+			Name:      "opengrok_search",
+			Arguments: map[string]any{"operation": operation, "query": "ExampleEntity", field: 5},
+		})
+		if err != nil {
+			t.Fatalf("CallTool with operation %q and field %q: %v", operation, field, err)
+		}
+		return result
+	}
+
+	result := call("code", "max_results")
+	body := mustToolErrorBody(t, result)
+	if body.ErrorCode != codeUnknownField || body.Message != `Unknown field "max_results" for operation "code".` {
+		t.Fatalf("unexpected validation error: %+v", body)
+	}
+	want := "Use `page_size` for `operation=code`. `max_results` is only supported by `operation=read`."
+	if body.Suggestion != want {
+		t.Errorf("suggestion = %q, want %q", body.Suggestion, want)
+	}
+	if got := toolResultText(result); !strings.Contains(got, want) {
+		t.Errorf("error text = %q, want it to contain %q", got, want)
+	}
+
+	if result := call("code", "page_size"); result.IsError {
+		t.Errorf("code with page_size failed: %s", toolResultText(result))
+	}
+	if result := call("read", "max_results"); result.IsError {
+		t.Errorf("read with max_results failed: %s", toolResultText(result))
+	}
+}
+
 // TestMissingRequiredFieldFlagsUnknownFields reproduces the offset/limit report:
 // opengrok_read has no offset/limit (pagination is cursor-based). When a call
 // both omits a required field and passes unknown ones, the missing-required
