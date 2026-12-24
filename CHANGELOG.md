@@ -16,6 +16,19 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `FIRST_MATCH_ONLY` when a file contains more matches, and
   `LINE_NUMBER_UNKNOWN` when a position could not be found (#58).
 - Citation titles of file-level results no longer end in `:0`.
+- Queries copied from code, such as `map[string]any`, `fmt.Errorf(` or
+  `git commit --allow-empty`, are now searched as exact phrases instead of
+  failing with `QUERY_PARSER_FAILED` or matching their words separately. This
+  includes single tokens with punctuation: `http.Client` now finds that text, not
+  every line with `http`, `.` or `Client`. Deliberate Lucene syntax is still
+  sent as written, except that `!word`, boosts (`word^2`), unknown field names and
+  wildcards across a dot or hyphen (`strings.Trim*`, which never matched) now
+  count as code, as does a space after `type:`, `date:` or `project:` unless a
+  range or, in history mode, a date follows. A leading `*` next to another word is
+  a pointer (`return *param`): write `cursor AND *Service` for a wildcard. Write
+  `-"10"` to exclude a number of one or two digits. New warning:
+  `LOOSE_WORD_SEARCH` when a query is sent as written and its words, or the parts
+  of a name such as `http.Client`, match separately (#59).
 
 ## [0.7.1] - 2026-12-16
 

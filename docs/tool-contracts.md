@@ -190,8 +190,9 @@ Concrete error conditions that must fail with a clear message:
   `get_file_context`.
 - **OpenGrok query parser failures** — upstream search `400` responses map to
   `QUERY_PARSER_FAILED` when the query parser rejected the syntax. The
-  suggestion should point to slash-delimited regex (`/.../`), quoted phrases,
-  and wildcard caveats instead of reporting a generic upstream HTTP failure.
+  suggestion should point to quoting text copied from code, slash-delimited
+  regex (`/.../`), and wildcard caveats instead of reporting a generic upstream
+  HTTP failure.
 
 Error messages must be actionable: tell the agent *why* the call failed and
 what to try next.
@@ -215,7 +216,8 @@ should be interpreted.
 | Code | Meaning |
 |---|---|
 | `PAGE_SIZE_TRUNCATED` | The page's files hold more matching lines than `page_size` (or search-and-read `max_results`); the rest follow via `next_cursor` |
-| `AUTO_QUOTED_QUERY` | Bare multi-word query auto-wrapped in quotes |
+| `AUTO_QUOTED_QUERY` | Bare multi-word query, or text that looks like code, auto-wrapped in quotes |
+| `LOOSE_WORD_SEARCH` | Query sent as written, with words or parts of a name that match separately |
 | `DATE_IGNORED_OUTSIDE_HISTORY` | `date:` ignored outside history mode |
 | `HIGH_HIT_COUNT` | `total_hits` above advisory threshold |
 | `SORT_UNSUPPORTED` | Requested sort not supported server-side |
@@ -234,13 +236,46 @@ should be interpreted.
 
 Live warning triggers:
 
-- **Auto-quoting of bare multi-word queries.** When a query looks like a plain
-  phrase and `tokenized=true` is not set and no Lucene syntax is detected, the
-  server wraps it in quotes and emits a warning. The phrase match is the default
-  and usually the most precise result for code; the warning is informational, not
-  a correction. Agents should inspect the returned hits before setting
-  `tokenized=true`, which is only for broader independent-term (bag-of-words)
-  matching — not a routine "opt out".
+- **Auto-quoting of bare multi-word queries and code.** When `tokenized=true` is
+  not set and no Lucene syntax is detected, the server wraps a query of several
+  words, or a single token with punctuation such as `map[string]any` or
+  `http.Client`, in quotes and emits a warning. It escapes quotes and backslashes
+  inside. These count as Lucene syntax:
+  - a field (`full:`, `defs:`, `refs:`, `path:`, `hist:`, `type:`, `date:`,
+    `project:`) directly followed by its value, or a standalone `AND`, `OR` or
+    `NOT`
+  - when the rest of the query is also valid Lucene: a word with a leading `+` or
+    `-`, a quoted phrase, `/regex/`, wildcard within one word (`foo*`), fuzzy term
+    (`foo~`), backslash escape, or a space between a field and its value. After
+    `type:`, `date:` and `project:` the space is only accepted before a range, or
+    before a date in `history` mode
+
+  A lone `*` is sent as written too and matches every file. In `history` mode it
+  shows only one commit per file. To list the commits of a file, set `path_prefix`
+  and search for something they all contain, such as the year (`2026`).
+
+  Some signs of code outweigh these. A leading `*` next to other words is a
+  pointer (`return *param`); write `cursor AND *Service` for a wildcard. A leading
+  `+` or `-` does not count before a number of one or two digits (`return -1`;
+  write `-"10"`), or when the query has a backtick or a standalone symbol such as
+  `=`, `|` or `#`. Text between slashes next to other words is a path
+  (`GET /api/`) unless the query has regex syntax such as `/a.*b/`.
+
+  Some modes differ, because OpenGrok indexes them by name or path component.
+  `definition` sends a single token as written, and `reference` a qualified name
+  such as `Service.Search` or `Service::Search`. `path` sends a single token as written, and several
+  words too if they contain any of `" + - : * ?` or a boolean operator.
+
+  The phrase match is the default and usually the most precise result for code;
+  the warning is informational, not a correction. Agents should inspect the
+  returned hits before setting `tokenized=true`, which is only for broader
+  independent-term (bag-of-words) matching — not a routine "opt out".
+- **Loose word searches.** In a query sent as written, neighbouring words that no
+  operator joins (`git commit -m`) and the parts of a name with punctuation
+  (`http.Client -path:test`) match separately. `LOOSE_WORD_SEARCH` says so and how
+  to search for the literal text instead, or, in `definition` and `reference`
+  mode, for the last part of the name. It is not emitted in `path` mode, or for
+  `tokenized=true`, which asks for this.
 - **`date:` misuse outside history mode.** `date:` constraints are only
   meaningful in OpenGrok history mode. In other modes they are ignored and a
   warning is emitted.
