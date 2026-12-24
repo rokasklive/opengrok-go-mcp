@@ -32,11 +32,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `path_exclude` now leaves out what its description promises. A plain word such as
   `test` excludes every path with a name that contains it, not only names equal to
   it. Values with a slash, such as `internal/mcpserver`, no longer fail with
-  `QUERY_PARSER_FAILED`. Values such as `_test.go` and `*.go` now work, and none can
-  add Lucene syntax to the query. It also works in definition, reference and
-  history mode, where OpenGrok searched for the exclusion as text. New warning:
-  `PATH_EXCLUDE_MATCHES_PROJECT` when a value also matches the project name and so
-  leaves out the whole project (#60).
+  `QUERY_PARSER_FAILED`. Extensions and patterns such as `.go`, `*.pb.go` and
+  `_test.go` now work, and apart from a `/regex/` no value is read as Lucene syntax.
+  It also works in definition, reference and history mode, where OpenGrok searched
+  for the exclusion as text. New warning: `PATH_EXCLUDE_MATCHES_PROJECT` when a value
+  also matches a project name and so leaves out the whole project (#60).
 
 ## [0.7.1] - 2026-12-16
 

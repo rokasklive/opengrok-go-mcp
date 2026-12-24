@@ -34,16 +34,21 @@ together with `path_prefix`.
 
 - **FR-001** Match a plain word anywhere within a file or directory name.
 - **FR-002** Match a value with a slash or dot as whole names in order. Treat a
-  leading dot as a hidden name or a file extension.
+  leading dot as a hidden name or a file extension. An extension does not match a
+  directory with the same name.
 - **FR-003** Support `*` and `?` within a name. When a pattern spans several names,
-  require each of them.
-- **FR-004** Escape all other Lucene syntax.
+  require each of them, and keep names without a wildcard next to each other.
+- **FR-004** Accept a `/regex/` for one name. Escape all other Lucene syntax.
 - **FR-005** Send exclusions in the query in full-text and path mode, and in
   OpenGrok's path field in the other modes. A regex path keeps working.
 - **FR-006** Emit `PATH_EXCLUDE_MATCHES_PROJECT` when a value matches the name of a
-  searched project, because OpenGrok paths start with it.
+  searched project, because OpenGrok paths start with it. Name every such project,
+  also when all known projects are searched.
+- **FR-007** When OpenGrok rejects a leading wildcard, repeat the search once with a
+  regex, and send later searches that way directly.
 
 ## Success criteria
 
-- No value causes `QUERY_PARSER_FAILED`.
+- No value except an invalid regex causes `QUERY_PARSER_FAILED`, also on servers
+  that reject a leading wildcard.
 - Search and search-and-read leave out the same paths, on every page.

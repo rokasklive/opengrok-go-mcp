@@ -221,116 +221,228 @@ func queryHasDateField(query string) bool {
 }
 
 var (
-	// pathPart is a part of a path as OpenGrok indexes it. Names are split at
-	// dots, except for the leading dot of a hidden name.
-	pathPart = regexp.MustCompile(`(?:^|/)\.[^/.]+|[^/.]+`)
-	// termEscaper leaves * and ? alone, because they are allowed in exclusions.
-	termEscaper = regexp.MustCompile(`[\\+\-!():^\[\]"{}~&|]`)
-	regexPath   = regexp.MustCompile(`^/[^/]+/$`)
+	// regexPath is a path that OpenGrok reads as a regex. As an exclusion it
+	// must also have regexSyntax, because /vendor/ is more likely a directory.
+	regexPath    = regexp.MustCompile(`^/[^/]+/$`)
+	regexSyntax  = regexp.MustCompile(`\.[*+?]|[(\[{|\\]`)
+	regexSpecial = regexp.MustCompile(`[^\pL\pN_*?]`)
+	// wildcardSpecial leaves out * and ?, because exclusions may use them.
+	wildcardSpecial = regexp.MustCompile(`[\\+\-!():^\[\]"{}~&|]`)
+	parentDirs      = regexp.MustCompile(`^(?:\.{1,2}/)+`)
+	pathOr          = regexp.MustCompile(`\bOR\b|\|\|`)
 )
 
 // applyPathExclude adds the space-separated exclusions in pathExclude to a
 // search. Only full text accepts field names in the query. In other modes
 // OpenGrok would search for the text "path:", so they go to the path field,
-// which is also the query in path mode. OpenGrok reads that field as a regex
-// only when it ends with a slash, so an empty regex keeps one working.
-func applyPathExclude(query, pathPrefix, pathExclude, mode string) (newQuery, newPathPrefix string) {
-	queryIsRegex, prefixIsRegex := regexPath.MatchString(query), regexPath.MatchString(pathPrefix)
+// which is also the query in path mode.
+//
+// asRegex writes wildcards as regexes, for an OpenGrok that rejects a leading
+// wildcard.
+func applyPathExclude(query, pathPrefix, pathExclude, mode string, asRegex bool) (newQuery, newPathPrefix string) {
+	var terms []string
+	hasRegex := false
 	for _, value := range strings.Fields(pathExclude) {
-		for _, term := range pathExcludeTerms(value) {
-			switch opengrok.Mode(mode) {
-			case opengrok.ModeFullText:
-				query += " -path:" + term
-			case opengrok.ModePath:
-				query += " -" + term
-			default:
-				pathPrefix += " -" + term
+		for _, clauses := range pathExclusions(value) {
+			parts := make([]string, len(clauses))
+			for i, clause := range clauses {
+				parts[i] = clause.term(asRegex)
+				hasRegex = hasRegex || strings.HasPrefix(parts[i], "/")
 			}
+			term := parts[0]
+			if len(parts) > 1 {
+				term = "(+" + strings.Join(parts, " +") + ")"
+			}
+			terms = append(terms, term)
 		}
 	}
-	if strings.TrimSpace(pathExclude) != "" {
-		if queryIsRegex && mode == string(opengrok.ModePath) {
-			query += " -//"
-		}
-		if prefixIsRegex && strings.Contains(pathPrefix, " ") {
-			pathPrefix += " -//"
-		}
+	if len(terms) == 0 {
+		return query, pathPrefix
 	}
-	return query, strings.TrimSpace(pathPrefix)
+	switch opengrok.Mode(mode) {
+	case opengrok.ModeFullText:
+		return query + " -path:" + strings.Join(terms, " -path:"), pathPrefix
+	case opengrok.ModePath:
+		return excludeFromPath(query, terms, hasRegex), pathPrefix
+	default:
+		return query, excludeFromPath(pathPrefix, terms, hasRegex)
+	}
 }
 
-// excludedProject finds a project that pathExclude leaves out completely,
-// because OpenGrok paths start with the project name.
-func excludedProject(pathExclude string, projects []string) (value, project string) {
-	for _, value := range strings.Fields(strings.ToLower(pathExclude)) {
-		for _, term := range pathExcludeTerms(value) {
-			for _, project := range projects {
-				name := strings.ToLower(project)
-				if phrase, ok := strings.CutPrefix(term, `"`); ok {
-					if strings.Contains("."+name+".", "."+strings.TrimSuffix(phrase, `"`)+".") {
-						return value, project
-					}
-					continue
-				}
-				patterns := strings.Split(strings.TrimSuffix(strings.TrimPrefix(term, "(+"), ")"), " +")
-				if !slices.ContainsFunc(patterns, func(pattern string) bool {
-					return !slices.ContainsFunc(strings.Split(name, "."), func(part string) bool {
-						matched, _ := path.Match(pattern, part)
-						return matched
-					})
-				}) {
-					return value, project
-				}
-			}
+// excludeFromPath adds exclusions to a query for the path field. OpenGrok only
+// accepts a regex there when the whole query starts and ends with a slash, so
+// one with a regex gets a first term that matches every path and an empty last
+// one. Other slashes must then be escaped, which OpenGrok does itself otherwise.
+func excludeFromPath(query string, terms []string, hasRegex bool) string {
+	isRegex := regexPath.MatchString(query)
+	if hasRegex && !isRegex {
+		query = strings.ReplaceAll(query, "/", `\/`)
+		if pathOr.MatchString(query) {
+			query = "(" + query + ")"
 		}
+		query = strings.TrimSpace("/.*/ " + query)
 	}
-	return "", ""
+	query += " -" + strings.Join(terms, " -")
+	if hasRegex || isRegex {
+		query += " -//"
+	}
+	return strings.TrimSpace(query)
 }
 
-// pathExcludeTerms translates one exclusion to Lucene terms for the path field.
-// A plain word matches any name that contains it. With a slash or a dot, whole
-// names must match in order, because a phrase cannot hold wildcards.
-func pathExcludeTerms(value string) []string {
-	value = strings.Trim(value, `"`)
-	if strings.Trim(value, "/.*?") == "" {
+// pathClause is a part of an exclusion that OpenGrok can match by itself: names
+// that follow each other, a single name with wildcards, or a regex for a name.
+type pathClause struct {
+	names []string
+	regex string
+}
+
+func (c pathClause) isWildcard() bool {
+	return len(c.names) == 1 && strings.ContainsAny(c.names[0], "*?")
+}
+
+// term writes the clause as Lucene syntax.
+func (c pathClause) term(asRegex bool) string {
+	switch {
+	case c.regex != "":
+		return c.regex
+	case c.isWildcard() && asRegex:
+		pattern := regexSpecial.ReplaceAllString(c.names[0], `\$0`)
+		return "/" + strings.NewReplacer("*", ".*", "?", ".").Replace(pattern) + "/"
+	case c.isWildcard():
+		return wildcardSpecial.ReplaceAllString(c.names[0], `\$0`)
+	}
+	var phrase strings.Builder
+	for i, name := range c.names {
+		switch {
+		case i == 1 && c.names[0] == ".":
+			phrase.WriteByte(' ') // ". go" is an extension, ".go" a hidden name
+		case i > 0 && name != "." && c.names[i-1] != ".":
+			phrase.WriteByte('/')
+		}
+		phrase.WriteString(name)
+	}
+	return `"` + phraseEscaper.Replace(phrase.String()) + `"`
+}
+
+// matches reports whether the clause matches within the given names.
+func (c pathClause) matches(names []string) bool {
+	switch {
+	case c.regex != "":
+		pattern, err := regexp.Compile("^(?:" + strings.Trim(c.regex, "/") + ")$")
+		return err == nil && slices.ContainsFunc(names, pattern.MatchString)
+	case c.isWildcard():
+		return slices.ContainsFunc(names, func(name string) bool {
+			matched, _ := path.Match(c.term(false), name)
+			return matched
+		})
+	}
+	for i := range names {
+		if len(names)-i >= len(c.names) && slices.Equal(names[i:i+len(c.names)], c.names) {
+			return true
+		}
+	}
+	return false
+}
+
+// pathExclusions translates one path_exclude value. A path is left out if all
+// clauses of any returned exclusion match it.
+func pathExclusions(value string) [][]pathClause {
+	if strings.Trim(value, `"/.*?`) == "" {
 		return nil
 	}
-	wildcard := strings.ContainsAny(value, "*?")
+	if regexPath.MatchString(value) && regexSyntax.MatchString(value) {
+		return [][]pathClause{{{regex: value}}}
+	}
+	value = strings.ToLower(strings.Trim(value, `"`)) // like the index
 	if !strings.ContainsAny(value, "/.") {
-		term := termEscaper.ReplaceAllString(value, `\$0`)
-		if !wildcard {
-			term = "*" + term + "*"
+		if !strings.ContainsAny(value, "*?") {
+			value = "*" + value + "*"
 		}
-		return []string{term}
+		return [][]pathClause{{{names: []string{value}}}}
 	}
 
-	names := strings.Trim(strings.TrimPrefix(value, "./"), "/")
-	// ".go" is either a hidden name or a file extension.
-	extension, dotted := strings.CutPrefix(names, ".")
-	dotted = dotted && !strings.Contains(names, "/")
-	if !wildcard && !strings.HasPrefix(names, "_") && !strings.HasPrefix(names, "-") {
-		terms := []string{`"` + phraseEscaper.Replace(names) + `"`}
-		if dotted {
-			terms = append(terms, `"`+phraseEscaper.Replace(extension)+`"`)
-		}
-		return terms
+	value = parentDirs.ReplaceAllString(value, "")
+	inOneName := !strings.Contains(value, "/")
+	if inOneName && strings.ContainsAny(value[:1], "_-") {
+		value = "*" + value // "_test.go" is the end of a name
 	}
+	exclusions := [][]pathClause{pathClauses(value)}
+	if inOneName && value[0] == '.' {
+		// ".go" is a hidden name or an extension, but ".git*" only the former.
+		if extension := pathClauses("*" + value); len(extension) == 1 && !extension[0].isWildcard() {
+			exclusions = append(exclusions, extension)
+		}
+	}
+	return exclusions
+}
 
-	// "_test.go" is the end of a name: require each part, in any order.
-	if dotted {
-		names = extension
+// pathClauses splits a pattern into clauses, because a phrase cannot hold
+// wildcards. OpenGrok cannot require clauses to follow each other.
+func pathClauses(pattern string) []pathClause {
+	var clauses []pathClause
+	var phrase []string
+	endPhrase := func() {
+		if len(phrase) > 1 || len(phrase) == 1 && phrase[0] != "." {
+			clauses = append(clauses, pathClause{names: phrase})
+		}
+		phrase = nil
 	}
-	if !wildcard {
-		names = "*" + names
-	}
-	var parts []string
-	for _, part := range pathPart.FindAllString(names, -1) {
-		if part = strings.TrimPrefix(part, "/"); strings.Trim(part, "*?") != "" {
-			parts = append(parts, termEscaper.ReplaceAllString(part, `\$0`))
+	for _, name := range pathNames(pattern) {
+		if !strings.ContainsAny(name, "*?") {
+			phrase = append(phrase, name)
+			continue
+		}
+		endPhrase()
+		if strings.Trim(name, "*?") != "" {
+			clauses = append(clauses, pathClause{names: []string{name}})
 		}
 	}
-	if len(parts) == 1 {
-		return parts
+	endPhrase()
+	return clauses
+}
+
+// pathNames splits a path as OpenGrok indexes it: at slashes and dots, with
+// each dot as a name of its own. The leading dot of a hidden name stays.
+func pathNames(value string) []string {
+	var names []string
+	for value != "" {
+		if value[0] == '/' {
+			value = value[1:]
+			continue
+		}
+		end := len(value)
+		if i := strings.IndexAny(value[1:], "/."); i >= 0 {
+			end = i + 1
+		}
+		names = append(names, value[:end])
+		value = value[end:]
+		if strings.HasPrefix(value, ".") {
+			names = append(names, ".")
+			value = value[1:]
+		}
 	}
-	return []string{"(+" + strings.Join(parts, " +") + ")"}
+	return names
+}
+
+// excludedProjects finds the projects that pathExclude leaves out completely,
+// because OpenGrok paths start with the project name, and the values that do so.
+func excludedProjects(pathExclude string, projects []string) (values, excluded []string) {
+	for _, value := range strings.Fields(pathExclude) {
+		exclusions := pathExclusions(value)
+		for _, project := range projects {
+			names := pathNames(strings.ToLower(project))
+			if !slices.ContainsFunc(exclusions, func(clauses []pathClause) bool {
+				return !slices.ContainsFunc(clauses, func(clause pathClause) bool { return !clause.matches(names) })
+			}) {
+				continue
+			}
+			if !slices.Contains(values, value) {
+				values = append(values, value)
+			}
+			if !slices.Contains(excluded, project) {
+				excluded = append(excluded, project)
+			}
+		}
+	}
+	return values, excluded
 }

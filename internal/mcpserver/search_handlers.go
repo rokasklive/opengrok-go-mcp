@@ -18,22 +18,21 @@ func (s *Service) SearchCode(ctx context.Context, input SearchCodeInput) (Search
 
 	tokenized := input.Tokenized != nil && *input.Tokenized
 	normalized, autoQuoted, loose := normalizeCodeQuery(input.Query, mode, tokenized)
-	finalQuery, pathPrefix := applyPathExclude(normalized, input.PathPrefix, input.PathExclude, mode)
 
 	responseMode, err := s.resolveResponseMode(input.ResponseMode)
 	if err != nil {
-		return emptySearchOutput(mode, finalQuery), err
+		return emptySearchOutput(mode, normalized), err
 	}
 
 	return s.search(ctx, searchRequest{
 		project:          input.Project,
 		projects:         input.Projects,
-		query:            finalQuery,
+		query:            normalized,
 		userQuery:        strings.TrimSpace(input.Query),
 		autoQuoted:       autoQuoted,
 		loose:            loose,
 		mode:             mode,
-		pathPrefix:       pathPrefix,
+		pathPrefix:       input.PathPrefix,
 		pathExclude:      input.PathExclude,
 		fileType:         input.FileType,
 		pageSize:         input.PageSize,

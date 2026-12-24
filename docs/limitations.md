@@ -79,10 +79,16 @@ change before a stable release.
 
 - **`path_exclude` works on names, not on the raw path.** OpenGrok splits a path
   at slashes and dots. A value with a slash or dot therefore needs whole names:
-  `server/query` does not exclude `mcpserver/query.go`. In a pattern such as
-  `internal/*_test.go`, each part must occur somewhere in the path, in any order.
-  Paths start with the project name, so `mcp` leaves out all of `opengrok-go-mcp`;
-  `PATH_EXCLUDE_MATCHES_PROJECT` says so when the search names its projects.
+  `server/query` does not exclude `mcpserver/query.go`, while `client.go` also
+  excludes `x.client.go`. OpenGrok cannot require a name with a wildcard to be next
+  to another one, so `mock*.go` also leaves out every Go file in a `mocks` directory,
+  and `internal/*_test.go` those at any depth. Paths start with the project name, so
+  `mcp` leaves out all of `opengrok-go-mcp`. `PATH_EXCLUDE_MATCHES_PROJECT` says so,
+  unless all projects are searched and the server does not know their names.
+
+- **OpenGrok before 1.4 rejects a leading wildcard by default.** When that makes a
+  search with `path_exclude` fail, the server repeats it once with a regex, and uses
+  the regex from then on.
 
 - **Phrase matches can lack a position.** For many phrases with punctuation,
   such as `"if err != nil {"`, OpenGrok returns one entry per file without a

@@ -6,6 +6,7 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/rokasklive/opengrok-go-mcp/internal/cursor"
@@ -21,7 +22,7 @@ type searchRequest struct {
 	loose           bool   // true when normalizeCodeQuery found Lucene syntax that matches words separately
 	mode            string
 	pathPrefix      string
-	pathExclude     string // as given by the caller; pathPrefix and query already apply it
+	pathExclude     string // search applies it to query or pathPrefix
 	fileType        string
 	pageSize        int
 	cursor          string
@@ -48,6 +49,9 @@ type searchRequest struct {
 }
 
 func (s *Service) search(ctx context.Context, req searchRequest) (SearchOutput, error) {
+	query, pathPrefix := req.query, req.pathPrefix
+	req.query, req.pathPrefix = applyPathExclude(query, pathPrefix, req.pathExclude, req.mode, false)
+
 	if err := validateResponseMode(req.responseMode); err != nil {
 		return emptySearchOutput(req.mode, req.query), err
 	}
@@ -91,7 +95,7 @@ func (s *Service) search(ctx context.Context, req searchRequest) (SearchOutput, 
 		maxHitsPerFile = state.MaxHitsPerFile
 	}
 
-	result, err := s.backend.Search(ctx, opengrok.SearchRequest{
+	backendRequest := opengrok.SearchRequest{
 		Projects:   projects,
 		Query:      req.query,
 		Mode:       opengrok.Mode(req.mode),
@@ -99,7 +103,23 @@ func (s *Service) search(ctx context.Context, req searchRequest) (SearchOutput, 
 		FileType:   req.fileType,
 		Limit:      pageSize,
 		Offset:     offset,
-	})
+	}
+	// OpenGrok before 1.4 rejects a leading wildcard by default, but accepts the
+	// same exclusion as a regex. That form is not the default because it needs
+	// a much longer query in the path field.
+	regexRequest := backendRequest
+	regexRequest.Query, regexRequest.PathPrefix = applyPathExclude(query, pathPrefix, req.pathExclude, req.mode, true)
+	hasWildcards := regexRequest.Query != backendRequest.Query || regexRequest.PathPrefix != backendRequest.PathPrefix
+	if hasWildcards && s.wildcardsRejected.Load() {
+		backendRequest, hasWildcards = regexRequest, false
+	}
+	result, err := s.backend.Search(ctx, backendRequest)
+	if hasWildcards && isQueryParserStatus(err) && s.unsupportedModeError(req.mode) == nil {
+		if retried, retryErr := s.backend.Search(ctx, regexRequest); retryErr == nil {
+			result, err = retried, nil
+			s.wildcardsRejected.Store(true)
+		}
+	}
 	if err != nil {
 		if isQueryParserStatus(err) {
 			// OpenGrok answers 400 both for a malformed query and for a search
@@ -190,11 +210,20 @@ func (s *Service) search(ctx context.Context, req searchRequest) (SearchOutput, 
 		warnings.add(warnLooseWordSearch, "Sent the query as written. Words that no operator joins, and the parts of a name with punctuation such as http.Client, were matched separately: "+
 			"a result line may contain only one of them. -word and NOT word leave out files that contain that word. "+advice)
 	}
-	if value, name := excludedProject(req.pathExclude, projects); name != "" {
+	searched := projects
+	if len(searched) == 0 {
+		searched = s.cfg.Projects // every project; empty if they are unknown
+	}
+	if values, names := excludedProjects(req.pathExclude, searched); len(names) > 0 {
+		more := ""
+		if len(names) > maxNamedFiles {
+			more = fmt.Sprintf(" and %d more", len(names)-maxNamedFiles)
+			names = names[:maxNamedFiles]
+		}
 		warnings.add(warnPathExcludeProject, fmt.Sprintf(
-			"path_exclude %q also matches the project name %q, so nothing from that project is returned. "+
-				"To leave out only part of it, use a whole directory or file name with a slash or dot, such as test/ or main_test.go.",
-			value, name,
+			"path_exclude (%s) also matches the names of whole projects, so nothing from them is returned: %s%s. "+
+				"To leave out only part of a project, use a whole directory or file name with a slash or dot, such as test/ or main_test.go.",
+			quotedList(values), quotedList(names), more,
 		))
 	}
 	if req.userQuery != "" && req.mode != string(opengrok.ModeHistory) && queryHasDateField(req.userQuery) {
@@ -278,6 +307,14 @@ func (s *Service) search(ctx context.Context, req searchRequest) (SearchOutput, 
 		Diagnostics:   s.searchDiagnostics(offset, result.Start, pageSize),
 		Expansion:     expansion,
 	}, nil
+}
+
+func quotedList(items []string) string {
+	quoted := make([]string, len(items))
+	for i, item := range items {
+		quoted[i] = strconv.Quote(item)
+	}
+	return strings.Join(quoted, ", ")
 }
 
 // unsupportedModeError returns a capability error when the requested search

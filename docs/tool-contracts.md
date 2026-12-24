@@ -73,10 +73,15 @@ search and search-and-read. It works in every mode, together with `path_prefix`:
 |---|---|
 | `test` | Every path with a file or directory name that contains `test`, such as `query_test.go` |
 | `internal/mcpserver`, `vendor/` | Paths with these whole names in this order |
-| `server.go`, `.go` | Files with this whole name or extension |
+| `server.go`, `.go`, `*.pb.go` | Files with this whole name or extension |
+| `.github`, `.git*` | Hidden files and directories |
 | `*_test.go`, `_test.go`, `mock*` | Paths matching the pattern, where `*` and `?` stay within one name |
+| `/.*(test\|mock).*/` | Paths with a name that the regex matches completely |
 
-Letter case is ignored. Values are never read as Lucene syntax.
+A name here is a part between slashes and dots, as in OpenGrok's index. Letter
+case is ignored, except in a regex. Apart from a regex, values are never read as
+Lucene syntax. A value between slashes counts as a regex only if it contains regex
+syntax: `/vendor/` is a directory.
 
 **Compatibility rule:** adding a *required* input field to an existing tool is
 a breaking change. New inputs must be optional with a safe default. Removing
@@ -230,7 +235,7 @@ should be interpreted.
 | `PAGE_SIZE_TRUNCATED` | The page's files hold more matching lines than `page_size` (or search-and-read `max_results`); the rest follow via `next_cursor` |
 | `AUTO_QUOTED_QUERY` | Bare multi-word query, or text that looks like code, auto-wrapped in quotes |
 | `LOOSE_WORD_SEARCH` | Query sent as written, with words or parts of a name that match separately |
-| `PATH_EXCLUDE_MATCHES_PROJECT` | A `path_exclude` value matches the name of a searched project, so nothing from it is returned |
+| `PATH_EXCLUDE_MATCHES_PROJECT` | A `path_exclude` value matches the names of searched projects, so nothing from them is returned |
 | `DATE_IGNORED_OUTSIDE_HISTORY` | `date:` ignored outside history mode |
 | `HIGH_HIT_COUNT` | `total_hits` above advisory threshold |
 | `SORT_UNSUPPORTED` | Requested sort not supported server-side |
