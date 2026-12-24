@@ -23,6 +23,8 @@ func (s *Service) SearchAndRead(ctx context.Context, input SearchAndReadInput) (
 		return SearchAndReadOutput{}, err
 	}
 
+	// A page often holds several lines of the same file; fetch each file once.
+	fetched := make(map[fileKey]fileFetchResult)
 	searchOutput, err := s.search(ctx, searchRequest{
 		project:         input.Project,
 		projects:        input.Projects,
@@ -45,6 +47,7 @@ func (s *Service) SearchAndRead(ctx context.Context, input SearchAndReadInput) (
 		allowAllProjects: input.AllowAllProjects != nil && *input.AllowAllProjects,
 		responseMode:     responseMode,
 		contextBudget:    input.ContextBudget,
+		fetched:          fetched,
 	})
 	if err != nil {
 		return SearchAndReadOutput{}, err
@@ -62,12 +65,6 @@ func (s *Service) SearchAndRead(ctx context.Context, input SearchAndReadInput) (
 
 	results := searchOutput.Results
 
-	// A page often holds several lines of the same file; fetch each file once.
-	type fileRead struct {
-		content string
-		err     error
-	}
-	reads := make(map[string]fileRead)
 	readResults := make([]SearchAndReadResult, 0, len(results))
 	warnings := newWarningSet()
 	failedReads := 0
@@ -77,11 +74,11 @@ func (s *Service) SearchAndRead(ctx context.Context, input SearchAndReadInput) (
 			readResults = append(readResults, compoundSearchHit(result, ResultContext{}))
 			continue
 		}
-		key := result.Project + "\x00" + result.FilePath
-		read, ok := reads[key]
+		key := fileKey{project: result.Project, filePath: result.FilePath}
+		read, ok := fetched[key]
 		if !ok {
 			read.content, read.err = s.backend.FileContent(ctx, result.Project, result.FilePath)
-			reads[key] = read
+			fetched[key] = read
 		}
 		if read.err != nil {
 			failedReads++

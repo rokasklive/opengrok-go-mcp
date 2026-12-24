@@ -226,6 +226,8 @@ should be interpreted.
 | `STALE_SEARCH_HIT` | One or more indexed lines are past EOF in fetched source. Those hits have no source window and link to the file. |
 | `ATTRIBUTION_UNCERTAIN` | One or more hits have uncertain project attribution. Those hits have no source window or links. |
 | `CONTEXT_WINDOW_CAPPED` | Search-and-read context windows were capped at 500 lines |
+| `FIRST_MATCH_ONLY` | OpenGrok matched a phrase per file, not per line. Each file is listed once, at its first match, and at least one file contains more. |
+| `LINE_NUMBER_UNKNOWN` | One or more hits have `line_number` 0 and no usable snippet. The file matches, but the position is unknown. Their citations link to the file. |
 | `EXPANSION_BUDGET_HIGH` | Auto-expanded context exceeds ~50% of page payload; use economy profile or `expand_context=false` |
 | `NO_DEFINITION_FOUND` | Symbol definition missing in compound search |
 | `BEST_EFFORT_IMPLEMENTATION` | Implementation search is heuristic |

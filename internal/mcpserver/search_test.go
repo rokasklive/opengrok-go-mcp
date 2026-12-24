@@ -997,6 +997,7 @@ func TestExpandResultContextsRecoversBackendPanic(t *testing.T) {
 			context.Background(),
 			results,
 			testConfig().BudgetTiers.Default,
+			make(map[fileKey]fileFetchResult),
 			newWarningSet(),
 		)
 		done <- diagnostics

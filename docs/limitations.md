@@ -60,6 +60,19 @@ change before a stable release.
   agents should still inspect `query` and `warnings` (or legacy `warning`) in
   the response.
 
+- **Phrase matches can lack a position.** For many phrases with punctuation,
+  such as `"if err != nil {"`, OpenGrok returns one entry per file without a
+  line number or source text. The server reads those files and searches for the
+  phrase itself, ignoring case and whitespace as OpenGrok does. Search looks in
+  at most `OPENGROK_MCP_MAX_EXPANDED_FILES` files per page (default 5, or the
+  limit of the chosen `context_budget`), and context expansion shares that
+  limit. Search-and-read covers every file on the page, because it reads them
+  all anyway. Only the first match in each file is returned;
+  `FIRST_MATCH_ONLY` says when there are more. A hit keeps `line_number` 0 and
+  adds `LINE_NUMBER_UNKNOWN` when its file is over the limit, cannot be read, or
+  has changed since it was indexed, and for proximity (`"a b"~5`), wildcard and
+  regex queries that OpenGrok did not place.
+
 - **Structured contract fields.** Failed tool calls return `error_code` in MCP
   structured error content; successful responses carry `warnings[]` with machine-
   readable codes. Prefer these over parsing prose in `message` or `warning`.

@@ -37,6 +37,9 @@ type searchRequest struct {
 	allowAllProjects bool
 	responseMode     string
 	contextBudget    string
+	// fetched is set by callers that read every file on the page anyway. It
+	// lifts the file limit on locating hits, and receives the files read here.
+	fetched map[fileKey]fileFetchResult
 }
 
 func (s *Service) search(ctx context.Context, req searchRequest) (SearchOutput, error) {
@@ -192,6 +195,11 @@ func (s *Service) search(ctx context.Context, req searchRequest) (SearchOutput, 
 		warnings.add(warnHighHitCount, msg)
 	}
 
+	fetched, maxFiles := req.fetched, -1
+	if fetched == nil {
+		fetched, maxFiles = make(map[fileKey]fileFetchResult), budget.MaxExpandedFiles
+	}
+	hits = s.locatePhraseHits(ctx, hits, project, req, maxFiles, fetched, warnings)
 	results := s.results(hits, project, req.symbol, s.includeLinks(req.includeLinks), warnings)
 
 	totalHits := result.TotalHits
@@ -211,7 +219,7 @@ func (s *Service) search(ctx context.Context, req searchRequest) (SearchOutput, 
 	// Without this, expand_context had no effect at all under the economy
 	// profile, where compact is the default response mode.
 	if req.expandContext && (req.responseMode != "compact" || req.expandContextSet) {
-		results, expansion = s.expandResultContextsWithDiagnostics(ctx, results, budget, warnings)
+		results, expansion = s.expandResultContextsWithDiagnostics(ctx, results, budget, fetched, warnings)
 		maybeWarnExpansionBudget(warnings, expansion, results)
 	}
 

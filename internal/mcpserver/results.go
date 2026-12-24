@@ -137,11 +137,13 @@ type fileFetchResult struct {
 }
 
 func (s *Service) expandResultContexts(ctx context.Context, results []Result, budget config.BudgetValues) []Result {
-	expanded, _ := s.expandResultContextsWithDiagnostics(ctx, results, budget, newWarningSet())
+	expanded, _ := s.expandResultContextsWithDiagnostics(ctx, results, budget, make(map[fileKey]fileFetchResult), newWarningSet())
 	return expanded
 }
 
-func (s *Service) expandResultContextsWithDiagnostics(ctx context.Context, results []Result, budget config.BudgetValues, warnings *warningSet) ([]Result, *ExpansionDiagnostics) {
+// expandResultContextsWithDiagnostics attaches source context to results. Files
+// already in fetched are reused and count towards the file limit.
+func (s *Service) expandResultContextsWithDiagnostics(ctx context.Context, results []Result, budget config.BudgetValues, fetched map[fileKey]fileFetchResult, warnings *warningSet) ([]Result, *ExpansionDiagnostics) {
 	diagnostics := &ExpansionDiagnostics{
 		Requested:        len(results),
 		FetchConcurrency: s.contextFetchConcurrency(),
@@ -156,49 +158,31 @@ func (s *Service) expandResultContextsWithDiagnostics(ctx context.Context, resul
 	}
 	diagnostics.SkippedResults = len(results) - eligibleResults
 
-	fileGroups := make(map[fileKey][]int)
-	orderedKeys := make([]fileKey, 0, eligibleResults)
-	for i, r := range results[:eligibleResults] {
+	seen := make(map[fileKey]bool)
+	var missing []fileKey
+	for _, r := range results[:eligibleResults] {
 		if r.AttributionUncertain || r.LineNumber <= 0 {
 			continue
 		}
 		key := fileKey{project: r.Project, filePath: r.FilePath}
-		if _, ok := fileGroups[key]; !ok {
-			orderedKeys = append(orderedKeys, key)
+		if seen[key] {
+			continue
 		}
-		fileGroups[key] = append(fileGroups[key], i)
-	}
-	if budget.MaxExpandedFiles >= 0 && len(orderedKeys) > budget.MaxExpandedFiles {
-		diagnostics.SkippedFiles = len(orderedKeys) - budget.MaxExpandedFiles
-		orderedKeys = orderedKeys[:budget.MaxExpandedFiles]
-	}
-	if len(orderedKeys) == 0 {
-		diagnostics.SkippedResults = len(results)
-		return results, diagnostics
-	}
-
-	jobs := make(chan fileKey)
-	ch := make(chan fileFetchResult, len(orderedKeys))
-	workerCount := min(diagnostics.FetchConcurrency, len(orderedKeys))
-	for range workerCount {
-		go func() {
-			for key := range jobs {
-				ch <- s.fetchExpandedFile(ctx, key)
-			}
-		}()
-	}
-	go func() {
-		defer close(jobs)
-		for _, key := range orderedKeys {
-			jobs <- key
+		seen[key] = true
+		if _, ok := fetched[key]; !ok {
+			missing = append(missing, key)
 		}
-	}()
-
-	fileContents := make(map[fileKey]string, len(orderedKeys))
-	for range orderedKeys {
-		r := <-ch
-		if r.err == nil {
-			fileContents[r.key] = r.content
+	}
+	if budget.MaxExpandedFiles >= 0 {
+		if allowed := max(0, budget.MaxExpandedFiles-len(fetched)); len(missing) > allowed {
+			diagnostics.SkippedFiles = len(missing) - allowed
+			missing = missing[:allowed]
+		}
+	}
+	s.fetchFiles(ctx, missing, fetched)
+	for key := range seen {
+		if file, ok := fetched[key]; ok && file.err == nil {
+			diagnostics.FetchedFiles++
 		}
 	}
 
@@ -208,11 +192,11 @@ func (s *Service) expandResultContextsWithDiagnostics(ctx context.Context, resul
 			continue
 		}
 		key := fileKey{project: result.Project, filePath: result.FilePath}
-		content, ok := fileContents[key]
-		if !ok {
+		file, ok := fetched[key]
+		if !ok || file.err != nil {
 			continue
 		}
-		window, _, stale := s.searchHitWindow(result, content, budget.ContextBefore, budget.ContextAfter)
+		window, _, stale := s.searchHitWindow(result, file.content, budget.ContextBefore, budget.ContextAfter)
 		if stale {
 			warnings.addStaleSearchHit()
 		}
@@ -222,7 +206,6 @@ func (s *Service) expandResultContextsWithDiagnostics(ctx context.Context, resul
 			diagnostics.ExpandedContextBytes += len(window.Content)
 		}
 	}
-	diagnostics.FetchedFiles = len(fileContents)
 	diagnostics.SkippedResults = len(results) - diagnostics.ExpandedResults
 
 	return results, diagnostics
@@ -243,6 +226,30 @@ func (s *Service) searchHitWindow(result *Result, content string, before, after 
 		}
 	}
 	return window, capped, stale
+}
+
+// fetchFiles reads keys with bounded concurrency and stores each outcome,
+// failures included, in fetched.
+func (s *Service) fetchFiles(ctx context.Context, keys []fileKey, fetched map[fileKey]fileFetchResult) {
+	jobs := make(chan fileKey)
+	ch := make(chan fileFetchResult, len(keys))
+	for range min(s.contextFetchConcurrency(), len(keys)) {
+		go func() {
+			for key := range jobs {
+				ch <- s.fetchExpandedFile(ctx, key)
+			}
+		}()
+	}
+	go func() {
+		defer close(jobs)
+		for _, key := range keys {
+			jobs <- key
+		}
+	}()
+	for range keys {
+		r := <-ch
+		fetched[r.key] = r
+	}
 }
 
 func (s *Service) fetchExpandedFile(ctx context.Context, key fileKey) (result fileFetchResult) {
