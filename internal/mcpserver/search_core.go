@@ -18,6 +18,7 @@ type searchRequest struct {
 	query           string
 	userQuery       string // trimmed, pre-normalization user query; used for warnings. Empty on the symbol path.
 	autoQuoted      bool   // true when normalizeCodeQuery wrapped the query in quotes
+	loose           bool   // true when normalizeCodeQuery found Lucene syntax that matches words separately
 	mode            string
 	pathPrefix      string
 	fileType        string
@@ -174,7 +175,16 @@ func (s *Service) search(ctx context.Context, req searchRequest) (SearchOutput, 
 	}
 
 	if req.autoQuoted {
-		warnings.add(warnAutoQuotedQuery, "Matched multi-word query as an exact phrase — the default, and usually the most precise result for code. Review these hits before changing; set tokenized:true only if you specifically need broader independent-term (bag-of-words) matching.")
+		msg := "Matched the query as an exact phrase, punctuation included — the default, and usually the most precise result for code. Review these hits before changing; set tokenized:true only if you specifically need broader independent-term (bag-of-words) matching."
+		if result.TotalHits == 0 {
+			msg = "Nothing contains the query as an exact phrase, punctuation included. Try a shorter part of it, such as one identifier. If you meant Lucene syntax, join the parts with AND; the wildcards * and ? only work within one word, as in Trim*. Set tokenized:true only if you specifically need broader independent-term (bag-of-words) matching."
+		}
+		warnings.add(warnAutoQuotedQuery, msg)
+	}
+	if req.loose {
+		warnings.add(warnLooseWordSearch, "Read the query as Lucene syntax because of a quote, wildcard, backslash, leading + or -, or field name in it. "+
+			"Its other words were matched separately, so a result line may contain only one of them; -word leaves out files that contain that word. "+
+			"To find literal text, put all of it in double quotes and write any quote or backslash inside as \\\" or \\\\.")
 	}
 	if req.userQuery != "" && req.mode != string(opengrok.ModeHistory) && queryHasDateField(req.userQuery) {
 		warnings.add(warnDateIgnored, "date: is only valid in history mode and was ignored in this search.")
@@ -192,7 +202,7 @@ func (s *Service) search(ctx context.Context, req searchRequest) (SearchOutput, 
 	}
 	if result.TotalHits > searchWarnThreshold {
 		msg := fmt.Sprintf("Query returned %d hits. Consider narrowing with path_prefix, file_type, or a more specific query.", result.TotalHits)
-		if req.userQuery != "" && !req.autoQuoted && isMultiWord(req.userQuery) {
+		if req.userQuery != "" && !req.autoQuoted && !req.loose && isMultiWord(req.userQuery) {
 			msg += fmt.Sprintf(" For an exact phrase, wrap it in quotes: %q.", req.userQuery)
 		}
 		warnings.add(warnHighHitCount, msg)

@@ -19,6 +19,7 @@ type WarningFields struct {
 const (
 	warnPageSizeTruncated    = "PAGE_SIZE_TRUNCATED"
 	warnAutoQuotedQuery      = "AUTO_QUOTED_QUERY"
+	warnLooseWordSearch      = "LOOSE_WORD_SEARCH"
 	warnDateIgnored          = "DATE_IGNORED_OUTSIDE_HISTORY"
 	warnHighHitCount         = "HIGH_HIT_COUNT"
 	warnSortUnsupported      = "SORT_UNSUPPORTED"

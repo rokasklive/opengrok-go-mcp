@@ -2,45 +2,103 @@
 
 package mcpserver
 
-import "strings"
+import (
+	"regexp"
+	"strings"
 
-// luceneOperatorChars are characters whose presence signals the caller is using
-// Lucene query syntax intentionally; we leave such queries untouched.
-const luceneOperatorChars = `"+-:*?`
+	"github.com/rokasklive/opengrok-go-mcp/internal/opengrok"
+)
 
-// normalizeCodeQuery wraps a multi-word query in double quotes for exact-phrase
-// matching, unless the caller opted out via tokenized or the query already
-// carries Lucene operator syntax. It returns the (possibly trimmed) query and
-// reports autoQuoted=true only when it actually wrapped the query, so callers
-// can surface a visible note.
-func normalizeCodeQuery(query string, tokenized bool) (string, bool) {
+// The patterns below read a query in which the parts that may hold any text
+// have been replaced by placeholders: \x01 for a backslash escape, \x00 for a
+// quoted phrase or a /regex/.
+var (
+	queryEscape = regexp.MustCompile(`\\[^\pL\pN_\s]`)
+	queryPhrase = regexp.MustCompile(`"[^"]*"`)
+	queryRegex  = regexp.MustCompile(`(^|[\s(:+-])/[^\s/](?:[^/]*[^\s/])?/($|[\s)])`)
+
+	plainWord = regexp.MustCompile(`^[\pL\pN_]+$`)
+
+	// OpenGrok's documented fields. Any other name before a colon is code:
+	// OpenGrok would search a field that does not exist and find nothing.
+	queryField   = regexp.MustCompile(`(?:^|\s)[+\-!(]*(?:full|defs|refs|path|hist|type|date|project):[^\s:=]`)
+	queryBoolean = regexp.MustCompile(`(?:^|[\s(])(?:AND|OR|NOT)(?:[\s(]|$)`)
+
+	// queryTerm is a term Lucene can parse. Its operators are only taken as
+	// intended when queryOperator also finds one in a place where code rarely
+	// has it, so "(s *Service)" is code and "Pay* -test" is not. A wildcard with
+	// a dot or hyphen, such as "*http.Client", is code too: OpenGrok splits text
+	// there, so it could never match.
+	queryTerm     = regexp.MustCompile(`^[+-]?\(*[+-]?(?:\x00|[*?]*[\pL\pN_\x01][\pL\pN_\x01*?]*|[\pL\pN_\x01][\pL\pN_\x01.-]*)(?:~[\d.]*)?(?:\^[\d.]+)?\)*$`)
+	queryOperator = regexp.MustCompile(`[\x00\x01]|[\pL\pN_][*?~]|(?:^|\s)[+-]\(*[\pL_*]`)
+
+	queryGroup = regexp.MustCompile(`([:+-])(?:\([^()]*\)|[\[{][^\]}]*[\]}])`)
+
+	phraseEscaper = strings.NewReplacer(`\`, `\\`, `"`, `\"`)
+)
+
+// normalizeCodeQuery decides whether a query is Lucene syntax or text copied
+// from code. Code is returned as one quoted phrase, with autoQuoted set, because
+// its punctuation would otherwise fail to parse or act as operators. Escaping
+// it instead does not work: OpenGrok then matches the pieces separately.
+//
+// Lucene syntax is returned as written. loose is set when that makes OpenGrok
+// match several words separately although nothing in the query asks for it.
+func normalizeCodeQuery(query, mode string, tokenized bool) (normalized string, autoQuoted, loose bool) {
 	trimmed := strings.TrimSpace(query)
-	if tokenized || trimmed == "" {
-		return trimmed, false
+	if tokenized || trimmed == "" || plainWord.MatchString(trimmed) {
+		return trimmed, false, false
 	}
-	if !isMultiWord(trimmed) {
-		return trimmed, false
+	// Definitions are indexed as bare names and paths by component, so a single
+	// token such as Service.Search or internal/*_test.go works best unquoted.
+	if !isMultiWord(trimmed) && (mode == string(opengrok.ModeDefinition) || mode == string(opengrok.ModePath)) {
+		return trimmed, false, false
 	}
-	if strings.ContainsAny(trimmed, luceneOperatorChars) {
-		return trimmed, false
+
+	shape := queryEscape.ReplaceAllString(trimmed, "\x01")
+	shape = queryPhrase.ReplaceAllString(shape, "\x00")
+	shape = queryRegex.ReplaceAllString(shape, "${1}\x00${2}")
+	if !isLuceneQuery(shape) {
+		return `"` + phraseEscaper.Replace(trimmed) + `"`, true, false
 	}
-	if hasBooleanOperator(trimmed) {
-		return trimmed, false
-	}
-	return `"` + trimmed + `"`, true
+	return trimmed, false, matchesWordsSeparately(shape)
 }
 
-// hasBooleanOperator reports whether the query contains a standalone uppercase
-// Lucene boolean token (AND, OR, NOT). It matches whitespace-delimited tokens
-// only, so ordinary words like "Android" do not count.
-func hasBooleanOperator(query string) bool {
-	for _, field := range strings.Fields(query) {
-		switch field {
-		case "AND", "OR", "NOT":
-			return true
+// isLuceneQuery reports whether the shape of a query, as described above, is
+// deliberate Lucene syntax. A field or a boolean operator is enough. Weaker
+// signs also occur in code, so they only count if every term can be parsed.
+func isLuceneQuery(shape string) bool {
+	if queryField.MatchString(shape) || queryBoolean.MatchString(shape) {
+		return true
+	}
+	terms := strings.Fields(shape)
+	onlyExcludes := true
+	for _, term := range terms {
+		if !queryTerm.MatchString(term) {
+			return false
+		}
+		onlyExcludes = onlyExcludes && strings.HasPrefix(term, "-")
+	}
+	// Lucene finds nothing for a query that only excludes, such as "-race".
+	if onlyExcludes || strings.Count(shape, "(") != strings.Count(shape, ")") {
+		return false
+	}
+	return queryOperator.MatchString(shape) || len(terms) == 1 && strings.ContainsAny(shape, "*?")
+}
+
+// matchesWordsSeparately reports whether a Lucene query has two or more terms
+// with nothing that says how to combine them.
+func matchesWordsSeparately(shape string) bool {
+	if queryBoolean.MatchString(shape) {
+		return false
+	}
+	bare := 0
+	for _, term := range strings.Fields(queryGroup.ReplaceAllString(shape, "${1}x")) {
+		if !strings.HasPrefix(term, "+") && !strings.HasPrefix(term, "-") && !queryField.MatchString(term) {
+			bare++
 		}
 	}
-	return false
+	return bare > 1
 }
 
 // isMultiWord reports whether the query contains more than one whitespace-

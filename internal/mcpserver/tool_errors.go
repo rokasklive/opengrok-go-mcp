@@ -105,13 +105,10 @@ func mapToolError(err error) ToolErrorBody {
 			details["path"] = status.Path
 		}
 		return ToolErrorBody{
-			ErrorCode: codeQueryParserFailed,
-			Message:   fmt.Sprintf("OpenGrok could not parse query %q.", queryErr.query),
-			Suggestion: fmt.Sprintf(
-				"OpenGrok could not parse %q. Wrap regex in `/.../`; quote phrases; `*` and `?` are wildcards, not regex; see opengrok://capabilities.",
-				queryErr.query,
-			),
-			Details: details,
+			ErrorCode:  codeQueryParserFailed,
+			Message:    fmt.Sprintf("OpenGrok could not parse query %q.", queryErr.query),
+			Suggestion: suggestionForStatus(codeQueryParserFailed),
+			Details:    details,
 		}
 	}
 
@@ -182,7 +179,7 @@ func isQueryParserStatus(err error) bool {
 func suggestionForStatus(code string) string {
 	switch code {
 	case codeQueryParserFailed:
-		return "Wrap regex in `/.../`; quote phrases; `*` and `?` are wildcards, not regex; see opengrok://capabilities."
+		return "Put text copied from code in quotes, as in `\"foo(\" AND bar`; wrap regex in `/.../`; `*` and `?` are wildcards, not regex; see opengrok://capabilities."
 	default:
 		return ""
 	}

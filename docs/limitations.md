@@ -53,12 +53,24 @@ change before a stable release.
   so a capped file does not reappear on later pages. The cursor carries the
   cap (like `page_size`), so later pages keep the value the walk started with.
 
-- **Query normalization is helpful but not semantic.** Bare multi-word code
-  queries are auto-quoted as exact phrases unless `tokenized=true` is set or the
-  query already appears to use Lucene syntax. The response warns when this
-  happens. This reduces noisy broad searches, but it does not infer user intent;
-  agents should still inspect `query` and `warnings` (or legacy `warning`) in
-  the response.
+- **Query normalization is helpful but not semantic.** Bare multi-word queries
+  and text that looks like code, such as `fmt.Errorf(`, are auto-quoted as exact
+  phrases unless `tokenized=true` is set or the query appears to use Lucene
+  syntax. The rules are in [tool-contracts.md](tool-contracts.md). Some text is
+  both valid Lucene and plausible code: in `git commit -m`, Lucene reads `-m` as
+  "without m". Such a query is sent as written, and `LOOSE_WORD_SEARCH` says that
+  its words were matched separately. A code snippet that contains a standalone
+  `AND`, `OR` or `NOT` or starts a word with an OpenGrok field name, such as
+  `type:string`, is also read as Lucene; quote it. Agents should still inspect
+  `query` and `warnings` (or legacy `warning`) in the response.
+
+- **A quoted phrase must match in full.** Auto-quoting `s.cfg.CacheEnabled` finds
+  that text only, not `cfg.CacheEnabled` or its separate words. When nothing
+  matches, the warning suggests a shorter part.
+
+- **`AND` applies to files, not lines.** `cursor AND secret` finds files that
+  contain both words and returns every line with either one. OpenGrok also
+  indexes `CursorSecret` as a single word, which neither word matches.
 
 - **Phrase matches can lack a position.** For many phrases with punctuation,
   such as `"if err != nil {"`, OpenGrok returns one entry per file without a
@@ -128,8 +140,9 @@ change before a stable release.
 
 - **Some Lucene syntax is mode-sensitive.** `date:` constraints only work in
   OpenGrok history mode; in other modes they are ignored and surfaced through a
-  warning. Wildcards (`*` and `?`) cannot be used inside quoted phrases and may
-  silently produce no OpenGrok matches. Use tokenized queries or unquoted Lucene
+  warning. Wildcards (`*` and `?`) cannot be used inside quoted phrases and only
+  work within one word: `Trim*` matches, but `strings.Trim*` cannot, so it is
+  searched as an exact phrase instead. Use tokenized queries or unquoted Lucene
   syntax when wildcard matching is required.
 
 - **Regex must use OpenGrok/Lucene regex syntax.** Bare regex-looking text such
