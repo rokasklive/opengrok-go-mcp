@@ -277,7 +277,8 @@ Do not commit a file that contains it.
 ## Security
 
 Avoid passing secrets as CLI flags. Use `OPENGROK_MCP_API_TOKEN` for OpenGrok auth;
-the server never logs token values.
+the server never logs token values. Do not put a login in an OpenGrok URL: the
+server refuses it, because those URLs appear in citations and logs.
 
 Operational caveats:
 

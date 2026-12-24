@@ -242,7 +242,6 @@ func (c *Config) RegisterFlags(fs *flag.FlagSet) error {
 	if fs == nil {
 		return errors.New("flag set is nil")
 	}
-
 	fs.StringVar(&c.Listen, "listen", c.Listen, "address for the MCP server to listen on")
 	fs.StringVar(&c.Transport, "transport", c.Transport, "MCP transport: stdio or http")
 	fs.StringVar(&c.OpenGrokAPIBaseURL, "base-url", c.OpenGrokAPIBaseURL, "OpenGrok address, with or without /api/v1")
@@ -253,6 +252,12 @@ func (c *Config) RegisterFlags(fs *flag.FlagSet) error {
 	fs.DurationVar(&c.WriteTimeout, "write-timeout", c.WriteTimeout, "server write timeout")
 	fs.StringVar(&c.LogLevel, "log-level", c.LogLevel, "log level")
 
+	// Usage output prints the defaults. Validate refuses a login, but comes later.
+	for _, name := range []string{"base-url", "web-base-url"} {
+		if f := fs.Lookup(name); strings.Contains(f.DefValue, "@") {
+			f.DefValue = ""
+		}
+	}
 	return nil
 }
 
@@ -349,6 +354,9 @@ func (c *Config) Validate() error {
 	c.OpenGrokWebBaseURL = strings.TrimSpace(c.OpenGrokWebBaseURL)
 	if c.OpenGrokAPIBaseURL == "" {
 		return errors.New("OPENGROK_MCP_BASE_URL is not set; it must be the address of OpenGrok (such as https://opengrok.example.com/source). The command \"opengrok-go-mcp setup <address>\" can save it for all clients instead")
+	}
+	if err := rejectURLLogin(c); err != nil {
+		return err
 	}
 	if err := validateHTTPURL("OPENGROK_MCP_BASE_URL", c.OpenGrokAPIBaseURL); err != nil {
 		return err

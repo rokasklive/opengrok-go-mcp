@@ -6,6 +6,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Security
+
+- **Breaking:** a login in an OpenGrok address, such as `https://user:password@host`, is refused, whether it comes from
+  `OPENGROK_MCP_BASE_URL`, `OPENGROK_MCP_WEB_BASE_URL`, the matching flags or the settings file. That form worked, but the
+  password was included in citation links returned to the agent, in the startup log and in usage output. Set
+  `OPENGROK_MCP_API_TOKEN` to `Basic <user>:<password>` instead, and change any password that was used this way.
+
 ### Added
 
 - `remaining_in_files` says how many results the files of a page have left, in searches and symbol lists. `total_hits_unit` comes directly
@@ -269,6 +276,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   which means one request to OpenGrok for each; beyond that the counts are minimums, with
   `truncated=true` and a `FILE_LIST_TRUNCATED` warning. `top_dirs` and `top_files` hold at
   most 50 entries each (#68).
+
 
 ## [0.7.1] - 2026-12-16
 
