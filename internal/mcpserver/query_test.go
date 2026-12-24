@@ -208,6 +208,12 @@ func TestNormalizeCodeQueryEscapesAndModes(t *testing.T) {
 			t.Errorf("normalizeCodeQuery(%q, %s, %t) = %q, want %q", tt.query, tt.mode, tt.tokenized, got, tt.want)
 		}
 	}
+	// A lone * matches everything.
+	for _, mode := range []string{"full_text", "definition", "reference", "path", "history"} {
+		if got, autoQuoted, loose := normalizeCodeQuery(" * ", mode, false); got != "*" || autoQuoted || loose {
+			t.Errorf("%s: got %q, autoQuoted = %t, loose = %t, want * unchanged", mode, got, autoQuoted, loose)
+		}
+	}
 	if _, _, loose := normalizeCodeQuery("http.Client Do", "full_text", true); loose {
 		t.Error("tokenized query was reported as loose, although the caller asked for that")
 	}

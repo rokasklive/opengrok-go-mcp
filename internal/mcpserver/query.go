@@ -72,7 +72,8 @@ func termPattern(word string) string {
 // match several words separately although nothing in the query asks for it.
 func normalizeCodeQuery(query, mode string, tokenized bool) (normalized string, autoQuoted, loose bool) {
 	trimmed := strings.TrimSpace(query)
-	if tokenized || trimmed == "" || plainWord.MatchString(trimmed) {
+	// A lone * matches everything.
+	if tokenized || trimmed == "" || trimmed == "*" || plainWord.MatchString(trimmed) {
 		return trimmed, false, false
 	}
 	shape := queryEscape.ReplaceAllString(trimmed, "\x01")

@@ -250,6 +250,10 @@ Live warning triggers:
     `type:`, `date:` and `project:` the space is only accepted before a range, or
     before a date in `history` mode
 
+  A lone `*` is sent as written too and matches every file. In `history` mode it
+  shows only one commit per file. To list the commits of a file, set `path_prefix`
+  and search for something they all contain, such as the year (`2026`).
+
   Some signs of code outweigh these. A leading `*` next to other words is a
   pointer (`return *param`); write `cursor AND *Service` for a wildcard. A leading
   `+` or `-` does not count before a number of one or two digits (`return -1`;
