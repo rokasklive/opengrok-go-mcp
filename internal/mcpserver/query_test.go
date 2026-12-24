@@ -49,7 +49,12 @@ func TestNormalizeCodeQuery(t *testing.T) {
 		{"#include <stdio.h>", quoted},
 		{"// see docs/a.md", quoted},
 		{"a / b / c", quoted},
-		{"char *p", quoted},
+		{"git commit --allow-empty -m", quoted},
+		{`git commit --allow-empty -m "msg"`, quoted},
+		{"func f(p *Service) error", quoted},
+		{"client *http.Client", quoted},
+		{"{ path: string }", quoted},
+		{"path: string, name: string", quoted},
 		{"(s *Service)", quoted},
 		{"def f(path:str)", quoted},
 		{"foo:bar", quoted},
@@ -70,6 +75,14 @@ func TestNormalizeCodeQuery(t *testing.T) {
 		{"defs:Foo bar", unchanged},
 		{"defs:(Foo OR Bar)", unchanged},
 		{"-path:legacy Foo", unchanged},
+		{"defs: Foo", unchanged},
+		{"path: internal -refs: Bar", unchanged},
+		{"date: [20230101 TO 20261231]", unchanged},
+		{"/a.*/ -/b.*/", unchanged},
+		{"Foo AND -Bar", unchanged},
+		{"Foo* || Bar", unchanged},
+		{"Foo AND defs:Bar AND Baz", unchanged},
+		{"NOT(Foo) AND Bar", unchanged},
 		{`"foo(" -path:"internal/x"`, unchanged},
 		{"date:[20230101 TO 20261231]", unchanged},
 		{"/norm.*Query/", unchanged},
@@ -94,6 +107,21 @@ func TestNormalizeCodeQuery(t *testing.T) {
 		{"Payment? Service", loose},
 		{`return "x"`, loose},
 		{`foo\( bar`, loose},
+		{"/a.*/ /b.*/ /c.*/", loose},
+		{"cursor *Service", loose},
+		{"char *p", loose},
+		// The parts of a name with punctuation match separately too.
+		{"http.Client -path:vendor", loose},
+		{"http.Client AND Foo", loose},
+		{"Foo +max-hits", loose},
+		{"$scope -test", loose},
+		{"+cursor, +secret", loose},
+		{"don't -test", loose},
+		{"C++ -java", loose},
+		// An operator joins only the terms next to it.
+		{"They are NOT lost", loose},
+		{"func main NOT test", loose},
+		{"Foo AND defs:Bar Baz", loose},
 	}
 	for _, tt := range tests {
 		t.Run(tt.query, func(t *testing.T) {
@@ -120,17 +148,28 @@ func TestNormalizeCodeQueryEscapesAndModes(t *testing.T) {
 	}{
 		{"map[string]any", "full_text", false, `"map[string]any"`},
 		{`Errorf("a\n", err)`, "full_text", false, `"Errorf(\"a\\n\", err)"`},
-		{"http.Client", "reference", false, `"http.Client"`},
+		{"NewClient(", "reference", false, `"NewClient("`},
 		{"fix(search): crash", "history", false, `"fix(search): crash"`},
 		// Definitions are indexed as bare names, and paths as components.
 		{"Service.Search", "definition", false, "Service.Search"},
 		{"internal/*_test.go", "path", false, "internal/*_test.go"},
+		{"internal/mcpserver -test", "path", false, "internal/mcpserver -test"},
+		{"*.go +server", "path", false, "*.go +server"},
+		{"internal/mcpserver query", "path", false, `"internal/mcpserver query"`},
+		{"Foo.Bar -test*", "definition", false, "Foo.Bar -test*"},
 		{"http.Client Do", "full_text", true, "http.Client Do"},
 	}
 	for _, tt := range tests {
-		if got, _, loose := normalizeCodeQuery(tt.query, tt.mode, tt.tokenized); got != tt.want || loose {
-			t.Errorf("normalizeCodeQuery(%q, %s, %t) = %q, loose = %t, want %q", tt.query, tt.mode, tt.tokenized, got, loose, tt.want)
+		if got, _, _ := normalizeCodeQuery(tt.query, tt.mode, tt.tokenized); got != tt.want {
+			t.Errorf("normalizeCodeQuery(%q, %s, %t) = %q, want %q", tt.query, tt.mode, tt.tokenized, got, tt.want)
 		}
+	}
+	if _, _, loose := normalizeCodeQuery("http.Client Do", "full_text", true); loose {
+		t.Error("tokenized query was reported as loose, although the caller asked for that")
+	}
+	// Quoting a qualified name would miss its uses through a variable.
+	if got, _, loose := normalizeCodeQuery("Service.Search", "reference", false); got != "Service.Search" || !loose {
+		t.Errorf("reference query = %q, loose = %t, want it unchanged and loose", got, loose)
 	}
 }
 

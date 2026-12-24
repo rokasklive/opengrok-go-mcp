@@ -217,7 +217,7 @@ should be interpreted.
 |---|---|
 | `PAGE_SIZE_TRUNCATED` | The page's files hold more matching lines than `page_size` (or search-and-read `max_results`); the rest follow via `next_cursor` |
 | `AUTO_QUOTED_QUERY` | Bare multi-word query, or text that looks like code, auto-wrapped in quotes |
-| `LOOSE_WORD_SEARCH` | Query sent as Lucene syntax, with two or more words that match separately |
+| `LOOSE_WORD_SEARCH` | Query sent as written, with words or parts of a name that match separately |
 | `DATE_IGNORED_OUTSIDE_HISTORY` | `date:` ignored outside history mode |
 | `HIGH_HIT_COUNT` | `total_hits` above advisory threshold |
 | `SORT_UNSUPPORTED` | Requested sort not supported server-side |
@@ -240,24 +240,31 @@ Live warning triggers:
   not set and no Lucene syntax is detected, the server wraps a query of several
   words, or a single token with punctuation such as `map[string]any` or
   `http.Client`, in quotes and emits a warning. It escapes quotes and backslashes
-  inside. In `definition` and `path` mode a single token is sent as written,
-  because OpenGrok indexes those by name and by path component. These count as
-  Lucene syntax:
+  inside. These count as Lucene syntax:
   - a field (`full:`, `defs:`, `refs:`, `path:`, `hist:`, `type:`, `date:`,
     `project:`) directly followed by its value, or a standalone `AND`, `OR` or
     `NOT`
-  - a quoted phrase, `/regex/`, wildcard within one word (`foo*`), fuzzy term (`foo~`), backslash
-    escape, or a word with a leading `+` or `-`, but only when the rest of the
-    query is also valid Lucene
+  - when the rest of the query is also valid Lucene: a word with a leading `+` or
+    `-`, a quoted phrase, `/regex/`, wildcard within one word (`foo*`), fuzzy term
+    (`foo~`), backslash escape, or a space between a field and its value. After
+    `type:`, `date:` and `project:` the space is only accepted before a range
+  - a leading wildcard next to other words (`cursor *Service`), unless the query
+    has parentheses, as in `func (s *Service) search`
+
+  Some modes differ, because OpenGrok indexes them by name or path component.
+  `definition` sends a single token as written, and `reference` a qualified name
+  such as `Service.Search`. `path` sends a single token as written, and several
+  words too if they contain any of `" + - : * ?` or a boolean operator.
 
   The phrase match is the default and usually the most precise result for code;
-  the warning is informational, not a correction. Agents should inspect the returned hits before setting
-  `tokenized=true`, which is only for broader independent-term (bag-of-words)
-  matching — not a routine "opt out".
-- **Loose word searches.** A query with Lucene syntax and two or more words that
-  no operator combines, such as `git commit -m`, matches those words separately.
-  `LOOSE_WORD_SEARCH` says so and how to search for the literal text instead. It
-  is not emitted for `tokenized=true`, which asks for this.
+  the warning is informational, not a correction. Agents should inspect the
+  returned hits before setting `tokenized=true`, which is only for broader
+  independent-term (bag-of-words) matching — not a routine "opt out".
+- **Loose word searches.** In a query sent as written, neighbouring words that no
+  operator joins (`git commit -m`) and the parts of a name with punctuation
+  (`http.Client -path:test`) match separately. `LOOSE_WORD_SEARCH` says so and how
+  to search for the literal text instead. It is not emitted in `path` mode, or for
+  `tokenized=true`, which asks for this.
 - **`date:` misuse outside history mode.** `date:` constraints are only
   meaningful in OpenGrok history mode. In other modes they are ignored and a
   warning is emitted.

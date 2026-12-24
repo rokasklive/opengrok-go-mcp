@@ -59,10 +59,15 @@ change before a stable release.
   syntax. The rules are in [tool-contracts.md](tool-contracts.md). Some text is
   both valid Lucene and plausible code: in `git commit -m`, Lucene reads `-m` as
   "without m". Such a query is sent as written, and `LOOSE_WORD_SEARCH` says that
-  its words were matched separately. A code snippet that contains a standalone
+  its words were matched separately. The same goes for `char *p`, where Lucene
+  reads `*p` as "ends in p". A code snippet that contains a standalone
   `AND`, `OR` or `NOT` or starts a word with an OpenGrok field name, such as
   `type:string`, is also read as Lucene; quote it. Agents should still inspect
   `query` and `warnings` (or legacy `warning`) in the response.
+
+- **Only a whole query is quoted.** `http.Client` alone is matched exactly, but in
+  `http.Client -path:vendor` it is sent as written and its parts match separately,
+  with `LOOSE_WORD_SEARCH`. Write `"http.Client" -path:vendor`.
 
 - **A quoted phrase must match in full.** Auto-quoting `s.cfg.CacheEnabled` finds
   that text only, not `cfg.CacheEnabled` or its separate words. When nothing

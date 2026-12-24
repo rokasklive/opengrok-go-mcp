@@ -37,17 +37,23 @@ text instead.
 - **FR-001** Send a query without Lucene syntax as one quoted phrase, escaping
   quotes and backslashes, if it has several words or any punctuation.
 - **FR-002** Treat an OpenGrok field or a standalone `AND`, `OR` or `NOT` as
-  Lucene syntax. Treat phrases, `/regex/`, wildcards, `~`, escapes and leading
-  `+` or `-` as Lucene syntax only when every term can be parsed. A wildcard
-  counts only within one word.
-- **FR-003** Leave a single token alone in definition and path mode.
+  Lucene syntax. Treat a leading `+` or `-`, phrases, `/regex/`, wildcards, `~`,
+  escapes and a space after a field as Lucene syntax only when every term can be
+  parsed. A wildcard counts only within one word, and a leading one beside other
+  words only without parentheses.
+- **FR-003** Leave a single token alone in definition mode and a qualified name in
+  reference mode. In path mode, quote only plain words.
 - **FR-004** Emit `AUTO_QUOTED_QUERY` for every query that is quoted, and suggest
   a shorter part when nothing matches.
-- **FR-005** Emit `LOOSE_WORD_SEARCH` when Lucene syntax leaves two or more words
-  uncombined, except with `tokenized=true`.
+- **FR-005** Emit `LOOSE_WORD_SEARCH` when a query sent as written has neighbouring
+  words that no operator joins, or a name that OpenGrok splits, except in path
+  mode and with `tokenized=true`.
 - **FR-006** Return a quoted query unchanged when it is sent again.
 
 ## Success criteria
 
 - The four queries from the issue no longer fail or match loosely.
-- Real source lines, sent unquoted, never cause `QUERY_PARSER_FAILED`.
+- Real source lines, sent unquoted, do not cause `QUERY_PARSER_FAILED`, unless
+  they contain a field name or a standalone `AND`, `OR` or `NOT`.
+- Lucene queries with filters, wildcards, regexes or paths find what they found
+  before.

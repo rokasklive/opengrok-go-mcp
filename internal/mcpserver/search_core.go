@@ -182,9 +182,9 @@ func (s *Service) search(ctx context.Context, req searchRequest) (SearchOutput, 
 		warnings.add(warnAutoQuotedQuery, msg)
 	}
 	if req.loose {
-		warnings.add(warnLooseWordSearch, "Read the query as Lucene syntax because of a quote, wildcard, backslash, leading + or -, or field name in it. "+
-			"Its other words were matched separately, so a result line may contain only one of them; -word leaves out files that contain that word. "+
-			"To find literal text, put all of it in double quotes and write any quote or backslash inside as \\\" or \\\\.")
+		warnings.add(warnLooseWordSearch, "Sent the query as written. Words that no operator joins, and the parts of a name with punctuation such as http.Client, were matched separately: "+
+			"a result line may contain only one of them. -word and NOT word leave out files that contain that word. "+
+			"To find literal text, put it in double quotes, as in \"http.Client\" -path:test, and write any quote or backslash inside as \\\" or \\\\.")
 	}
 	if req.userQuery != "" && req.mode != string(opengrok.ModeHistory) && queryHasDateField(req.userQuery) {
 		warnings.add(warnDateIgnored, "date: is only valid in history mode and was ignored in this search.")
