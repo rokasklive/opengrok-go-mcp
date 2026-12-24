@@ -34,6 +34,8 @@ const (
 	warnBestEffortImpl       = "BEST_EFFORT_IMPLEMENTATION"
 	warnFileTypeNoMatch      = "FILE_TYPE_NO_MATCH"
 	warnContextWindowCapped  = "CONTEXT_WINDOW_CAPPED"
+	warnFirstMatchOnly       = "FIRST_MATCH_ONLY"
+	warnLineNumberUnknown    = "LINE_NUMBER_UNKNOWN"
 )
 
 type warningSet struct {

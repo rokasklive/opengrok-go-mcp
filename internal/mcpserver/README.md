@@ -17,6 +17,7 @@ contracts live here; see `docs/tool-contracts.md` for the public MCP surface.
 | `search_handlers.go` | Search tool entrypoints |
 | `search_core.go` | Shared `search()` pipeline |
 | `results.go` | Result assembly, expansion, sort/max-hits |
+| `locate.go` | Finds the line of phrase hits that OpenGrok returns without one |
 | `symbols.go` | `list_symbols` and symbol validation |
 | `filecontext.go` | `read_file` / `get_file_context` |
 | `compound.go` | `search_and_read`, `find_symbol_and_references` |

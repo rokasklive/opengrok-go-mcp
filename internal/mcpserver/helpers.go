@@ -205,6 +205,9 @@ func (s *Service) nextCursor(state cursor.State, totalHits int, windowExhausted 
 }
 
 func displayTitle(filePath string, lineNumber int) string {
+	if lineNumber <= 0 {
+		return path.Base(filePath)
+	}
 	return path.Base(filePath) + ":" + strconv.Itoa(lineNumber)
 }
 

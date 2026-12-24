@@ -165,3 +165,47 @@ func TestAuthBreakerLeavesSharedHTTPClientUntouched(t *testing.T) {
 		t.Fatalf("shared client Transport = %T, want it left nil", shared.Transport)
 	}
 }
+
+// A read nobody asked for must not take down the tools, but its rejections must
+// not pile up as failed logins either.
+func TestAuthBreakerKeepsBackgroundRejectionsSeparate(t *testing.T) {
+	server, requests := countingServer(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/v1/search" {
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(emptySearchJSON))
+			return
+		}
+		rejectWithBasicChallenge(w, r)
+	})
+	client := NewClient(
+		server.URL+"/api/v1",
+		server.Client(),
+		WithWebBaseURL(server.URL+"/source"),
+		WithBasicAuthToken("dXNlcjpwYXNz"),
+		WithRetryPolicy(RetryPolicy{MaxAttempts: 3, BaseDelay: time.Millisecond}),
+	)
+	ctx := context.Background()
+
+	for range 2 {
+		if _, err := client.FileContent(BackgroundRead(ctx), "platform", "src/a.go"); !IsAuthRejection(err) {
+			t.Fatalf("background FileContent() error = %v, want *AuthRejectedError", err)
+		}
+	}
+	if got := requests.Load(); got != 1 {
+		t.Fatalf("requests sent = %d, want 1: no retry, no fallback, no second background read", got)
+	}
+	if client.AuthRejection() != nil {
+		t.Fatalf("AuthRejection() = %v, want nil after a background read", client.AuthRejection())
+	}
+	if _, err := client.Search(ctx, SearchRequest{Query: "test", Mode: ModeFullText, Limit: 1}); err != nil {
+		t.Fatalf("Search() error = %v, want success", err)
+	}
+
+	// A read the caller asked for still stops everything.
+	if _, err := client.FileContent(ctx, "platform", "src/a.go"); !IsAuthRejection(err) {
+		t.Fatalf("FileContent() error = %v, want *AuthRejectedError", err)
+	}
+	if client.AuthRejection() == nil {
+		t.Fatal("AuthRejection() = nil, want the rejection")
+	}
+}

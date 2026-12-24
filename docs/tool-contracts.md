@@ -222,10 +222,12 @@ should be interpreted.
 | `KIND_FILTER_PAGE_LOCAL` | `list_symbols` kind filter applied page-locally |
 | `LARGE_SYMBOL_LIST` | Large definition set; narrowing advised |
 | `FILE_LIST_TRUNCATED` | `/list` 5,000-entry cap hit |
-| `FILE_READ_FAILED` | Compound read could not fetch some files |
+| `FILE_READ_FAILED` | Some files could not be read, either for a compound read or to find where a phrase matches. In the second case the hits stay in the results with `line_number` 0. |
 | `STALE_SEARCH_HIT` | One or more indexed lines are past EOF in fetched source. Those hits have no source window and link to the file. |
 | `ATTRIBUTION_UNCERTAIN` | One or more hits have uncertain project attribution. Those hits have no source window or links. |
 | `CONTEXT_WINDOW_CAPPED` | Search-and-read context windows were capped at 500 lines |
+| `FIRST_MATCH_ONLY` | OpenGrok matched a phrase per file, not per line. Each file is listed once, at its first match, and at least one file contains more. |
+| `LINE_NUMBER_UNKNOWN` | One or more hits have `line_number` 0 and no usable snippet. The file matches, but the position is unknown. Their citations link to the file. |
 | `EXPANSION_BUDGET_HIGH` | Auto-expanded context exceeds ~50% of page payload; use economy profile or `expand_context=false` |
 | `NO_DEFINITION_FOUND` | Symbol definition missing in compound search |
 | `BEST_EFFORT_IMPLEMENTATION` | Implementation search is heuristic |

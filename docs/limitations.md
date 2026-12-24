@@ -60,6 +60,21 @@ change before a stable release.
   agents should still inspect `query` and `warnings` (or legacy `warning`) in
   the response.
 
+- **Phrase matches can lack a position.** For many phrases with punctuation,
+  such as `"if err != nil {"`, OpenGrok returns one entry per file without a
+  line number or source text. The server reads those files and searches for the
+  phrase itself, ignoring case and whitespace as OpenGrok does. Search looks in
+  at most `OPENGROK_MCP_MAX_EXPANDED_FILES` files per page (default 5, or the
+  limit of the chosen `context_budget`) and waits at most 3 seconds for them.
+  Context expansion shares the file limit, in page order. Search-and-read covers
+  every file on the page without a time limit, because it reads them all anyway.
+  Only the first match in each file is returned;
+  `FIRST_MATCH_ONLY` says when there are more. A hit keeps `line_number` 0 and
+  adds `LINE_NUMBER_UNKNOWN` when its file is over the limit, cannot be read in
+  time (also `FILE_READ_FAILED`), or has changed since it was indexed, and for
+  proximity (`"a b"~5`), wildcard and
+  regex queries that OpenGrok did not place.
+
 - **Structured contract fields.** Failed tool calls return `error_code` in MCP
   structured error content; successful responses carry `warnings[]` with machine-
   readable codes. Prefer these over parsing prose in `message` or `warning`.
@@ -84,7 +99,9 @@ change before a stable release.
   clients restart it and try again) and every tool returns `AUTH_REJECTED`. Fix
   the token, or reset the password to match it, then restart the server. A bare
   401 from another endpoint can be OpenGrok's API-token check with valid
-  credentials, so it does not count.
+  credentials, so it does not count. When a search reads files only to locate a
+  phrase and one of those reads is rejected, only such reads stop until restart;
+  search keeps working.
 
 - **Zero discovered projects is a valid startup state.** When API and scrape
   discovery both fail and no explicit project list or default is configured, the
