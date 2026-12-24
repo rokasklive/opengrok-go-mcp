@@ -4,6 +4,7 @@ package mcpserver
 
 import (
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/rokasklive/opengrok-go-mcp/internal/opengrok"
@@ -15,10 +16,10 @@ import (
 var (
 	queryEscape = regexp.MustCompile(`\\[^\pL\pN_\s]`)
 	queryPhrase = regexp.MustCompile(`"[^"]*"`)
-	queryRegex  = regexp.MustCompile(`(^|[\s(:+-])/[^\s/](?:[^/]*[^\s/])?/($|[\s)])`)
+	queryRegex  = regexp.MustCompile(`(^|[\s(:+-])/[^\s/*](?:[^/]*[^\s/])?/($|[\s)])`)
 
 	plainWord     = regexp.MustCompile(`^[\pL\pN_]+$`)
-	qualifiedName = regexp.MustCompile(`^[\pL\pN_]+(?:\.[\pL\pN_]+)+$`)
+	qualifiedName = regexp.MustCompile(`^[\pL\pN_]+(?:(?:\.|::|->|#)[\pL\pN_]+)+$`)
 
 	// OpenGrok's documented fields. Any other name before a colon is code:
 	// OpenGrok would search a field that does not exist and find nothing.
@@ -28,19 +29,25 @@ var (
 	// more often code, as in "type: string", unless a range follows.
 	fieldSpace = regexp.MustCompile(`((?:^|\s)[+\-!(]*(?:full|defs|refs|path|hist):)\s+`)
 	rangeSpace = regexp.MustCompile(`((?:^|\s)[+\-!(]*(?:type|date|project):)\s+([\[{])`)
+	// In history mode date: is a real filter, so a date may follow too.
+	dateSpace = regexp.MustCompile(`((?:^|\s)[+\-!(]*date:)\s+(\d)`)
 
-	// querySign is a word that a leading + requires or a leading - excludes.
-	querySign = regexp.MustCompile(`(?:^|\s)[+-]\(*[\pL_\x00\x01$@#*]`)
-	// queryOperator and leadingWildcard are the weaker signs of Lucene syntax.
+	// querySign is a word that a leading + requires or a leading - excludes. A
+	// shorter number is more often code, as in "return -1".
+	querySign = regexp.MustCompile(`(?:^|\s)[+-]\(*(?:[\pL_\x00\x01$@#*]|\d{3})`)
+	// queryOperator is a weaker sign of Lucene syntax. A leading wildcard only
+	// counts in a query of one word: "return *param" is a pointer.
 	queryOperator   = regexp.MustCompile(`[\x00\x01]|[\pL\pN_][*?~]`)
-	leadingWildcard = regexp.MustCompile(`(?:^|\s)[*?]+[\pL_]`)
+	leadingWildcard = regexp.MustCompile(`^[*?]+[\pL_][^\s(]*$`)
 
 	// queryTerm is a term that Lucene can parse and that holds no punctuation
 	// typical of code. A wildcard with a dot or hyphen, such as "*http.Client",
 	// is code too: OpenGrok splits text there, so it could never match.
-	queryTerm = regexp.MustCompile(`^(?:&&|\|\|)$|` + termPattern(`[\pL\pN_\x01][\pL\pN_\x01.-]*`))
-	// signedQueryTerm allows every character that Lucene does not reserve.
-	signedQueryTerm = regexp.MustCompile(termPattern(`[^\s+\-!():^\[\]"{}~*?\\/\x00][^\s!():^\[\]"{}~*?\\/\x00]*`))
+	queryTerm = regexp.MustCompile(termPattern(`[\pL\pN_\x01][\pL\pN_\x01.-]*`))
+	// signedQueryTerm allows every character that Lucene does not reserve, except
+	// for backticks and for terms without a letter or digit, such as "=" or "|".
+	signedQueryTerm = regexp.MustCompile(termPattern(
+		`(?:[^\s+\-!():^\[\]"{}~*?\\/\x00\x60]` + unreserved + `*)?[\pL\pN_\x01]` + unreserved + `*`))
 
 	queryGroup = regexp.MustCompile(`([:+-])(?:\([^()]*\)|[\[{][^\]}]*[\]}])`)
 	termSuffix = regexp.MustCompile(`(?:~[\d.]*)?(?:\^[\d.]+)?$`)
@@ -49,6 +56,8 @@ var (
 	phraseEscaper = strings.NewReplacer(`\`, `\\`, `"`, `\"`)
 	parentheses   = strings.NewReplacer("(", " ", ")", " ")
 )
+
+const unreserved = `[^\s!():^\[\]"{}~*?\\/\x00\x60]`
 
 func termPattern(word string) string {
 	return `^(?:[+-]?\(+)?[+-]?(?:\x00|[*?]*[\pL\pN_\x01][\pL\pN_\x01*?]*|` + word + `)(?:~[\d.]*)?(?:\^[\d.]+)?\)*$`
@@ -68,9 +77,10 @@ func normalizeCodeQuery(query, mode string, tokenized bool) (normalized string, 
 	}
 	shape := queryEscape.ReplaceAllString(trimmed, "\x01")
 	shape = queryPhrase.ReplaceAllString(shape, "\x00")
-	// Twice, because neighbouring matches share the space between them.
-	shape = queryRegex.ReplaceAllString(shape, "${1}\x00${2}")
-	shape = queryRegex.ReplaceAllString(shape, "${1}\x00${2}")
+	shape = maskRegexes(shape)
+	if mode == string(opengrok.ModeHistory) {
+		shape = dateSpace.ReplaceAllString(shape, "${1}${2}")
+	}
 
 	var lucene bool
 	switch {
@@ -91,6 +101,20 @@ func normalizeCodeQuery(query, mode string, tokenized bool) (normalized string, 
 		return `"` + phraseEscaper.Replace(trimmed) + `"`, true, false
 	}
 	return trimmed, false, matchesWordsSeparately(joinFields(shape))
+}
+
+// maskRegexes replaces each /regex/ by its placeholder. Without any regex syntax
+// in a longer query, text between slashes is a path, as in "GET /api/".
+func maskRegexes(shape string) string {
+	// Two spaces, so that neighbouring matches do not share one.
+	shape = strings.Join(strings.Fields(shape), "  ")
+	hasSyntax := func(match string) bool {
+		return match == shape || strings.ContainsAny(strings.Trim(match, " ():+-"), " *+?|[(\\\x01")
+	}
+	if !slices.ContainsFunc(queryRegex.FindAllString(shape, -1), hasSyntax) {
+		return shape
+	}
+	return queryRegex.ReplaceAllString(shape, "${1}\x00${2}")
 }
 
 // joinFields removes the space between a field and its value.
@@ -114,7 +138,13 @@ func isLuceneQuery(shape string) bool {
 	}
 	terms := strings.Fields(joined)
 	onlyExcludes := true
-	for _, term := range terms {
+	for i, term := range terms {
+		if term == "&&" || term == "||" {
+			if i == 0 || i == len(terms)-1 {
+				return false // nothing to join
+			}
+			continue
+		}
 		if _, value, isField := strings.Cut(term, ":"); isField && queryField.MatchString(term) {
 			term = value
 		}
@@ -127,9 +157,7 @@ func isLuceneQuery(shape string) bool {
 	if onlyExcludes || strings.Count(joined, "(") != strings.Count(joined, ")") {
 		return false
 	}
-	// With parentheses, a leading * is a pointer, as in "func (s *Service) search".
-	return hasField || signed || queryOperator.MatchString(joined) ||
-		leadingWildcard.MatchString(joined) && !strings.Contains(joined, "(")
+	return hasField || signed || queryOperator.MatchString(joined) || leadingWildcard.MatchString(joined)
 }
 
 // matchesWordsSeparately reports whether a Lucene query has neighbouring terms
@@ -146,15 +174,21 @@ func matchesWordsSeparately(shape string) bool {
 			excluded = true
 			continue
 		}
-		required := strings.HasPrefix(term, "+")
-		if excluded || strings.HasPrefix(term, "-") || queryField.MatchString(term) {
+		isField := queryField.MatchString(term)
+		word := strings.TrimPrefix(term, "+")
+		if name, value, _ := strings.Cut(word, ":"); isField && (name == "full" || name == "defs" || name == "refs") {
+			word = value
+		} else if isField {
+			word = "" // Other fields only filter.
+		}
+		if excluded || strings.HasPrefix(term, "-") {
 			excluded, joined = false, false
 			continue
 		}
-		if !oneWord.MatchString(termSuffix.ReplaceAllString(strings.TrimPrefix(term, "+"), "")) {
+		if !oneWord.MatchString(termSuffix.ReplaceAllString(word, "")) {
 			return true
 		}
-		if !required {
+		if !isField && !strings.HasPrefix(term, "+") {
 			if seen && !joined {
 				return true
 			}

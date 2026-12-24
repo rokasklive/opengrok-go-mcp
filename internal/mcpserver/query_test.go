@@ -5,6 +5,7 @@ package mcpserver
 import (
 	"context"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -54,6 +55,33 @@ func TestNormalizeCodeQuery(t *testing.T) {
 		{"func f(p *Service) error", quoted},
 		{"client *http.Client", quoted},
 		{"{ path: string }", quoted},
+		// A * before a word is more often a pointer than a wildcard.
+		{"cursor *Service", quoted},
+		{"char *p", quoted},
+		{"return *param", quoted},
+		{"want     *string", quoted},
+		{"var attributionWarning *string", quoted},
+		// Slashes around a path or a comment are not a /regex/.
+		{"GET /api/", quoted},
+		{"cd /tmp/ && ls", quoted},
+		{"/* cursor */", quoted},
+		{"/** @deprecated use foo */", quoted},
+		{`/*#include "mibgroup/mibII.h"*/`, quoted},
+		// A minus sign or a flag among other signs of code.
+		{"abs = -d", quoted},
+		{"if a == -b {", quoted},
+		{"x |= -y", quoted},
+		{"gofmt -l .", quoted},
+		{"ps aux | grep -v grep", quoted},
+		{"# Test binary, built with `go test -c`", quoted},
+		{"run `go test -c`", quoted},
+		{"return -10", quoted},
+		// && and || have nothing to join at either end.
+		{"make -j &&", quoted},
+		{"if a == -b ||", quoted},
+		{"&& -b", quoted},
+		{"foo* ||", quoted},
+		{"date: 2026", quoted},
 		{"path: string, name: string", quoted},
 		{"(s *Service)", quoted},
 		{"def f(path:str)", quoted},
@@ -81,6 +109,15 @@ func TestNormalizeCodeQuery(t *testing.T) {
 		{"/a.*/ -/b.*/", unchanged},
 		{"Foo AND -Bar", unchanged},
 		{"Foo* || Bar", unchanged},
+		{"Foo && -Bar", unchanged},
+		{"Foo AND *Service", unchanged},
+		{"/api/", unchanged},
+		{"/(foo|bar)/ AND baz", unchanged},
+		{"status -404", unchanged},
+		{"-2024 +release", unchanged},
+		{`full:"http.Client"`, unchanged},
+		{"Foo -refs:http.Client", unchanged},
+		{"Foo path:http.go", unchanged},
 		{"Foo AND defs:Bar AND Baz", unchanged},
 		{"NOT(Foo) AND Bar", unchanged},
 		{`"foo(" -path:"internal/x"`, unchanged},
@@ -108,8 +145,8 @@ func TestNormalizeCodeQuery(t *testing.T) {
 		{`return "x"`, loose},
 		{`foo\( bar`, loose},
 		{"/a.*/ /b.*/ /c.*/", loose},
-		{"cursor *Service", loose},
-		{"char *p", loose},
+		{"/a.*/ /b.*/ /c/", loose},
+		{"/a/ /b.*/", loose},
 		// The parts of a name with punctuation match separately too.
 		{"http.Client -path:vendor", loose},
 		{"http.Client AND Foo", loose},
@@ -118,6 +155,10 @@ func TestNormalizeCodeQuery(t *testing.T) {
 		{"+cursor, +secret", loose},
 		{"don't -test", loose},
 		{"C++ -java", loose},
+		{"#define -test", loose},
+		{"Foo* *Service", loose},
+		{"full:http.Client", loose},
+		{"+refs: Service.Search", loose},
 		// An operator joins only the terms next to it.
 		{"They are NOT lost", loose},
 		{"func main NOT test", loose},
@@ -150,6 +191,9 @@ func TestNormalizeCodeQueryEscapesAndModes(t *testing.T) {
 		{`Errorf("a\n", err)`, "full_text", false, `"Errorf(\"a\\n\", err)"`},
 		{"NewClient(", "reference", false, `"NewClient("`},
 		{"fix(search): crash", "history", false, `"fix(search): crash"`},
+		{"date: 2026", "history", false, "date: 2026"},
+		{"cursor date: 2026*", "history", false, "cursor date: 2026*"},
+		{"fix date: parse zones", "history", false, `"fix date: parse zones"`},
 		// Definitions are indexed as bare names, and paths as components.
 		{"Service.Search", "definition", false, "Service.Search"},
 		{"internal/*_test.go", "path", false, "internal/*_test.go"},
@@ -168,8 +212,10 @@ func TestNormalizeCodeQueryEscapesAndModes(t *testing.T) {
 		t.Error("tokenized query was reported as loose, although the caller asked for that")
 	}
 	// Quoting a qualified name would miss its uses through a variable.
-	if got, _, loose := normalizeCodeQuery("Service.Search", "reference", false); got != "Service.Search" || !loose {
-		t.Errorf("reference query = %q, loose = %t, want it unchanged and loose", got, loose)
+	for _, query := range []string{"Service.Search", "Service::Search", "Service->Search", "Service#Search"} {
+		if got, _, loose := normalizeCodeQuery(query, "reference", false); got != query || !loose {
+			t.Errorf("reference query = %q, loose = %t, want %q and loose", got, loose, query)
+		}
 	}
 }
 
@@ -205,6 +251,23 @@ func TestSearchReportsHowTheQueryWasRead(t *testing.T) {
 		}
 		if got := warningCodes(read.WarningFields); !slices.Equal(got, want) {
 			t.Errorf("SearchAndRead(%q) warnings = %v, want %v", tt.query, got, want)
+		}
+	}
+}
+
+func TestLooseWarningAdviceFitsMode(t *testing.T) {
+	for mode, want := range map[string]string{
+		"full_text":  "put it in double quotes",
+		"definition": "search for the last part alone",
+		"reference":  "search for the last part alone",
+	} {
+		service := NewService(testConfig(), &fakeBackend{})
+		out, err := service.SearchCode(context.Background(), SearchCodeInput{Project: "platform", Query: "http.Client -test", Mode: mode})
+		if err != nil {
+			t.Fatalf("SearchCode returned error: %v", err)
+		}
+		if len(out.Warnings) != 1 || !strings.Contains(out.Warnings[0].Message, want) {
+			t.Errorf("%s warnings = %+v, want one that contains %q", mode, out.Warnings, want)
 		}
 	}
 }

@@ -177,14 +177,17 @@ func (s *Service) search(ctx context.Context, req searchRequest) (SearchOutput, 
 	if req.autoQuoted {
 		msg := "Matched the query as an exact phrase, punctuation included — the default, and usually the most precise result for code. Review these hits before changing; set tokenized:true only if you specifically need broader independent-term (bag-of-words) matching."
 		if result.TotalHits == 0 {
-			msg = "Nothing contains the query as an exact phrase, punctuation included. Try a shorter part of it, such as one identifier. If you meant Lucene syntax, join the parts with AND; the wildcards * and ? only work within one word, as in Trim*. Set tokenized:true only if you specifically need broader independent-term (bag-of-words) matching."
+			msg = "Nothing contains the query as an exact phrase, punctuation included. Try a shorter part of it, such as one identifier. If you meant Lucene syntax, join the parts with AND; the wildcards * and ? only work within one word, as in Trim* or main AND *Service. Set tokenized:true only if you specifically need broader independent-term (bag-of-words) matching."
 		}
 		warnings.add(warnAutoQuotedQuery, msg)
 	}
 	if req.loose {
+		advice := "To find literal text, put it in double quotes, as in \"http.Client\" -path:test, and write any quote or backslash inside as \\\" or \\\\."
+		if req.mode == string(opengrok.ModeDefinition) || req.mode == string(opengrok.ModeReference) {
+			advice = "Symbols are indexed by their own name: search for the last part alone, such as Client instead of http.Client. Quoting the whole name can miss the symbol."
+		}
 		warnings.add(warnLooseWordSearch, "Sent the query as written. Words that no operator joins, and the parts of a name with punctuation such as http.Client, were matched separately: "+
-			"a result line may contain only one of them. -word and NOT word leave out files that contain that word. "+
-			"To find literal text, put it in double quotes, as in \"http.Client\" -path:test, and write any quote or backslash inside as \\\" or \\\\.")
+			"a result line may contain only one of them. -word and NOT word leave out files that contain that word. "+advice)
 	}
 	if req.userQuery != "" && req.mode != string(opengrok.ModeHistory) && queryHasDateField(req.userQuery) {
 		warnings.add(warnDateIgnored, "date: is only valid in history mode and was ignored in this search.")

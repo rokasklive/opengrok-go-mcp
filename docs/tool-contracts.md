@@ -247,13 +247,19 @@ Live warning triggers:
   - when the rest of the query is also valid Lucene: a word with a leading `+` or
     `-`, a quoted phrase, `/regex/`, wildcard within one word (`foo*`), fuzzy term
     (`foo~`), backslash escape, or a space between a field and its value. After
-    `type:`, `date:` and `project:` the space is only accepted before a range
-  - a leading wildcard next to other words (`cursor *Service`), unless the query
-    has parentheses, as in `func (s *Service) search`
+    `type:`, `date:` and `project:` the space is only accepted before a range, or
+    before a date in `history` mode
+
+  Some signs of code outweigh these. A leading `*` next to other words is a
+  pointer (`return *param`); write `cursor AND *Service` for a wildcard. A leading
+  `+` or `-` does not count before a number of one or two digits (`return -1`;
+  write `-"10"`), or when the query has a backtick or a standalone symbol such as
+  `=`, `|` or `#`. Text between slashes next to other words is a path
+  (`GET /api/`) unless the query has regex syntax such as `/a.*b/`.
 
   Some modes differ, because OpenGrok indexes them by name or path component.
   `definition` sends a single token as written, and `reference` a qualified name
-  such as `Service.Search`. `path` sends a single token as written, and several
+  such as `Service.Search` or `Service::Search`. `path` sends a single token as written, and several
   words too if they contain any of `" + - : * ?` or a boolean operator.
 
   The phrase match is the default and usually the most precise result for code;
@@ -263,7 +269,8 @@ Live warning triggers:
 - **Loose word searches.** In a query sent as written, neighbouring words that no
   operator joins (`git commit -m`) and the parts of a name with punctuation
   (`http.Client -path:test`) match separately. `LOOSE_WORD_SEARCH` says so and how
-  to search for the literal text instead. It is not emitted in `path` mode, or for
+  to search for the literal text instead, or, in `definition` and `reference`
+  mode, for the last part of the name. It is not emitted in `path` mode, or for
   `tokenized=true`, which asks for this.
 - **`date:` misuse outside history mode.** `date:` constraints are only
   meaningful in OpenGrok history mode. In other modes they are ignored and a

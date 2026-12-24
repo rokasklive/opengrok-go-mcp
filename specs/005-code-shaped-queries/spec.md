@@ -39,15 +39,18 @@ text instead.
 - **FR-002** Treat an OpenGrok field or a standalone `AND`, `OR` or `NOT` as
   Lucene syntax. Treat a leading `+` or `-`, phrases, `/regex/`, wildcards, `~`,
   escapes and a space after a field as Lucene syntax only when every term can be
-  parsed. A wildcard counts only within one word, and a leading one beside other
-  words only without parentheses.
+  parsed. A wildcard counts only within one word, and a leading one only when it
+  is the whole query. Pointers, paths between slashes, comments, one- or two-digit
+  numbers after a sign, and `&&` or `||` at either end are code.
 - **FR-003** Leave a single token alone in definition mode and a qualified name in
-  reference mode. In path mode, quote only plain words.
+  reference mode, whether joined by `.`, `::`, `->` or `#`. In path mode, quote
+  only plain words. In history mode, accept a space before a date.
 - **FR-004** Emit `AUTO_QUOTED_QUERY` for every query that is quoted, and suggest
   a shorter part when nothing matches.
 - **FR-005** Emit `LOOSE_WORD_SEARCH` when a query sent as written has neighbouring
   words that no operator joins, or a name that OpenGrok splits, except in path
-  mode and with `tokenized=true`.
+  mode and with `tokenized=true`. In definition and reference mode, advise
+  searching for the last part of the name, because quoting it can miss the symbol.
 - **FR-006** Return a quoted query unchanged when it is sent again.
 
 ## Success criteria

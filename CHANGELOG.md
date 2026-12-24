@@ -24,9 +24,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   sent as written, except that `!word`, boosts (`word^2`), unknown field names and
   wildcards across a dot or hyphen (`strings.Trim*`, which never matched) now
   count as code, as does a space after `type:`, `date:` or `project:` unless a
-  range follows. New warning: `LOOSE_WORD_SEARCH` when a query is sent as written
-  and its words, or the parts of a name such as `http.Client`, match separately
-  (#59).
+  range or, in history mode, a date follows. A leading `*` next to another word is
+  a pointer (`return *param`): write `cursor AND *Service` for a wildcard. Write
+  `-"10"` to exclude a number of one or two digits. New warning:
+  `LOOSE_WORD_SEARCH` when a query is sent as written and its words, or the parts
+  of a name such as `http.Client`, match separately (#59).
 
 ## [0.7.1] - 2026-12-16
 

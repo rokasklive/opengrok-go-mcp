@@ -59,8 +59,8 @@ change before a stable release.
   syntax. The rules are in [tool-contracts.md](tool-contracts.md). Some text is
   both valid Lucene and plausible code: in `git commit -m`, Lucene reads `-m` as
   "without m". Such a query is sent as written, and `LOOSE_WORD_SEARCH` says that
-  its words were matched separately. The same goes for `char *p`, where Lucene
-  reads `*p` as "ends in p". A code snippet that contains a standalone
+  its words were matched separately. `char *p` is read as code instead, so the
+  wildcard search `cursor *Service` must be written `cursor AND *Service`. A code snippet that contains a standalone
   `AND`, `OR` or `NOT` or starts a word with an OpenGrok field name, such as
   `type:string`, is also read as Lucene; quote it. Agents should still inspect
   `query` and `warnings` (or legacy `warning`) in the response.
