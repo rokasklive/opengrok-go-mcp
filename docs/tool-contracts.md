@@ -66,6 +66,18 @@ process lifetime.
   Pass it verbatim to retrieve the next page. Do not construct or modify cursors
   manually.
 
+**`path_exclude`** (string) takes one or more values separated by spaces, on
+search and search-and-read. It works in every mode, together with `path_prefix`:
+
+| Value | Leaves out |
+|---|---|
+| `test` | Every path with a file or directory name that contains `test`, such as `query_test.go` |
+| `internal/mcpserver`, `vendor/` | Paths with these whole names in this order |
+| `server.go`, `.go` | Files with this whole name or extension |
+| `*_test.go`, `_test.go`, `mock*` | Paths matching the pattern, where `*` and `?` stay within one name |
+
+Letter case is ignored. Values are never read as Lucene syntax.
+
 **Compatibility rule:** adding a *required* input field to an existing tool is
 a breaking change. New inputs must be optional with a safe default. Removing
 or renaming an existing input is equally breaking and requires a spec and
@@ -218,6 +230,7 @@ should be interpreted.
 | `PAGE_SIZE_TRUNCATED` | The page's files hold more matching lines than `page_size` (or search-and-read `max_results`); the rest follow via `next_cursor` |
 | `AUTO_QUOTED_QUERY` | Bare multi-word query, or text that looks like code, auto-wrapped in quotes |
 | `LOOSE_WORD_SEARCH` | Query sent as written, with words or parts of a name that match separately |
+| `PATH_EXCLUDE_MATCHES_PROJECT` | A `path_exclude` value matches the name of a searched project, so nothing from it is returned |
 | `DATE_IGNORED_OUTSIDE_HISTORY` | `date:` ignored outside history mode |
 | `HIGH_HIT_COUNT` | `total_hits` above advisory threshold |
 | `SORT_UNSUPPORTED` | Requested sort not supported server-side |

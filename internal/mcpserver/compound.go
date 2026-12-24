@@ -16,7 +16,7 @@ func (s *Service) SearchAndRead(ctx context.Context, input SearchAndReadInput) (
 
 	tokenized := input.Tokenized != nil && *input.Tokenized
 	normalized, autoQuoted, loose := normalizeCodeQuery(input.Query, mode, tokenized)
-	finalQuery := appendPathExcludes(normalized, input.PathExclude)
+	finalQuery, pathPrefix := applyPathExclude(normalized, input.PathPrefix, input.PathExclude, mode)
 
 	responseMode, err := s.resolveResponseMode(input.ResponseMode)
 	if err != nil {
@@ -33,7 +33,8 @@ func (s *Service) SearchAndRead(ctx context.Context, input SearchAndReadInput) (
 		autoQuoted:      autoQuoted,
 		loose:           loose,
 		mode:            mode,
-		pathPrefix:      input.PathPrefix,
+		pathPrefix:      pathPrefix,
+		pathExclude:     input.PathExclude,
 		fileType:        input.FileType,
 		pageSize:        input.PageSize,
 		cursor:          cursorValue(input.Cursor),

@@ -3,6 +3,7 @@
 package mcpserver
 
 import (
+	"path"
 	"regexp"
 	"slices"
 	"strings"
@@ -219,13 +220,117 @@ func queryHasDateField(query string) bool {
 	return false
 }
 
-// appendPathExcludes appends a Lucene -path: exclusion term for each
-// whitespace-separated token in pathExclude. OpenGrok supports multiple path
-// exclusions (e.g. -path:service -path:test), so a value like "service test"
-// excludes both. Returns query unchanged when pathExclude is empty/blank.
-func appendPathExcludes(query, pathExclude string) string {
-	for _, token := range strings.Fields(pathExclude) {
-		query += " -path:" + token
+var (
+	// pathPart is a part of a path as OpenGrok indexes it. Names are split at
+	// dots, except for the leading dot of a hidden name.
+	pathPart = regexp.MustCompile(`(?:^|/)\.[^/.]+|[^/.]+`)
+	// termEscaper leaves * and ? alone, because they are allowed in exclusions.
+	termEscaper = regexp.MustCompile(`[\\+\-!():^\[\]"{}~&|]`)
+	regexPath   = regexp.MustCompile(`^/[^/]+/$`)
+)
+
+// applyPathExclude adds the space-separated exclusions in pathExclude to a
+// search. Only full text accepts field names in the query. In other modes
+// OpenGrok would search for the text "path:", so they go to the path field,
+// which is also the query in path mode. OpenGrok reads that field as a regex
+// only when it ends with a slash, so an empty regex keeps one working.
+func applyPathExclude(query, pathPrefix, pathExclude, mode string) (newQuery, newPathPrefix string) {
+	queryIsRegex, prefixIsRegex := regexPath.MatchString(query), regexPath.MatchString(pathPrefix)
+	for _, value := range strings.Fields(pathExclude) {
+		for _, term := range pathExcludeTerms(value) {
+			switch opengrok.Mode(mode) {
+			case opengrok.ModeFullText:
+				query += " -path:" + term
+			case opengrok.ModePath:
+				query += " -" + term
+			default:
+				pathPrefix += " -" + term
+			}
+		}
 	}
-	return query
+	if strings.TrimSpace(pathExclude) != "" {
+		if queryIsRegex && mode == string(opengrok.ModePath) {
+			query += " -//"
+		}
+		if prefixIsRegex && strings.Contains(pathPrefix, " ") {
+			pathPrefix += " -//"
+		}
+	}
+	return query, strings.TrimSpace(pathPrefix)
+}
+
+// excludedProject finds a project that pathExclude leaves out completely,
+// because OpenGrok paths start with the project name.
+func excludedProject(pathExclude string, projects []string) (value, project string) {
+	for _, value := range strings.Fields(strings.ToLower(pathExclude)) {
+		for _, term := range pathExcludeTerms(value) {
+			for _, project := range projects {
+				name := strings.ToLower(project)
+				if phrase, ok := strings.CutPrefix(term, `"`); ok {
+					if strings.Contains("."+name+".", "."+strings.TrimSuffix(phrase, `"`)+".") {
+						return value, project
+					}
+					continue
+				}
+				patterns := strings.Split(strings.TrimSuffix(strings.TrimPrefix(term, "(+"), ")"), " +")
+				if !slices.ContainsFunc(patterns, func(pattern string) bool {
+					return !slices.ContainsFunc(strings.Split(name, "."), func(part string) bool {
+						matched, _ := path.Match(pattern, part)
+						return matched
+					})
+				}) {
+					return value, project
+				}
+			}
+		}
+	}
+	return "", ""
+}
+
+// pathExcludeTerms translates one exclusion to Lucene terms for the path field.
+// A plain word matches any name that contains it. With a slash or a dot, whole
+// names must match in order, because a phrase cannot hold wildcards.
+func pathExcludeTerms(value string) []string {
+	value = strings.Trim(value, `"`)
+	if strings.Trim(value, "/.*?") == "" {
+		return nil
+	}
+	wildcard := strings.ContainsAny(value, "*?")
+	if !strings.ContainsAny(value, "/.") {
+		term := termEscaper.ReplaceAllString(value, `\$0`)
+		if !wildcard {
+			term = "*" + term + "*"
+		}
+		return []string{term}
+	}
+
+	names := strings.Trim(strings.TrimPrefix(value, "./"), "/")
+	// ".go" is either a hidden name or a file extension.
+	extension, dotted := strings.CutPrefix(names, ".")
+	dotted = dotted && !strings.Contains(names, "/")
+	if !wildcard && !strings.HasPrefix(names, "_") && !strings.HasPrefix(names, "-") {
+		terms := []string{`"` + phraseEscaper.Replace(names) + `"`}
+		if dotted {
+			terms = append(terms, `"`+phraseEscaper.Replace(extension)+`"`)
+		}
+		return terms
+	}
+
+	// "_test.go" is the end of a name: require each part, in any order.
+	if dotted {
+		names = extension
+	}
+	if !wildcard {
+		names = "*" + names
+	}
+	var parts []string
+	for _, part := range pathPart.FindAllString(names, -1) {
+		if part = strings.TrimPrefix(part, "/"); strings.Trim(part, "*?") != "" {
+			parts = append(parts, termEscaper.ReplaceAllString(part, `\$0`))
+		}
+	}
+	if len(parts) == 1 {
+		return parts
+	}
+	return []string{"(+" + strings.Join(parts, " +") + ")"}
 }

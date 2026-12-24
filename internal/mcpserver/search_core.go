@@ -21,6 +21,7 @@ type searchRequest struct {
 	loose           bool   // true when normalizeCodeQuery found Lucene syntax that matches words separately
 	mode            string
 	pathPrefix      string
+	pathExclude     string // as given by the caller; pathPrefix and query already apply it
 	fileType        string
 	pageSize        int
 	cursor          string
@@ -188,6 +189,13 @@ func (s *Service) search(ctx context.Context, req searchRequest) (SearchOutput, 
 		}
 		warnings.add(warnLooseWordSearch, "Sent the query as written. Words that no operator joins, and the parts of a name with punctuation such as http.Client, were matched separately: "+
 			"a result line may contain only one of them. -word and NOT word leave out files that contain that word. "+advice)
+	}
+	if value, name := excludedProject(req.pathExclude, projects); name != "" {
+		warnings.add(warnPathExcludeProject, fmt.Sprintf(
+			"path_exclude %q also matches the project name %q, so nothing from that project is returned. "+
+				"To leave out only part of it, use a whole directory or file name with a slash or dot, such as test/ or main_test.go.",
+			value, name,
+		))
 	}
 	if req.userQuery != "" && req.mode != string(opengrok.ModeHistory) && queryHasDateField(req.userQuery) {
 		warnings.add(warnDateIgnored, "date: is only valid in history mode and was ignored in this search.")

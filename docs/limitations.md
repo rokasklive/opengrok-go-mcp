@@ -77,6 +77,13 @@ change before a stable release.
   contain both words and returns every line with either one. OpenGrok also
   indexes `CursorSecret` as a single word, which neither word matches.
 
+- **`path_exclude` works on names, not on the raw path.** OpenGrok splits a path
+  at slashes and dots. A value with a slash or dot therefore needs whole names:
+  `server/query` does not exclude `mcpserver/query.go`. In a pattern such as
+  `internal/*_test.go`, each part must occur somewhere in the path, in any order.
+  Paths start with the project name, so `mcp` leaves out all of `opengrok-go-mcp`;
+  `PATH_EXCLUDE_MATCHES_PROJECT` says so when the search names its projects.
+
 - **Phrase matches can lack a position.** For many phrases with punctuation,
   such as `"if err != nil {"`, OpenGrok returns one entry per file without a
   line number or source text. The server reads those files and searches for the

@@ -1090,7 +1090,7 @@ func TestSearchCodeAppendsPathExcludeAfterNormalization(t *testing.T) {
 	if err != nil {
 		t.Fatalf("SearchCode error: %v", err)
 	}
-	if got := backend.searchRequests[0].Query; got != `"extends PaymentProcessor" -path:legacy` {
+	if got := backend.searchRequests[0].Query; got != `"extends PaymentProcessor" -path:*legacy*` {
 		t.Fatalf("backend query = %q, want phrase + path exclusion", got)
 	}
 }
@@ -1106,7 +1106,7 @@ func TestSearchCodeAppendsMultiplePathExcludes(t *testing.T) {
 	if err != nil {
 		t.Fatalf("SearchCode error: %v", err)
 	}
-	if got := backend.searchRequests[0].Query; got != `"extends PaymentProcessor" -path:service -path:test` {
+	if got := backend.searchRequests[0].Query; got != `"extends PaymentProcessor" -path:*service* -path:*test*` {
 		t.Fatalf("backend query = %q, want two -path: exclusions", got)
 	}
 }
@@ -1233,7 +1233,7 @@ func TestSearchCodeLargeResultBackstopQuotesUserQuery(t *testing.T) {
 	if out.Warning == nil || !strings.Contains(*out.Warning, `"extends PaymentProcessor"`) {
 		t.Fatalf("warning = %v, want suggestion quoting the user query (not the path-excluded query)", out.Warning)
 	}
-	if strings.Contains(*out.Warning, "-path:legacy") {
+	if strings.Contains(*out.Warning, "-path:") {
 		t.Fatalf("warning = %q, should not echo the -path: term", *out.Warning)
 	}
 }

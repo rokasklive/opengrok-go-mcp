@@ -65,7 +65,7 @@ func compactSearchDescription(cfg config.Config) string {
 		compactExamplesSlot("phrase", "regex", "field-defs"),
 		compactDefaultProjectSlot(cfg),
 		compactEconomyHint,
-		`Narrow with path_prefix (restrict TO a path) or path_exclude (drop paths; space-separate multiple values)`,
+		`Narrow with path_prefix (restrict TO a path) or path_exclude (drop paths, e.g. test vendor/ *_test.go)`,
 		`For symbol definitions/references use opengrok_symbols, not this tool`,
 		`Surface citation.markdown (a ready [path:line](url) link) for hits you cite, so the user gets a clickable source`,
 		compactCapabilitiesSlot(),
