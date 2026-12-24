@@ -3,6 +3,7 @@
 package opengrok
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -46,6 +47,16 @@ func (c *Client) AuthRejection() *AuthRejectedError {
 	return c.breaker.rejected.Load()
 }
 
+type backgroundReadKey struct{}
+
+// BackgroundRead marks the requests made with ctx as reads the caller did not
+// ask for. If one of them is rejected, only further background reads stop: a
+// server may accept the credentials for search and refuse them for files, and
+// an optional read must not take down every tool.
+func BackgroundRead(ctx context.Context) context.Context {
+	return context.WithValue(ctx, backgroundReadKey{}, true)
+}
+
 // installAuthBreaker routes the client's requests through an authBreaker when
 // credentials are configured. It copies the http.Client so a shared one (such
 // as http.DefaultClient) is never modified.
@@ -65,14 +76,20 @@ func (c *Client) installAuthBreaker() {
 
 // authBreaker is an http.RoundTripper that stops all traffic after the first
 // response rejecting the credentials, and answers every later request with
-// that same rejection without contacting the server.
+// that same rejection without contacting the server. A rejected background read
+// stops only the background reads.
 type authBreaker struct {
-	next     http.RoundTripper
-	rejected atomic.Pointer[AuthRejectedError]
+	next               http.RoundTripper
+	rejected           atomic.Pointer[AuthRejectedError]
+	backgroundRejected atomic.Pointer[AuthRejectedError]
 }
 
 func (b *authBreaker) RoundTrip(req *http.Request) (*http.Response, error) {
-	if rejection := b.rejected.Load(); rejection != nil {
+	rejected, rejection := &b.rejected, b.rejected.Load()
+	if rejection == nil && req.Context().Value(backgroundReadKey{}) != nil {
+		rejected, rejection = &b.backgroundRejected, b.backgroundRejected.Load()
+	}
+	if rejection != nil {
 		if req.Body != nil {
 			req.Body.Close()
 		}
@@ -84,9 +101,9 @@ func (b *authBreaker) RoundTrip(req *http.Request) (*http.Response, error) {
 		return resp, err
 	}
 
-	rejection := &AuthRejectedError{Method: req.Method, Path: req.URL.Path, At: time.Now()}
-	if !b.rejected.CompareAndSwap(nil, rejection) {
-		rejection = b.rejected.Load()
+	rejection = &AuthRejectedError{Method: req.Method, Path: req.URL.Path, At: time.Now()}
+	if !rejected.CompareAndSwap(nil, rejection) {
+		rejection = rejected.Load()
 	}
 	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 64<<10))
 	resp.Body.Close()

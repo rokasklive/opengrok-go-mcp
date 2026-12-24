@@ -7,8 +7,12 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"github.com/rokasklive/opengrok-go-mcp/internal/opengrok"
 )
@@ -137,22 +141,156 @@ func TestSearchCodeLimitsFilesReadToLocatePhrases(t *testing.T) {
 }
 
 func TestSearchCodeReportsPhraseMissingFromFetchedFile(t *testing.T) {
-	for name, backend := range map[string]*fakeBackend{
-		"changed file": placeholderBackend(1, "package a\n"),
-		"failed read":  {fileErr: fmt.Errorf("boom"), searchResult: placeholderBackend(1, "").searchResult},
+	output, err := NewService(testConfig(), placeholderBackend(1, "package a\n")).SearchCode(context.Background(), SearchCodeInput{
+		Project: "platform", Query: "if err != nil {",
+	})
+	if err != nil {
+		t.Fatalf("SearchCode returned error: %v", err)
+	}
+	if len(output.Results) != 1 || output.Results[0].LineNumber != 0 {
+		t.Fatalf("results = %+v, want the hit kept without a line", output.Results)
+	}
+	if got := warningCodes(output.WarningFields); !slices.Equal(got, []string{"AUTO_QUOTED_QUERY", "LINE_NUMBER_UNKNOWN"}) {
+		t.Errorf("warnings = %v, want LINE_NUMBER_UNKNOWN", got)
+	}
+}
+
+func warningCodes(fields WarningFields) []string {
+	var codes []string
+	for _, warning := range fields.Warnings {
+		codes = append(codes, warning.Code)
+	}
+	return codes
+}
+
+func TestLocatingReportsFailedReads(t *testing.T) {
+	backend := placeholderBackend(2, "")
+	backend.fileErr = fmt.Errorf("boom")
+	service := NewService(testConfig(), backend)
+	want := []string{"AUTO_QUOTED_QUERY", "FILE_READ_FAILED", "LINE_NUMBER_UNKNOWN"}
+
+	code, err := service.SearchCode(context.Background(), SearchCodeInput{Project: "platform", Query: "if err != nil {"})
+	if err != nil {
+		t.Fatalf("SearchCode returned error: %v", err)
+	}
+	read, err := service.SearchAndRead(context.Background(), SearchAndReadInput{Project: "platform", Query: "if err != nil {"})
+	if err != nil {
+		t.Fatalf("SearchAndRead returned error: %v", err)
+	}
+	if len(code.Results) != 2 || len(read.Results) != 2 {
+		t.Fatalf("results = %d and %d, want both hits kept", len(code.Results), len(read.Results))
+	}
+	for name, fields := range map[string]WarningFields{"code": code.WarningFields, "read": read.WarningFields} {
+		if got := warningCodes(fields); !slices.Equal(got, want) {
+			t.Errorf("%s warnings = %v, want %v", name, got, want)
+		}
+		if fields.Warning == nil || strings.Contains(*fields.Warning, "Read the file") {
+			t.Errorf("%s warning = %v, want no advice to read files that cannot be read", name, fields.Warnings)
+		}
+	}
+}
+
+// slowFiles answers searches at once and file reads after a minute.
+type slowFiles struct{ *fakeBackend }
+
+func (b slowFiles) FileContent(ctx context.Context, _, _ string) (string, error) {
+	select {
+	case <-ctx.Done():
+		return "", ctx.Err()
+	case <-time.After(time.Minute):
+		return goSource, nil
+	}
+}
+
+func TestSearchCodeDoesNotWaitForSlowFiles(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		start := time.Now()
+		output, err := NewService(testConfig(), slowFiles{placeholderBackend(8, "")}).SearchCode(context.Background(), SearchCodeInput{
+			Project: "platform", Query: "if err != nil {",
+		})
+		if err != nil {
+			t.Fatalf("SearchCode returned error: %v", err)
+		}
+		if took := time.Since(start); took > locateTimeout {
+			t.Errorf("search took %s, want at most %s", took, locateTimeout)
+		}
+		if len(output.Results) != 8 || !hasWarning(output.WarningFields, "FILE_READ_FAILED") {
+			t.Errorf("results = %d, warnings = %v, want all 8 hits and FILE_READ_FAILED", len(output.Results), warningCodes(output.WarningFields))
+		}
+	})
+}
+
+func TestLocatingDoesNotDisableSearchWhenFilesRejectTheLogin(t *testing.T) {
+	var fileRequests atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/search") {
+			w.Header().Set("Content-Type", "application/json")
+			fmt.Fprint(w, phraseResponse)
+			return
+		}
+		fileRequests.Add(1)
+		w.Header().Set("WWW-Authenticate", `Basic realm="files"`)
+		http.Error(w, "Unauthorized", http.StatusUnauthorized)
+	}))
+	defer server.Close()
+	client := opengrok.NewClient(server.URL+"/api/v1", server.Client(),
+		opengrok.WithWebBaseURL(server.URL), opengrok.WithBasicAuthToken("dXNlcjpwYXNz"))
+	service := NewService(testConfig(), client)
+
+	var afterFirst int32
+	for i := range 3 {
+		output, err := service.SearchCode(context.Background(), SearchCodeInput{Project: "platform", Query: "if err != nil {"})
+		if err != nil {
+			t.Fatalf("search %d returned error: %v", i+1, err)
+		}
+		if len(output.Results) != 2 || !hasWarning(output.WarningFields, "FILE_READ_FAILED") {
+			t.Errorf("search %d: results = %d, warnings = %v, want 2 and FILE_READ_FAILED", i+1, len(output.Results), warningCodes(output.WarningFields))
+		}
+		if i == 0 {
+			afterFirst = fileRequests.Load()
+		}
+	}
+	// Every rejected request can count as a failed login, so they must not add up.
+	if got := fileRequests.Load(); got != afterFirst {
+		t.Errorf("rejected file requests grew from %d to %d, want none after the first search", afterFirst, got)
+	}
+}
+
+func TestLocatingLeavesContextForHigherRankedHits(t *testing.T) {
+	expand := true
+	hit := func(name string, line int) opengrok.Hit {
+		snippet := "..."
+		return opengrok.Hit{Project: "platform", FilePath: name, LineNumber: line, Snippet: &snippet}
+	}
+	var placedFirst, placedLast []opengrok.Hit
+	for i := range 5 {
+		placedFirst = append(placedFirst, hit(fmt.Sprintf("a%d.go", i), 7))
+		placedLast = append(placedLast, hit(fmt.Sprintf("z%d.go", i), 0))
+	}
+	placedFirst, placedLast = append(placedFirst, placedLast...), append(placedLast, placedFirst...)
+
+	for name, tt := range map[string]struct {
+		hits []opengrok.Hit
+		sort string
+	}{
+		"by relevance": {placedFirst, ""},
+		"by path":      {placedLast, "path"},
 	} {
 		t.Run(name, func(t *testing.T) {
+			backend := &fakeBackend{fileContent: goSource, searchResult: opengrok.SearchResult{TotalHits: 10, Hits: tt.hits}}
 			output, err := NewService(testConfig(), backend).SearchCode(context.Background(), SearchCodeInput{
-				Project: "platform", Query: "if err != nil {",
+				Project: "platform", Query: `"if err != nil {" OR other`, ExpandContext: &expand, Sort: tt.sort,
 			})
 			if err != nil {
 				t.Fatalf("SearchCode returned error: %v", err)
 			}
-			if len(output.Results) != 1 || output.Results[0].LineNumber != 0 {
-				t.Fatalf("results = %+v, want the hit kept without a line", output.Results)
+			for i, result := range output.Results {
+				if (result.Context != nil) != (i < 5) {
+					t.Errorf("result %d (%s) has context: %t, want it for the first 5", i, result.FilePath, result.Context != nil)
+				}
 			}
-			if !hasWarning(output.WarningFields, "LINE_NUMBER_UNKNOWN") || hasWarning(output.WarningFields, "FIRST_MATCH_ONLY") {
-				t.Errorf("warnings = %+v, want LINE_NUMBER_UNKNOWN only", output.Warnings)
+			if backend.fileCallCount != 5 {
+				t.Errorf("file fetches = %d, want 5", backend.fileCallCount)
 			}
 		})
 	}
@@ -188,6 +326,12 @@ func TestLocatePhrase(t *testing.T) {
 		"any of several phrases":   {`"missing" OR "in it"`, 5, "in   it"},
 		"skips path exclusions":    {`"in it" -path:"alpha"`, 5, "in   it"},
 		"full field":               {`full:"in it"`, 5, "in   it"},
+		"full field group":         {`full:("missing" OR "in it")`, 5, "in   it"},
+		"skips field groups":       {`path:("alpha" OR ("within")) AND "in it"`, 5, "in   it"},
+		"group after the phrase":   {`("in it" OR "missing") -path: ("alpha")`, 5, "in   it"},
+		"space after the field":    {`path: "alpha" "in it"`, 5, "in   it"},
+		"parenthesis in a phrase":  {`path:"(" "in it"`, 5, "in   it"},
+		"escaped quote outside":    {`say\"alpha "in it"`, 5, "in   it"},
 		"not in the file":          {`"no such text"`, 0, ""},
 		"no phrase":                {`alpha`, 0, ""},
 		"unclosed quote":           {`"alpha`, 0, ""},

@@ -11,7 +11,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Phrase searches that OpenGrok answers without a line number, such as
   `if err != nil {`, now return the line and source text of the first match in
   each file, and `operation=read` returns its content. Code search reads up to
-  `OPENGROK_MCP_MAX_EXPANDED_FILES` files per page to do this. New warnings:
+  `OPENGROK_MCP_MAX_EXPANDED_FILES` files per page to do this, for at most 3
+  seconds. New warnings:
   `FIRST_MATCH_ONLY` when a file contains more matches, and
   `LINE_NUMBER_UNKNOWN` when a position could not be found (#58).
 - Citation titles of file-level results no longer end in `:0`.

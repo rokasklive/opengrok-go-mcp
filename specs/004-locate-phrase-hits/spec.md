@@ -40,11 +40,19 @@ Test with more files than the limit, a file that changed and a failed read.
 - **FR-001** Locate hits without a line by searching the file for the quoted
   phrases of the query.
 - **FR-002** Read at most `MaxExpandedFiles` files per search for locating and
-  expansion together. Search-and-read covers its whole page.
+  expansion together, shared in page order. Search-and-read covers its whole
+  page.
 - **FR-003** Emit `FIRST_MATCH_ONLY` when a located file has more matches.
 - **FR-004** Emit `LINE_NUMBER_UNKNOWN` for hits that still have no line, and
   leave `:0` out of citation titles.
 - **FR-005** Leave path and history hits alone; they describe files.
+- **FR-006** Leave out phrases aimed at another field, alone (`path:"x"`) or in a
+  group (`path:("x" OR "y")`).
+- **FR-007** Wait at most 3 seconds for files in a search, and return the hits
+  without a line when time runs out.
+- **FR-008** Emit `FILE_READ_FAILED` when a file cannot be read.
+- **FR-009** A login rejected while locating stops further locating reads, not
+  the other tools.
 
 ## Success criteria
 

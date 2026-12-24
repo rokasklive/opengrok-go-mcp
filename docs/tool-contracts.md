@@ -222,7 +222,7 @@ should be interpreted.
 | `KIND_FILTER_PAGE_LOCAL` | `list_symbols` kind filter applied page-locally |
 | `LARGE_SYMBOL_LIST` | Large definition set; narrowing advised |
 | `FILE_LIST_TRUNCATED` | `/list` 5,000-entry cap hit |
-| `FILE_READ_FAILED` | Compound read could not fetch some files |
+| `FILE_READ_FAILED` | Some files could not be read, either for a compound read or to find where a phrase matches. In the second case the hits stay in the results with `line_number` 0. |
 | `STALE_SEARCH_HIT` | One or more indexed lines are past EOF in fetched source. Those hits have no source window and link to the file. |
 | `ATTRIBUTION_UNCERTAIN` | One or more hits have uncertain project attribution. Those hits have no source window or links. |
 | `CONTEXT_WINDOW_CAPPED` | Search-and-read context windows were capped at 500 lines |

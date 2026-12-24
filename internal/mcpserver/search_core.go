@@ -5,6 +5,8 @@ package mcpserver
 import (
 	"context"
 	"fmt"
+	"slices"
+	"strings"
 
 	"github.com/rokasklive/opengrok-go-mcp/internal/cursor"
 	"github.com/rokasklive/opengrok-go-mcp/internal/opengrok"
@@ -38,7 +40,8 @@ type searchRequest struct {
 	responseMode     string
 	contextBudget    string
 	// fetched is set by callers that read every file on the page anyway. It
-	// lifts the file limit on locating hits, and receives the files read here.
+	// lifts the file and time limits on locating hits, and receives the files
+	// read here.
 	fetched map[fileKey]fileFetchResult
 }
 
@@ -195,11 +198,23 @@ func (s *Service) search(ctx context.Context, req searchRequest) (SearchOutput, 
 		warnings.add(warnHighHitCount, msg)
 	}
 
-	fetched, maxFiles := req.fetched, -1
-	if fetched == nil {
-		fetched, maxFiles = make(map[fileKey]fileFetchResult), budget.MaxExpandedFiles
+	// response_mode=compact skips expansion by default, but an explicit
+	// expand_context=true is a direct request and outranks that default.
+	// Without this, expand_context had no effect at all under the economy
+	// profile, where compact is the default response mode.
+	expanding := req.expandContext && (req.responseMode != "compact" || req.expandContextSet)
+
+	if strings.EqualFold(req.sort, "path") {
+		// Locating shares its file limit in page order, so the hits need the
+		// order that applySort gives the results below.
+		hits = slices.Clone(hits)
+		slices.SortStableFunc(hits, func(a, b opengrok.Hit) int { return strings.Compare(a.FilePath, b.FilePath) })
 	}
-	hits = s.locatePhraseHits(ctx, hits, project, req, maxFiles, fetched, warnings)
+	fetched := req.fetched
+	if fetched == nil {
+		fetched = make(map[fileKey]fileFetchResult)
+	}
+	hits = s.locatePhraseHits(ctx, hits, project, req, budget, expanding, fetched, warnings)
 	results := s.results(hits, project, req.symbol, s.includeLinks(req.includeLinks), warnings)
 
 	totalHits := result.TotalHits
@@ -214,11 +229,7 @@ func (s *Service) search(ctx context.Context, req searchRequest) (SearchOutput, 
 	results = sortedResults
 
 	var expansion *ExpansionDiagnostics
-	// response_mode=compact skips expansion by default, but an explicit
-	// expand_context=true is a direct request and outranks that default.
-	// Without this, expand_context had no effect at all under the economy
-	// profile, where compact is the default response mode.
-	if req.expandContext && (req.responseMode != "compact" || req.expandContextSet) {
+	if expanding {
 		results, expansion = s.expandResultContextsWithDiagnostics(ctx, results, budget, fetched, warnings)
 		maybeWarnExpansionBudget(warnings, expansion, results)
 	}

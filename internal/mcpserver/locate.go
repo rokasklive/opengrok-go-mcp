@@ -8,7 +8,9 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 
+	"github.com/rokasklive/opengrok-go-mcp/internal/config"
 	"github.com/rokasklive/opengrok-go-mcp/internal/opengrok"
 )
 
@@ -19,11 +21,20 @@ const maxLocatedSnippetBytes = 500
 // maxNamedFiles caps the file names listed in a FIRST_MATCH_ONLY warning.
 const maxNamedFiles = 5
 
+// locateTimeout caps how long a search waits for the files it reads to locate
+// hits. OpenGrok has already answered by then, so slow files must not hold up
+// or lose that answer.
+const locateTimeout = 3 * time.Second
+
 var (
-	quotedPhrase = regexp.MustCompile(`(\w*:)?"((?:[^"\\]|\\.)*)"`)
-	escapedChar  = regexp.MustCompile(`\\(.)`)
-	phraseToken  = regexp.MustCompile(`[\p{L}\p{N}_]+|[^\s\p{L}\p{N}_]`)
-	asciiWord    = regexp.MustCompile(`^\w+$`)
+	// queryPart finds the parts of a Lucene query that decide where a phrase
+	// is searched: a phrase or an opening parenthesis, each with its optional
+	// field; a closing parenthesis; and an escaped character, which is none of
+	// these.
+	queryPart   = regexp.MustCompile(`(?:(\w+)\s*:\s*)?(?:"((?:[^"\\]|\\.)*)"|(\())|(\))|\\.`)
+	escapedChar = regexp.MustCompile(`\\(.)`)
+	phraseToken = regexp.MustCompile(`[\p{L}\p{N}_]+|[^\s\p{L}\p{N}_]`)
+	asciiWord   = regexp.MustCompile(`^\w+$`)
 )
 
 // locatePhraseHits fills in the line that OpenGrok leaves out for phrases it
@@ -31,14 +42,19 @@ var (
 // punctuation. OpenGrok then returns one hit per file with no line number and
 // "..." as the text. The phrase is searched for in the file itself.
 //
-// It reads at most maxFiles files (negative means no limit) and adds each one
-// to fetched, so later steps do not fetch it again.
+// A search reads files for at most locateTimeout, and at most
+// budget.MaxExpandedFiles of them. When expanding is set, the hits that already
+// have a line will need files from the same limit, so it is shared in page
+// order. A caller that set req.fetched asked for the files, so neither applies.
+//
+// Every file read is added to fetched, so later steps do not fetch it again.
 func (s *Service) locatePhraseHits(
 	ctx context.Context,
 	hits []opengrok.Hit,
 	project string,
 	req searchRequest,
-	maxFiles int,
+	budget config.BudgetValues,
+	expanding bool,
 	fetched map[fileKey]fileFetchResult,
 	warnings *warningSet,
 ) []opengrok.Hit {
@@ -55,20 +71,46 @@ func (s *Service) locatePhraseHits(
 	}
 	unplaced := func(hit opengrok.Hit) bool { return hit.LineNumber <= 0 && !hit.AttributionUncertain }
 
+	maxFiles := budget.MaxExpandedFiles
+	if req.fetched != nil {
+		maxFiles = -1
+	}
 	pattern := phrasePattern(req.query)
-	var keys []fileKey
-	if pattern != nil {
-		for _, hit := range hits {
-			if key := keyOf(hit); unplaced(hit) && !slices.Contains(keys, key) {
-				keys = append(keys, key)
+	limited := false
+	var keys, pageFiles []fileKey // files to read here; those plus the ones left to expansion
+	for i, hit := range hits {
+		key := keyOf(hit)
+		willExpand := expanding && hit.LineNumber > 0 && !hit.AttributionUncertain &&
+			(budget.MaxExpandedResults < 0 || i < budget.MaxExpandedResults)
+		locate := pattern != nil && unplaced(hit) && !slices.Contains(keys, key)
+		if !locate && !willExpand {
+			continue
+		}
+		if !slices.Contains(pageFiles, key) {
+			if maxFiles >= 0 && len(pageFiles) >= maxFiles {
+				limited = limited || locate
+				continue
 			}
+			pageFiles = append(pageFiles, key)
+		}
+		if locate {
+			keys = append(keys, key)
 		}
 	}
-	limited := maxFiles >= 0 && len(keys) > maxFiles
-	if limited {
-		keys = keys[:maxFiles]
+
+	readCtx := ctx
+	if req.fetched == nil {
+		var cancel context.CancelFunc
+		readCtx, cancel = context.WithTimeout(opengrok.BackgroundRead(ctx), locateTimeout)
+		defer cancel()
 	}
-	s.fetchFiles(ctx, keys, fetched)
+	s.fetchFiles(readCtx, keys, fetched)
+	failed := 0
+	for _, key := range keys {
+		if fetched[key].err != nil {
+			failed++
+		}
+	}
 
 	hits = slices.Clone(hits)
 	unknown := 0
@@ -102,16 +144,25 @@ func (s *Service) locatePhraseHits(
 			len(withMore), names,
 		))
 	}
+	if failed > 0 {
+		warnings.add(warnFileReadFailed, fmt.Sprintf(
+			"Files that could not be read, or not in time, to find where the phrase matches: %d. Their results have line_number 0. Reading them yourself may fail too.",
+			failed,
+		))
+	}
 	if unknown > 0 {
-		advice := "Read the file to find it."
-		if limited && maxFiles > 0 {
+		advice := " Read the file to find it."
+		switch {
+		case failed > 0 && failed == len(keys):
+			advice = "" // FILE_READ_FAILED explains it
+		case limited && maxFiles > 0:
 			advice = fmt.Sprintf(
-				"A search looks up the position in at most %d files per page. To get every position, repeat the search with page_size=%d and no cursor, then follow next_cursor.",
+				" A search looks up the position in at most %d files per page. To get every position, repeat the search with page_size=%d and no cursor, then follow next_cursor.",
 				maxFiles, maxFiles,
 			)
 		}
 		warnings.add(warnLineNumberUnknown, fmt.Sprintf(
-			"Results with line_number 0 and no usable snippet: %d. OpenGrok matched the file but did not say where. The match is real; only its position is unknown. %s",
+			"Results with line_number 0 and no usable snippet: %d. OpenGrok matched the file but did not say where. The match is real; only its position is unknown.%s",
 			unknown, advice,
 		))
 	}
@@ -121,14 +172,26 @@ func (s *Service) locatePhraseHits(
 // phrasePattern builds a pattern that finds the quoted phrases of a Lucene
 // query in source text, or returns nil when the query has none. Like OpenGrok's
 // index it ignores case and the whitespace between tokens. Phrases aimed at
-// another field, such as path:"x", are left out.
+// another field, such as path:"x" or path:("x" OR "y"), are left out.
 //
 // ponytail: proximity ("a b"~5) and wildcards are matched literally, so those
 // hits stay unplaced and are reported by LINE_NUMBER_UNKNOWN.
 func phrasePattern(query string) *regexp.Regexp {
 	var phrases []string
-	for _, match := range quotedPhrase.FindAllStringSubmatch(query, -1) {
-		if field := match[1]; field != "" && field != "full:" {
+	var groups []bool // for each open parenthesis, whether it is for another field
+	for _, match := range queryPart.FindAllStringSubmatch(query, -1) {
+		otherField := len(groups) > 0 && groups[len(groups)-1]
+		if field := match[1]; field != "" {
+			otherField = field != "full"
+		}
+		switch {
+		case match[3] != "":
+			groups = append(groups, otherField)
+			continue
+		case match[4] != "":
+			groups = groups[:max(0, len(groups)-1)]
+			continue
+		case otherField:
 			continue
 		}
 		tokens := phraseToken.FindAllString(escapedChar.ReplaceAllString(match[2], "$1"), -1)
