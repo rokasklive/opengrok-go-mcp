@@ -3,11 +3,16 @@
 package main
 
 import (
+	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
+	"log"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -71,6 +76,38 @@ func searchCompact(t *testing.T, session *mcp.ClientSession) (mcpserver.ToolErro
 	return call(t, session, "opengrok_search", map[string]any{
 		"operation": "code", "query": "x", "allow_all_projects": true,
 	})
+}
+
+// logBuffer can be read while background checks of other servers still log.
+type logBuffer struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
+}
+
+func (b *logBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.Write(p)
+}
+
+func (b *logBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.String()
+}
+
+func (b *logBuffer) Reset() {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.buf.Reset()
+}
+
+func captureLog(t *testing.T) *logBuffer {
+	t.Helper()
+	logs := &logBuffer{}
+	log.SetOutput(logs)
+	t.Cleanup(func() { log.SetOutput(os.Stderr) })
+	return logs
 }
 
 func workingOpenGrok(w http.ResponseWriter, r *http.Request) {
@@ -233,6 +270,44 @@ func TestStartupDoesNotWaitForOpenGrok(t *testing.T) {
 	for range 3 {
 		if code := <-results; code != "" {
 			t.Errorf("error_code = %q, want a result", code)
+		}
+	}
+}
+
+func TestBasicLoginWorksInBothFormsAndIsNeverShown(t *testing.T) {
+	const user, password = `CORP\jonė`, "s3cret: with-€"
+	encoded := base64.StdEncoding.EncodeToString([]byte(user + ":" + password))
+
+	for form, value := range map[string]string{"plain": user + ":" + password, "encoded": encoded} {
+		for result, accepted := range map[string]string{"": password, "AUTH_REJECTED": "another"} {
+			t.Run(form+result, func(t *testing.T) {
+				logs := captureLog(t)
+				server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					if u, p, ok := r.BasicAuth(); !ok || u != user || p != accepted {
+						w.Header().Set("WWW-Authenticate", `Basic realm="x"`)
+						w.WriteHeader(http.StatusUnauthorized)
+						return
+					}
+					workingOpenGrok(w, r)
+				}))
+				defer server.Close()
+
+				t.Setenv("OPENGROK_MCP_API_TOKEN", "Basic "+value)
+				cfg := startupConfig(server.URL + "/source/api/v1")
+				cfg.Debug = true
+				body, raw := searchCompact(t, connectClient(t, cfg))
+				if body.ErrorCode != result {
+					t.Fatalf("error_code = %q, want %q: %s", body.ErrorCode, result, raw)
+				}
+				if !strings.Contains(logs.String(), "/search") && result == "" {
+					t.Fatal("no debug log captured")
+				}
+				for _, secret := range []string{"s3cret", encoded} {
+					if strings.Contains(raw+logs.String(), secret) {
+						t.Errorf("%q appears in the result or log", secret)
+					}
+				}
+			})
 		}
 	}
 }

@@ -14,6 +14,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   outdated ciphers. The defaults stay strict, and turning off verification does not allow
   outdated TLS. When a connection fails on a certificate or TLS version, the error names
   the setting to try. Startup logs a warning when a login is sent over plain HTTP (#76).
+- `OPENGROK_MCP_API_TOKEN` accepts a plain login, `Basic user:password`. Before, it had to be
+  base64-encoded, and the plain form was sent as is and rejected. Encoded logins are sent
+  unchanged (#77).
 
 ### Fixed
 

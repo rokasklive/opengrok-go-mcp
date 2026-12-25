@@ -24,6 +24,36 @@ func TestParseAuthTokenAcceptsBearerAndBasic(t *testing.T) {
 			want: "Basic dXNlcjpwYXNz",
 		},
 		{
+			name: "Basic plain login",
+			raw:  "Basic user:pass",
+			want: "Basic dXNlcjpwYXNz",
+		},
+		{
+			name: "Basic plain login with colons and spaces",
+			raw:  `basic CORP\user:a: b:c`,
+			want: "Basic Q09SUFx1c2VyOmE6IGI6Yw==",
+		},
+		{
+			name: "Basic plain login keeps a space before the password",
+			raw:  "Basic user: pass ",
+			want: "Basic dXNlcjogcGFzcw==",
+		},
+		{
+			name: "Basic plain login that is not ASCII",
+			raw:  "Basic jonė:slaptažodis€",
+			want: "Basic am9uxJc6c2xhcHRhxb5vZGlz4oKs",
+		},
+		{
+			name: "Basic encoded login is unchanged",
+			raw:  "Basic am9uxJc6c2xhcHRhxb5vZGlz4oKs",
+			want: "Basic am9uxJc6c2xhcHRhxb5vZGlz4oKs",
+		},
+		{
+			name: "Bearer token with a colon is unchanged",
+			raw:  "Bearer a:b",
+			want: "Bearer a:b",
+		},
+		{
 			name: "case insensitive scheme",
 			raw:  "bearer token-value",
 			want: "Bearer token-value",
@@ -55,8 +85,9 @@ func TestParseAuthTokenRejectsInvalidInput(t *testing.T) {
 		wantErr string
 	}{
 		{name: "empty", raw: "   ", wantErr: "empty"},
-		{name: "bare token", raw: "secret-token", wantErr: "Bearer"},
-		{name: "unknown scheme", raw: "Digest abc", wantErr: "Bearer or Basic"},
+		{name: "bare token", raw: "secret-token", wantErr: "Bearer <token>"},
+		{name: "login without scheme", raw: "user:pass", wantErr: "Basic <user>:<password>"},
+		{name: "unknown scheme", raw: "Digest abc", wantErr: "Basic <user>:<password>"},
 		{name: "scheme only", raw: "Bearer", wantErr: "credentials"},
 		{name: "basic scheme only", raw: "Basic", wantErr: "credentials"},
 	}

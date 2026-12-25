@@ -3,21 +3,22 @@
 package config
 
 import (
+	"encoding/base64"
 	"errors"
 	"os"
 	"strings"
 )
 
 var (
-	errAuthTokenEmpty         = errors.New(`OPENGROK_MCP_API_TOKEN is empty after trimming whitespace`)
-	errAuthTokenMissingScheme = errors.New(`OPENGROK_MCP_API_TOKEN must start with "Bearer " or "Basic "`)
-	errAuthTokenUnknownScheme = errors.New(`OPENGROK_MCP_API_TOKEN scheme must be Bearer or Basic`)
-	errAuthTokenMissingValue  = errors.New(`OPENGROK_MCP_API_TOKEN must include credentials after the scheme`)
-	errLegacyBasicAuthEnv     = errors.New(`OPENGROK_MCP_BASIC_AUTH_TOKEN is no longer supported; set OPENGROK_MCP_API_TOKEN to "Basic <credentials>" instead`)
+	errAuthTokenEmpty        = errors.New(`OPENGROK_MCP_API_TOKEN is empty after trimming whitespace`)
+	errAuthTokenScheme       = errors.New(`OPENGROK_MCP_API_TOKEN must be "Bearer <token>" or "Basic <user>:<password>"`)
+	errAuthTokenMissingValue = errors.New(`OPENGROK_MCP_API_TOKEN must include credentials after the scheme`)
+	errLegacyBasicAuthEnv    = errors.New(`OPENGROK_MCP_BASIC_AUTH_TOKEN is no longer supported; set OPENGROK_MCP_API_TOKEN to "Basic <user>:<password>" instead`)
 )
 
 // ParseAuthToken normalizes OPENGROK_MCP_API_TOKEN into a full Authorization header value.
-// The input must be "Bearer <token>" or "Basic <credentials>". Errors never include token text.
+// The input must be "Bearer <token>", "Basic <user>:<password>" or "Basic <base64 of that>".
+// Errors never include token text.
 func ParseAuthToken(raw string) (string, error) {
 	raw = strings.TrimSpace(raw)
 	if raw == "" {
@@ -30,7 +31,7 @@ func ParseAuthToken(raw string) (string, error) {
 		case "bearer", "basic":
 			return "", errAuthTokenMissingValue
 		default:
-			return "", errAuthTokenMissingScheme
+			return "", errAuthTokenScheme
 		}
 	}
 
@@ -44,9 +45,13 @@ func ParseAuthToken(raw string) (string, error) {
 	case "bearer":
 		return "Bearer " + credential, nil
 	case "basic":
+		// Base64 never contains a colon, so this is a login that still has to be encoded.
+		if strings.Contains(credential, ":") {
+			credential = base64.StdEncoding.EncodeToString([]byte(credential))
+		}
 		return "Basic " + credential, nil
 	default:
-		return "", errAuthTokenUnknownScheme
+		return "", errAuthTokenScheme
 	}
 }
 
