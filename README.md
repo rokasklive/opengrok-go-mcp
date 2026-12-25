@@ -182,7 +182,7 @@ MCP endpoint: `http://127.0.0.1:8765/mcp`
 | Variable | Required | When to set |
 |---|---|---|
 | `OPENGROK_MCP_BASE_URL` | **yes** | OpenGrok API URL ending in `/api/v1` |
-| `OPENGROK_MCP_API_TOKEN` | no | Auth required, or tools return `AUTH_REQUIRED`. Full `Authorization` value: `Bearer <token>` or `Basic <credentials>`. Never logged. |
+| `OPENGROK_MCP_API_TOKEN` | no | Auth required, or tools return `AUTH_REQUIRED`. Either `Bearer <token>` or `Basic <user>:<password>`. Never logged. |
 | `OPENGROK_MCP_DEFAULT_PROJECT` | no | Multiple projects and you want one implicit on calls that omit `project`. Auto-set when exactly one project is discovered. |
 
 If OpenGrok requires a login and no token is set, the tools return `AUTH_REQUIRED` until you set

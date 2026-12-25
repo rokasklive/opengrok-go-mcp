@@ -3,7 +3,6 @@
 package main
 
 import (
-	"bytes"
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/tls"
@@ -214,9 +213,7 @@ func TestInvalidCAFileIsReported(t *testing.T) {
 }
 
 func TestLoginOverPlainHTTPIsLogged(t *testing.T) {
-	var logs bytes.Buffer
-	log.SetOutput(&logs)
-	defer log.SetOutput(os.Stderr)
+	logs := captureLog(t)
 
 	for _, tt := range []struct {
 		url, auth string

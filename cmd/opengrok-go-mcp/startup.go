@@ -108,7 +108,7 @@ func connectionProblem(cfg config.Config, err error) error {
 		problem := &mcpserver.Error{
 			Code:    mcpserver.CodeAuthRequired,
 			Message: fmt.Sprintf("%s requires a login (HTTP %d), and none is configured.", server, status.Code),
-			Suggestion: "Ask the user to set OPENGROK_MCP_API_TOKEN to \"Bearer <token>\" or \"Basic <base64 of user:password>\" " +
+			Suggestion: "Ask the user to set OPENGROK_MCP_API_TOKEN to \"Bearer <token>\" or \"Basic <user>:<password>\" " +
 				"in the MCP client's configuration and restart the OpenGrok MCP server.",
 		}
 		if cfg.OpenGrokAuthHeader != "" {

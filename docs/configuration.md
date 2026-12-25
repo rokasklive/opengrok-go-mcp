@@ -34,8 +34,18 @@ README shows only required and common optional vars, with a link here.
 
 | Variable | Default | Description |
 |---|---|---|
-| `OPENGROK_MCP_API_TOKEN` | *(none)* | Full `Authorization` header value: `Bearer <token>` or `Basic <credentials>`. Scheme must be `Bearer` or `Basic` (case-insensitive). Token values are never logged. `OPENGROK_MCP_BASIC_AUTH_TOKEN` is removed — use `Basic …` in this variable instead |
+| `OPENGROK_MCP_API_TOKEN` | *(none)* | `Bearer <token>` or `Basic <user>:<password>`, such as `Basic jane:s3cret`; see [Basic Login](#basic-login). Scheme must be `Bearer` or `Basic` (case-insensitive). Token values are never logged. `OPENGROK_MCP_BASIC_AUTH_TOKEN` is removed — use `Basic …` in this variable instead |
 | `OPENGROK_MCP_WEB_BASE_URL` | derived from `BASE_URL` | OpenGrok web UI base URL, used for citations and raw file fallback. Derived from `OPENGROK_MCP_BASE_URL` by stripping `/api/v1` |
+
+### Basic Login
+
+Write the user name and password as they are, without encoding or quoting. The password may
+contain spaces and colons. In a JSON file, write `\"` for a quote and `\\` for a backslash,
+as in `Basic CORP\\jane:s3cret`.
+
+The login is encoded as UTF-8. The base64 form of `user:password` works too and is sent
+unchanged. Use it if the password ends with a space, which would be removed, or if the
+server expects another character encoding.
 
 ## Logging And Debug
 
@@ -159,7 +169,7 @@ The resolved list is a startup snapshot; it does not refresh until restart. See
 [`limitations.md`](limitations.md).
 
 **Auth:** If tools return `AUTH_REQUIRED` and no token is configured, set
-`OPENGROK_MCP_API_TOKEN` to `Bearer <token>` or `Basic <credentials>` and restart.
+`OPENGROK_MCP_API_TOKEN` to `Bearer <token>` or `Basic <user>:<password>` and restart.
 
 **Disable scraping:** Set `OPENGROK_MCP_DISABLE_PROJECT_SCRAPE=true` when you do
 not want the web-UI fallback (corporate policy or API-only setups).

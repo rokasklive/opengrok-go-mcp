@@ -27,7 +27,7 @@ func authRejectedErrorBody(rejection *opengrok.AuthRejectedError) ToolErrorBody 
 			at,
 		),
 		Suggestion: "Tell the user their OpenGrok login was rejected and that the OpenGrok tools stay unavailable until they act: " +
-			"set OPENGROK_MCP_API_TOKEN to \"Basic \" + base64 of login:password (no trailing newline) and restart the OpenGrok MCP server. " +
+			"set OPENGROK_MCP_API_TOKEN to \"Basic <user>:<password>\" with the correct login and restart the OpenGrok MCP server. " +
 			"If they changed their password to match the existing token instead, they only need to restart the server. " +
 			"Do not retry OpenGrok tools before then.",
 		Details: map[string]any{
