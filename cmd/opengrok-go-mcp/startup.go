@@ -26,8 +26,8 @@ func serveStdio(server *mcp.Server) error {
 }
 
 // newServer returns a server that checks OpenGrok in the background.
-func newServer(cfg config.Config) *mcp.Server {
-	client := opengrok.NewClient(cfg.OpenGrokAPIBaseURL, newHTTPClient(cfg), opengrokOptions(cfg)...)
+func newServer(cfg config.Config, httpClient *http.Client) *mcp.Server {
+	client := opengrok.NewClient(cfg.OpenGrokAPIBaseURL, httpClient, opengrokOptions(cfg)...)
 
 	var backend mcpserver.Backend = client
 	var cacheStats string
@@ -126,12 +126,8 @@ func connectionProblem(cfg config.Config, err error) error {
 	}
 
 	if reason := connectionFailure(cfg, err); status == nil && reason != "" {
-		remedy := "Ask the user to check the network or VPN, and the address in OPENGROK_MCP_BASE_URL."
-		var certErr *tls.CertificateVerificationError
-		if errors.As(err, &certErr) {
-			remedy = "Ask the user to use a host name from the certificate in OPENGROK_MCP_BASE_URL, " +
-				"or to make this computer trust the issuer of the certificate."
-		}
+		remedy := cmp.Or(tlsRemedy(cfg, err),
+			"Ask the user to check the network or VPN, and the address in OPENGROK_MCP_BASE_URL.")
 		return &mcpserver.Error{
 			Code:       mcpserver.CodeUnreachable,
 			Message:    fmt.Sprintf("%s cannot be reached: %s.", server, reason),
@@ -169,14 +165,13 @@ func connectionFailure(cfg config.Config, err error) string {
 	case errors.As(err, &dnsErr):
 		return fmt.Sprintf("looking up %s failed (%s)", dnsErr.Name, dnsErr.Err)
 	case errors.As(err, &certErr):
-		reason := certErr.Error()
-		if len(certErr.UnverifiedCertificates) > 0 {
-			names := strings.Join(certErr.UnverifiedCertificates[0].DNSNames, ", ")
-			reason += "; its certificate is for " + cmp.Or(names, "no host name")
-		}
-		return reason
+		return certErr.Error()
+	case isOldTLSError(err):
+		return "the two could not agree on a TLS version or cipher"
 	case timedOut:
 		return fmt.Sprintf("no answer within %s", cfg.ReadTimeout)
+	case isDropped(err):
+		return "it closed the connection without answering"
 	case errors.As(err, &opErr):
 		return opErr.Error()
 	case errors.Is(err, http.ErrSchemeMismatch):

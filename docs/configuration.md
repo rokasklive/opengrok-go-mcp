@@ -49,8 +49,31 @@ README shows only required and common optional vars, with a link here.
 
 | Variable | Default | Description |
 |---|---|---|
-| `OPENGROK_MCP_INSECURE_SKIP_TLS_VERIFY` | `false` | Disable TLS certificate verification. Use only against internal instances with broken certificates |
+| `OPENGROK_MCP_CA_FILE` | *(none)* | Absolute path of a PEM file with one or more certificates to trust in addition to the system's |
+| `OPENGROK_MCP_ALLOW_LEGACY_TLS` | `false` | Set to `true` to allow TLS 1.0 and 1.1 and outdated ciphers. Certificates are still verified |
+| `OPENGROK_MCP_INSECURE_SKIP_TLS_VERIFY` | `false` | Disable TLS certificate verification. Last resort, for internal instances whose certificate cannot be corrected. Does not allow outdated TLS |
 | `OPENGROK_MCP_CURSOR_SECRET` | *(none)* | HMAC secret for cursor signing. In HTTP mode an unset value generates a random process-local key (cursors invalidated on restart, not shared across replicas); in stdio mode an unset value leaves cursors unsigned. Set explicitly for restart-stable cursors or multi-replica deployments |
+
+### Certificates And Old TLS
+
+By default certificates are verified and TLS 1.2 or later is required. If a connection
+fails on that, tools return `OPENGROK_UNREACHABLE` and name the setting to try. Start
+with the one that gives up the least:
+
+| Problem | Setting |
+|---|---|
+| Certificate from a private authority | `OPENGROK_MCP_CA_FILE` with the certificate of that authority |
+| Self-signed certificate, or one signed with SHA-1 | `OPENGROK_MCP_CA_FILE` with the server's own certificate |
+| Certificate for another host name | Use a name or IP address from the certificate in `OPENGROK_MCP_BASE_URL` |
+| Server supports only TLS 1.0 or 1.1, or only RSA key exchange | `OPENGROK_MCP_ALLOW_LEGACY_TLS=true` |
+| Expired certificate, or one without a subject alternative name | Have the certificate replaced. Last resort: `OPENGROK_MCP_INSECURE_SKIP_TLS_VERIFY=true` |
+
+Without verification, anyone on the network path can pose as OpenGrok and read the login.
+A server with both problems needs both settings. They apply to every request to OpenGrok:
+the API, raw files and project discovery.
+
+Plain `http://` addresses work too. The server logs a warning at startup if a login is
+then sent unencrypted.
 
 ## Context Expansion
 

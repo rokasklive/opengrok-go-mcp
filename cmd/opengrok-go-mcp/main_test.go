@@ -48,7 +48,10 @@ func TestNewHTTPClientSkipVerifyPreservesProxyFromEnvironment(t *testing.T) {
 	cfg.ReadTimeout = 5 * time.Second
 	cfg.InsecureSkipTLSVerify = true
 
-	client := newHTTPClient(cfg)
+	client, err := newHTTPClient(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
 	transport, ok := client.Transport.(*http.Transport)
 	if !ok {
 		t.Fatalf("Transport type = %T, want *http.Transport", client.Transport)
@@ -77,7 +80,10 @@ func TestNewHTTPClientDefaultTransportWhenSkipVerifyDisabled(t *testing.T) {
 	cfg := config.Default()
 	cfg.ReadTimeout = 5 * time.Second
 
-	client := newHTTPClient(cfg)
+	client, err := newHTTPClient(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if client.Transport != nil {
 		t.Fatalf("Transport = %v, want nil (default transport)", client.Transport)
 	}

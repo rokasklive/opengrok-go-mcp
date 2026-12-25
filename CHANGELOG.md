@@ -6,6 +6,15 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- `OPENGROK_MCP_CA_FILE` trusts the certificates in a PEM file in addition to the
+  system's, so a private authority or self-signed certificate no longer needs
+  verification turned off. `OPENGROK_MCP_ALLOW_LEGACY_TLS=true` allows TLS 1.0 and 1.1 and
+  outdated ciphers. The defaults stay strict, and turning off verification does not allow
+  outdated TLS. When a connection fails on a certificate or TLS version, the error names
+  the setting to try. Startup logs a warning when a login is sent over plain HTTP (#76).
+
 ### Fixed
 
 - Phrase searches that OpenGrok answers without a line number, such as

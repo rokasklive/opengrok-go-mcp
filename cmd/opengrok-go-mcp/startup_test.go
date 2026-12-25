@@ -32,8 +32,10 @@ func connectClient(t *testing.T, cfg config.Config) *mcp.ClientSession {
 	var server *mcp.Server
 	if err := cfg.Validate(); err != nil {
 		server = newInvalidConfigServer(cfg, err)
+	} else if httpClient, err := newHTTPClient(cfg); err != nil {
+		server = newInvalidConfigServer(cfg, err)
 	} else {
-		server = newServer(cfg)
+		server = newServer(cfg, httpClient)
 	}
 	clientTransport, serverTransport := mcp.NewInMemoryTransports()
 	if _, err := server.Connect(t.Context(), serverTransport, nil); err != nil {
@@ -110,7 +112,7 @@ func TestFailedStartupIsReportedByTools(t *testing.T) {
 		"token without scheme": {"https://host/api/v1", testToken, mcpserver.CodeConfigInvalid, []string{"OPENGROK_MCP_API_TOKEN", "Bearer"}},
 		"unknown host":         {"https://opengrok.invalid/api/v1", "", mcpserver.CodeUnreachable, []string{"opengrok.invalid", "VPN", "OPENGROK_MCP_BASE_URL"}},
 		"refused":              {closed.URL + "/api/v1", "", mcpserver.CodeUnreachable, []string{"refused", "VPN"}},
-		"untrusted TLS":        {tlsServer.URL + "/source/api/v1", "", mcpserver.CodeUnreachable, []string{"example.com", "trust the issuer"}},
+		"untrusted TLS":        {tlsServer.URL + "/source/api/v1", "", mcpserver.CodeUnreachable, []string{"unknown authority", "OPENGROK_MCP_CA_FILE"}},
 		"server error":         {status(http.StatusInternalServerError), "", mcpserver.CodeUnreachable, []string{"500"}},
 		"wrong path":           {status(http.StatusNotFound), "", mcpserver.CodeAPINotFound, []string{"404", "OPENGROK_MCP_BASE_URL"}},
 		"login page":           {html, "", mcpserver.CodeAPINotFound, []string{"JSON", "OPENGROK_MCP_BASE_URL", "OPENGROK_MCP_API_TOKEN"}},

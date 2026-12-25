@@ -49,21 +49,18 @@ func run() error {
 		return fmt.Errorf("parse flags: %w", err)
 	}
 	if err := cfg.Validate(); err != nil {
-		err = fmt.Errorf("validate config: %w", err)
-		// Whoever runs an HTTP server reads its exit, but a stdio client hides
-		// it, so there the tools say what to correct.
-		if cfg.Transport != config.TransportStdio {
-			return err
-		}
-		log.Printf("opengrok-go-mcp: %v", err)
-		return serveStdio(newInvalidConfigServer(cfg, err))
+		return reportInvalidConfig(cfg, err)
+	}
+	httpClient, err := newHTTPClient(cfg)
+	if err != nil {
+		return reportInvalidConfig(cfg, err)
 	}
 
 	if err := initCursorSecret(cfg); err != nil {
 		return err
 	}
 
-	mcpServer := newServer(cfg)
+	mcpServer := newServer(cfg, httpClient)
 	if cfg.Transport == config.TransportStdio {
 		return serveStdio(mcpServer)
 	}
@@ -83,6 +80,17 @@ func run() error {
 
 	server := newHTTPServer(cfg.Listen, mux, cfg.ReadTimeout, cfg.WriteTimeout)
 	return serve(server)
+}
+
+// reportInvalidConfig ends an HTTP server, because whoever runs it reads its
+// exit. A stdio client hides that, so there the tools say what to correct.
+func reportInvalidConfig(cfg config.Config, err error) error {
+	err = fmt.Errorf("validate config: %w", err)
+	if cfg.Transport != config.TransportStdio {
+		return err
+	}
+	log.Printf("opengrok-go-mcp: %v", err)
+	return serveStdio(newInvalidConfigServer(cfg, err))
 }
 
 // initCursorSecret resolves the cursor signing key. Over HTTP a cursor is an
@@ -109,19 +117,6 @@ func initCursorSecret(cfg config.Config) error {
 			"cursors are invalidated on restart. Set OPENGROK_MCP_CURSOR_SECRET to keep them valid across restarts and replicas.",
 	)
 	return nil
-}
-
-func newHTTPClient(cfg config.Config) *http.Client {
-	client := &http.Client{
-		Timeout: cfg.ReadTimeout,
-	}
-	if cfg.InsecureSkipTLSVerify {
-		log.Printf("WARNING: TLS certificate verification is disabled (OPENGROK_MCP_INSECURE_SKIP_TLS_VERIFY). Do not use in production.")
-		transport := http.DefaultTransport.(*http.Transport).Clone()
-		transport.TLSClientConfig = &tls.Config{InsecureSkipVerify: true} //nolint:gosec
-		client.Transport = transport
-	}
-	return client
 }
 
 func newHTTPServer(
@@ -642,7 +637,7 @@ func logStartupDiagnostics(cfg config.Config, cacheStats string) {
 		"OPENGROK_MCP_PROBE_FILE", "OPENGROK_MCP_DEFAULT_PROJECT",
 		"OPENGROK_MCP_LOG_LEVEL", "OPENGROK_MCP_PROJECT_REQUIRED",
 		"OPENGROK_MCP_DIAGNOSTICS",
-		"OPENGROK_MCP_INSECURE_SKIP_TLS_VERIFY", "OPENGROK_MCP_AUTO_EXPAND_CONTEXT",
+		"OPENGROK_MCP_INSECURE_SKIP_TLS_VERIFY", "OPENGROK_MCP_CA_FILE", "OPENGROK_MCP_ALLOW_LEGACY_TLS", "OPENGROK_MCP_AUTO_EXPAND_CONTEXT",
 		"OPENGROK_MCP_CONTEXT_BEFORE", "OPENGROK_MCP_CONTEXT_AFTER",
 		"OPENGROK_MCP_MAX_EXPANDED_RESULTS", "OPENGROK_MCP_MAX_EXPANDED_FILES",
 		"OPENGROK_MCP_CONTEXT_FETCH_CONCURRENCY",
