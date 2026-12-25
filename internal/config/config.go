@@ -291,7 +291,7 @@ func (c *Config) RegisterFlags(fs *flag.FlagSet) error {
 
 	fs.StringVar(&c.Listen, "listen", c.Listen, "address for the MCP server to listen on")
 	fs.StringVar(&c.Transport, "transport", c.Transport, "MCP transport: stdio or http")
-	fs.StringVar(&c.OpenGrokAPIBaseURL, "base-url", c.OpenGrokAPIBaseURL, "OpenGrok API base URL")
+	fs.StringVar(&c.OpenGrokAPIBaseURL, "base-url", c.OpenGrokAPIBaseURL, "OpenGrok address, with or without /api/v1")
 	fs.StringVar(&c.OpenGrokWebBaseURL, "web-base-url", c.OpenGrokWebBaseURL, "OpenGrok web base URL")
 	fs.StringVar(&c.DefaultProject, "default-project", c.DefaultProject, "default OpenGrok project")
 	fs.BoolVar(&c.ProjectRequired, "project-required", c.ProjectRequired, "require project parameter")
@@ -314,14 +314,36 @@ func splitCSV(value string) []string {
 	return values
 }
 
-func deriveWebBaseURL(apiBaseURL string) string {
-	trimmed := strings.TrimRight(apiBaseURL, "/")
-	return strings.TrimSuffix(trimmed, "/api/v1")
+const apiPath = "/api/v1"
+
+// splitBaseURL returns the web and API addresses for an address copied from a
+// browser or from the API documentation.
+func splitBaseURL(address string) (web, api string) {
+	if end := strings.IndexAny(address, "?#"); end >= 0 {
+		address = address[:end]
+	}
+	web = strings.TrimSuffix(strings.TrimRight(address, "/"), apiPath)
+	web = strings.TrimRight(web, "/")
+	return web, web + apiPath
+}
+
+// APIAddress returns the OpenGrok API address for messages, without a login or
+// query. If the path may contain a mistyped login, it returns only the host.
+func (c Config) APIAddress() string {
+	address, err := url.Parse(c.OpenGrokAPIBaseURL)
+	if err != nil {
+		return ""
+	}
+	if strings.Contains(address.Path, "@") {
+		return address.Host
+	}
+	address.User, address.RawQuery, address.Fragment = nil, "", ""
+	return address.String()
 }
 
 func (c *Config) applyDerivedDefaults() {
-	if c.OpenGrokWebBaseURL == "" && c.OpenGrokAPIBaseURL != "" {
-		c.OpenGrokWebBaseURL = deriveWebBaseURL(c.OpenGrokAPIBaseURL)
+	if c.OpenGrokWebBaseURL == "" {
+		c.OpenGrokWebBaseURL, c.OpenGrokAPIBaseURL = splitBaseURL(c.OpenGrokAPIBaseURL)
 	}
 	if c.DefaultProject == "" && len(c.Projects) == 1 {
 		c.DefaultProject = c.Projects[0]
@@ -354,23 +376,16 @@ func (c *Config) Validate() error {
 		}
 		c.AgentProfile = profile
 	}
+	c.OpenGrokAPIBaseURL = strings.TrimSpace(c.OpenGrokAPIBaseURL)
+	c.OpenGrokWebBaseURL = strings.TrimSpace(c.OpenGrokWebBaseURL)
 	if c.OpenGrokAPIBaseURL == "" {
-		return errors.New("OPENGROK_MCP_BASE_URL is not set; it must be the OpenGrok API address (such as https://opengrok.example.com/source/api/v1)")
+		return errors.New("OPENGROK_MCP_BASE_URL is not set; it must be the address of OpenGrok (such as https://opengrok.example.com/source)")
 	}
-	if c.OpenGrokWebBaseURL == "" {
-		trimmedAPIBaseURL := strings.TrimRight(c.OpenGrokAPIBaseURL, "/")
-		if !strings.HasSuffix(trimmedAPIBaseURL, "/api/v1") {
-			return errors.New("OPENGROK_MCP_BASE_URL must end in /api/v1 (such as https://opengrok.example.com/source/api/v1); if the API has another path, OPENGROK_MCP_WEB_BASE_URL is required too")
-		}
+	if err := validateHTTPURL("OPENGROK_MCP_BASE_URL", c.OpenGrokAPIBaseURL); err != nil {
+		return err
 	}
 	c.applyDerivedDefaults()
 	if err := applyAuthFromEnv(c); err != nil {
-		return err
-	}
-	if c.OpenGrokWebBaseURL == "" {
-		return errors.New("OpenGrok web base URL is required")
-	}
-	if err := validateHTTPURL("OPENGROK_MCP_BASE_URL", c.OpenGrokAPIBaseURL); err != nil {
 		return err
 	}
 	if err := validateHTTPURL("OPENGROK_MCP_WEB_BASE_URL", c.OpenGrokWebBaseURL); err != nil {

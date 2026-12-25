@@ -97,10 +97,7 @@ const retryWithoutRestart = " Then call the tool again; a restart is needed only
 // text from known parts, because an error from the HTTP client can quote an
 // address with a login in it.
 func connectionProblem(cfg config.Config, err error) error {
-	server := "OpenGrok"
-	if base, parseErr := url.Parse(cfg.OpenGrokAPIBaseURL); parseErr == nil && base.Host != "" {
-		server += " at " + base.Host
-	}
+	server := "OpenGrok at " + cfg.APIAddress()
 
 	var status *opengrok.StatusError
 	switch {
@@ -142,9 +139,10 @@ func connectionProblem(cfg config.Config, err error) error {
 	}
 	return &mcpserver.Error{
 		Code:    mcpserver.CodeAPINotFound,
-		Message: fmt.Sprintf("%s does not serve the OpenGrok API at the configured address: a test search returned %s.", server, answer),
+		Message: fmt.Sprintf("There is no OpenGrok API at %s: a test search returned %s.", cfg.APIAddress(), answer),
 		Suggestion: "Ask the user to correct OPENGROK_MCP_BASE_URL and restart the OpenGrok MCP server. " +
-			"It is usually the address of the OpenGrok web page followed by /api/v1 (such as https://opengrok.example.com/source/api/v1)." + login,
+			"It is the address of the OpenGrok start page (such as https://opengrok.example.com/source). " +
+			"If OPENGROK_MCP_WEB_BASE_URL is set too, add /api/v1 to it." + login,
 	}
 }
 

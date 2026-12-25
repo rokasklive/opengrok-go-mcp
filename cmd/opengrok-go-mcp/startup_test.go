@@ -143,15 +143,14 @@ func TestFailedStartupIsReportedByTools(t *testing.T) {
 		want       []string
 	}{
 		"no URL":               {"", "", mcpserver.CodeConfigInvalid, []string{"OPENGROK_MCP_BASE_URL"}},
-		"web address":          {"https://host/source", "", mcpserver.CodeConfigInvalid, []string{"OPENGROK_MCP_BASE_URL", "/api/v1"}},
 		"URL without scheme":   {"host/" + testToken + "/api/v1", "", mcpserver.CodeConfigInvalid, []string{"OPENGROK_MCP_BASE_URL", "https://"}},
 		"URL does not parse":   {"https://host:" + testToken + "/api/v1", "", mcpserver.CodeConfigInvalid, []string{"OPENGROK_MCP_BASE_URL"}},
 		"token without scheme": {"https://host/api/v1", testToken, mcpserver.CodeConfigInvalid, []string{"OPENGROK_MCP_API_TOKEN", "Bearer"}},
-		"unknown host":         {"https://opengrok.invalid/api/v1", "", mcpserver.CodeUnreachable, []string{"opengrok.invalid", "VPN", "OPENGROK_MCP_BASE_URL"}},
+		"unknown host":         {"https://opengrok.invalid/source/", "", mcpserver.CodeUnreachable, []string{"https://opengrok.invalid/source/api/v1", "VPN", "OPENGROK_MCP_BASE_URL"}},
 		"refused":              {closed.URL + "/api/v1", "", mcpserver.CodeUnreachable, []string{"refused", "VPN"}},
 		"untrusted TLS":        {tlsServer.URL + "/source/api/v1", "", mcpserver.CodeUnreachable, []string{"unknown authority", "OPENGROK_MCP_CA_FILE"}},
 		"server error":         {status(http.StatusInternalServerError), "", mcpserver.CodeUnreachable, []string{"500"}},
-		"wrong path":           {status(http.StatusNotFound), "", mcpserver.CodeAPINotFound, []string{"404", "OPENGROK_MCP_BASE_URL"}},
+		"wrong path":           {status(http.StatusNotFound), "", mcpserver.CodeAPINotFound, []string{"404", "/source/api/v1", "OPENGROK_MCP_BASE_URL"}},
 		"login page":           {html, "", mcpserver.CodeAPINotFound, []string{"JSON", "OPENGROK_MCP_BASE_URL", "OPENGROK_MCP_API_TOKEN"}},
 		"login required":       {status(http.StatusUnauthorized), "", mcpserver.CodeAuthRequired, []string{"401", "OPENGROK_MCP_API_TOKEN"}},
 		"login not allowed":    {status(http.StatusForbidden), "Basic " + testToken, mcpserver.CodeAuthRequired, []string{"403", "does not allow"}},
@@ -309,5 +308,18 @@ func TestBasicLoginWorksInBothFormsAndIsNeverShown(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+func TestSeparateWebAddressNeedsTheFullAPIAddress(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(workingOpenGrok))
+	defer server.Close()
+
+	cfg := startupConfig(server.URL + "/source")
+	cfg.OpenGrokWebBaseURL = server.URL + "/source"
+	body, raw := searchCompact(t, connectClient(t, cfg))
+	if body.ErrorCode != mcpserver.CodeAPINotFound ||
+		!strings.Contains(raw, "If OPENGROK_MCP_WEB_BASE_URL is set too, add /api/v1") {
+		t.Fatalf("result does not ask for the full API address: %s", raw)
 	}
 }

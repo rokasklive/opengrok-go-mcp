@@ -53,7 +53,7 @@ then verify relationships with language-aware tools when needed.
 
 ## Client Setup
 
-**Required:** `OPENGROK_MCP_BASE_URL` — OpenGrok API base URL ending in `/api/v1`. On
+**Required:** `OPENGROK_MCP_BASE_URL` — the address of your OpenGrok, as in the browser. On
 startup the server discovers projects, probes capabilities, and keeps only tools that
 work. If a setting is wrong or OpenGrok cannot be reached, the tools say why. A typical reverse-proxied instance needs nothing else.
 
@@ -181,7 +181,7 @@ MCP endpoint: `http://127.0.0.1:8765/mcp`
 
 | Variable | Required | When to set |
 |---|---|---|
-| `OPENGROK_MCP_BASE_URL` | **yes** | OpenGrok API URL ending in `/api/v1` |
+| `OPENGROK_MCP_BASE_URL` | **yes** | Address of the OpenGrok start page, such as `https://host/source`. `/api/v1` is added if missing |
 | `OPENGROK_MCP_API_TOKEN` | no | Auth required, or tools return `AUTH_REQUIRED`. Either `Bearer <token>` or `Basic <user>:<password>`. Never logged. |
 | `OPENGROK_MCP_DEFAULT_PROJECT` | no | Multiple projects and you want one implicit on calls that omit `project`. Auto-set when exactly one project is discovered. |
 
