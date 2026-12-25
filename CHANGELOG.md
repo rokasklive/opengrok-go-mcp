@@ -43,6 +43,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   The `<b>` tags that OpenGrok puts around matches are removed, so a `<b>` in a
   snippet is part of the source. Clients that decode entities or look for `<b>` to
   find the match must stop doing so (#61).
+- `sort=date` and `sort=path` now apply to the whole result set, on OpenGrok 1.14.5
+  or later. Before, `date` was refused and `path` sorted each page by itself. With
+  several projects, `path` now sorts by project first. Startup checks that the server
+  really sorts; if not, `SORT_UNSUPPORTED` is returned, now also for `path` with more
+  than one page. Cursors carry the sort order: repeat the same `sort` with each
+  cursor, or the call fails with `INVALID_CURSOR` (#62).
 
 ## [0.7.1] - 2026-12-16
 

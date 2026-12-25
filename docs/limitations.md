@@ -44,9 +44,16 @@ change before a stable release.
   use OpenGrok to scope to packages, then a local AST tool (e.g. ast-grep) for
   precise matching — see [agent-usage-patterns.md](agent-usage-patterns.md).
 
-- **Search sorting is page-local.** `sort=path` sorts only results fetched for
-  the current page. `sort=date` preserves OpenGrok order and returns a
-  warning; there is no global date-sorted or path-sorted result set.
+- **Sorting needs OpenGrok 1.14.5 or later.** There, `sort=path` and `sort=date`
+  (last modified, newest first) apply to the whole result set. Older versions ignore
+  the parameter, so the server checks at startup whether sorting changes the order of
+  a search for `test`. If it does not, `sort=path` sorts only within each page,
+  `sort=date` keeps relevance order, and both return `SORT_UNSUPPORTED` when that
+  affects the results. This can also happen on a newer version when the first
+  configured or discovered project has very few files that contain `test`.
+- **Dates can be mixed within a page before OpenGrok 1.14.12.** With `sort=date`,
+  versions 1.14.5 to 1.14.11 put the right files on each page, but in no particular
+  order. There is no warning for this.
 
 - **`max_hits_per_file` applies to the whole file window.** The cap is applied
   to every line match of the files fetched for a page before the page is cut,

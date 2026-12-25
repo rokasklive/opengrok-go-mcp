@@ -247,7 +247,7 @@ should be interpreted.
 | `PATH_EXCLUDE_MATCHES_PROJECT` | A `path_exclude` value matches the names of searched projects, so nothing from them is returned, or the names satisfy its wildcard, so only the rest of the value counts |
 | `DATE_IGNORED_OUTSIDE_HISTORY` | `date:` ignored outside history mode |
 | `HIGH_HIT_COUNT` | `total_hits` above advisory threshold |
-| `SORT_UNSUPPORTED` | Requested sort not supported server-side |
+| `SORT_UNSUPPORTED` | OpenGrok did not sort a test search at startup; sorting needs 1.14.5 or later. With `sort=date` the results are in relevance order. With `sort=path` they are sorted only within each page. |
 | `KIND_FILTER_PAGE_LOCAL` | `list_symbols` kind filter applied page-locally |
 | `LARGE_SYMBOL_LIST` | Large definition set; narrowing advised |
 | `FILE_LIST_TRUNCATED` | `/list` 5,000-entry cap hit |
@@ -339,7 +339,7 @@ Paginated tools use a `next_cursor` / `cursor` round-trip.
 - `has_more` (boolean) — `true` when `next_cursor` is present.
 
 **Cursor internals:** the cursor encodes the original query context — query,
-mode, project, offset, and page size. When `OPENGROK_MCP_CURSOR_SECRET` is set,
+mode, project, sort order, offset, and page size. When `OPENGROK_MCP_CURSOR_SECRET` is set,
 cursors are HMAC-signed to prevent tampering; without it they are unsigned.
 Malformed or mismatched cursors are always rejected with an explicit error.
 

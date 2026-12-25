@@ -74,6 +74,9 @@ type State struct {
 	// LineOffset indexes the filtered window, so the cap must stay fixed for
 	// the whole walk; like PageSize, the cursor's value wins over the request.
 	MaxHitsPerFile int `json:"max_hits_per_file,omitempty"`
+	// Sort is the requested order, empty for relevance. Offset has no meaning
+	// in another order.
+	Sort string `json:"sort,omitempty"`
 }
 
 func Encode(state State) (string, error) {
@@ -117,7 +120,8 @@ func (s State) Validate(expected State) error {
 		s.Query != expected.Query ||
 		s.Mode != expected.Mode ||
 		s.PathPrefix != expected.PathPrefix ||
-		s.FileType != expected.FileType {
+		s.FileType != expected.FileType ||
+		s.Sort != expected.Sort {
 		return errors.New("cursor query context does not match expected query context")
 	}
 

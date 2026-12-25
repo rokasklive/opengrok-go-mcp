@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -511,6 +512,9 @@ func probeSearchCapability(
 	return true, nil
 }
 
+// probeSortCapability reports whether OpenGrok sorts. Versions before 1.14.5
+// ignore the parameter without an error, so only a changed order proves it. An
+// index with too few matches to tell counts as unsupported.
 func probeSortCapability(
 	ctx context.Context,
 	backend capabilityChecker,
@@ -518,21 +522,33 @@ func probeSortCapability(
 	logf func(string, ...any),
 	anyAuthedProbeSucceeded bool,
 ) bool {
-	_, err := backend.Search(ctx, opengrok.SearchRequest{
-		Projects: projects,
-		Query:    "test",
-		Mode:     opengrok.ModeFullText,
-		Limit:    1,
-		Offset:   0,
-		Sort:     "path",
-	})
-	if err != nil {
-		logCapability(logf, "server_side_sort", false, formatProbeFailure(err, anyAuthedProbeSucceeded))
-		return false
+	var unsorted []opengrok.Hit
+	for _, sort := range []string{"", opengrok.SortByPath, opengrok.SortByDate} {
+		result, err := backend.Search(ctx, opengrok.SearchRequest{
+			Projects: projects,
+			Query:    "test",
+			Mode:     opengrok.ModeFullText,
+			Limit:    5,
+			Offset:   0,
+			Sort:     sort,
+		})
+		if err != nil {
+			logCapability(logf, "server_side_sort", false, formatProbeFailure(err, anyAuthedProbeSucceeded))
+			return false
+		}
+		if sort == "" {
+			unsorted = result.Hits
+			continue
+		}
+		sameFile := func(a, b opengrok.Hit) bool { return a.Project == b.Project && a.FilePath == b.FilePath }
+		if !slices.EqualFunc(unsorted, result.Hits, sameFile) {
+			logCapability(logf, "server_side_sort", true, "")
+			return true
+		}
 	}
 
-	logCapability(logf, "server_side_sort", true, "")
-	return true
+	logCapability(logf, "server_side_sort", false, "sorting did not change the order of a test search")
+	return false
 }
 
 func probeFileCapability(

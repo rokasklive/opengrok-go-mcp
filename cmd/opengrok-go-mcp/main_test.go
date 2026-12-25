@@ -430,6 +430,40 @@ func (b *capabilityBackend) Search(_ context.Context, req opengrok.SearchRequest
 	return opengrok.SearchResult{Hits: []opengrok.Hit{}}, nil
 }
 
+type sortBackend struct {
+	capabilityBackend
+	order map[string][]string // file paths by sort value
+}
+
+func (b *sortBackend) Search(_ context.Context, req opengrok.SearchRequest) (opengrok.SearchResult, error) {
+	var result opengrok.SearchResult
+	for _, path := range b.order[req.Sort] {
+		result.Hits = append(result.Hits, opengrok.Hit{Project: "platform", FilePath: path})
+	}
+	return result, nil
+}
+
+func TestProbeSortCapabilityNeedsAChangedOrder(t *testing.T) {
+	for name, tt := range map[string]struct {
+		byPath, byDate []string
+		want           bool
+	}{
+		"parameter ignored":             {[]string{"b", "a"}, []string{"b", "a"}, false},
+		"sorts by path":                 {[]string{"a", "b"}, []string{"b", "a"}, true},
+		"path order equals relevance":   {[]string{"b", "a"}, []string{"a", "b"}, true},
+		"other files on the first page": {[]string{"a", "c"}, []string{"b", "a"}, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			backend := &sortBackend{order: map[string][]string{
+				"": {"b", "a"}, "fullpath": tt.byPath, "lastmodtime": tt.byDate,
+			}}
+			if got := probeSortCapability(context.Background(), backend, nil, func(string, ...any) {}, true); got != tt.want {
+				t.Errorf("probeSortCapability = %t, want %t", got, tt.want)
+			}
+		})
+	}
+}
+
 func (b *capabilityBackend) ListFiles(context.Context, string, string) ([]opengrok.FileEntry, error) {
 	if b.listFilesErr != nil {
 		return nil, b.listFilesErr

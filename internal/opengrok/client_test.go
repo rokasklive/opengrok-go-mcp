@@ -58,6 +58,7 @@ func TestSearchSendsQueryAndDecodesResults(t *testing.T) {
 		assertQueryValue(t, query, "projects", "platform")
 		assertQueryValue(t, query, "maxresults", "20")
 		assertQueryValue(t, query, "start", "0")
+		assertQueryValue(t, query, "sort", "lastmodtime")
 
 		response := map[string]any{
 			"resultCount":   1,
@@ -85,6 +86,7 @@ func TestSearchSendsQueryAndDecodesResults(t *testing.T) {
 		Mode:     ModeFullText,
 		Limit:    20,
 		Offset:   0,
+		Sort:     SortByDate,
 	})
 	if err != nil {
 		t.Fatalf("Search() error = %v, want nil", err)
