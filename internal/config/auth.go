@@ -65,6 +65,7 @@ func applyAuthFromEnv(cfg *Config) error {
 			return err
 		}
 		cfg.OpenGrokAuthHeader = header
+		cfg.AppliedEnv = append(cfg.AppliedEnv, "OPENGROK_MCP_API_TOKEN")
 	}
 	return nil
 }

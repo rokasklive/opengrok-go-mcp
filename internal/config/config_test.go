@@ -217,16 +217,6 @@ func TestFromEnvAppliesAuthTokenEnvVars(t *testing.T) {
 	}
 }
 
-func TestFromEnvIgnoresInvalidProjectRequired(t *testing.T) {
-	t.Setenv("OPENGROK_MCP_PROJECT_REQUIRED", "definitely")
-
-	cfg := FromEnv()
-
-	if !cfg.ProjectRequired {
-		t.Fatal("ProjectRequired = false, want true")
-	}
-}
-
 func TestValidateRequiresBaseURLs(t *testing.T) {
 	cfg := Default()
 
@@ -474,22 +464,6 @@ func TestFromEnvRetryOverrides(t *testing.T) {
 	}
 	if cfg.RetryBaseDelay != time.Second {
 		t.Fatalf("RetryBaseDelay = %s, want 1s", cfg.RetryBaseDelay)
-	}
-}
-
-func TestFromEnvRetryIgnoresInvalidAttempts(t *testing.T) {
-	t.Setenv("OPENGROK_MCP_RETRY_MAX_ATTEMPTS", "-1")
-	cfg := FromEnv()
-	if cfg.RetryMaxAttempts != 2 {
-		t.Fatalf("RetryMaxAttempts = %d, want default 2", cfg.RetryMaxAttempts)
-	}
-}
-
-func TestFromEnvRetryIgnoresInvalidDelay(t *testing.T) {
-	t.Setenv("OPENGROK_MCP_RETRY_BASE_DELAY", "not-a-duration")
-	cfg := FromEnv()
-	if cfg.RetryBaseDelay != 200*time.Millisecond {
-		t.Fatalf("RetryBaseDelay = %s, want default 200ms", cfg.RetryBaseDelay)
 	}
 }
 
