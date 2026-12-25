@@ -1234,12 +1234,47 @@ func TestCleanSnippet(t *testing.T) {
 			// line, for struct-field definition hits.
 			name: "strips html marker",
 			in:   "<html>Transportconfig.<b>Config</b>",
-			want: "Transportconfig.<b>Config</b>",
+			want: "Transportconfig.Config",
 		},
 		{
-			name: "leaves match highlighting intact",
+			name: "removes match markers",
 			in:   "type <b>Config</b> struct {",
-			want: "type <b>Config</b> struct {",
+			want: "type Config struct {",
+		},
+		{
+			name: "generics",
+			in:   "Map&lt;String, List&lt;<b>Foo</b>&gt;&gt; m = a &amp;&amp; b;",
+			want: "Map<String, List<Foo>> m = a && b;",
+		},
+		{
+			name: "shell redirect",
+			in:   "_git_out=$(git init -q 2&gt;&amp;1) || { echo &quot;<b>Error</b>&quot;",
+			want: `_git_out=$(git init -q 2>&1) || { echo "Error"`,
+		},
+		{
+			name: "keeps a literal tag in the source",
+			in:   "&lt;b&gt;<b>Config</b>&lt;/b&gt;",
+			want: "<b>Config</b>",
+		},
+		{
+			name: "decodes once, so an entity in the source survives",
+			in:   "&amp;lt; &amp;amp;",
+			want: "&lt; &amp;",
+		},
+		{
+			name: "quotes and non-ASCII in definition hits",
+			in:   "c = &apos;x&apos; + &#39;y&#39; // &#269;",
+			want: "c = 'x' + 'y' // č",
+		},
+		{
+			name: "marker inside an entity",
+			in:   "if a &<b>lt</b>; b &amp;&amp; <b>lt</b>",
+			want: "if a < b && lt",
+		},
+		{
+			name: "joins the lines of a multi-line definition",
+			in:   "func f(<br/>a int)",
+			want: "func f( a int)",
 		},
 		{
 			name: "only strips a leading marker",

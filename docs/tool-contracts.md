@@ -121,6 +121,10 @@ When `list_symbols` is called with `kind` set, the response also includes:
 
 **Individual result items** carry:
 
+- `snippet` (string, optional) — the matching text as plain text, with OpenGrok's
+  HTML decoded: `<`, `>`, `&` and quotes appear as in the source. Matches are not
+  marked, so a `<b>` is part of the source. For some definitions, such as struct
+  fields, OpenGrok sends the symbol and its scope instead of the source line.
 - `citation.url` (string) — a URL pointing to the matching file or symbol in
   the OpenGrok web UI. Always preserve this in answers so users can navigate
   to source. This is the canonical link field; `display_url` and `raw_url` are

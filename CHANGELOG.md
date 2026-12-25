@@ -39,6 +39,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   It also works in definition, reference and history mode, where OpenGrok searched
   for the exclusion as text. New warning: `PATH_EXCLUDE_MATCHES_PROJECT` when a value
   also matches a project name and so leaves out more than intended (#60).
+- Snippets now contain the source text instead of HTML: `2>&1`, not `2&gt;&amp;1`.
+  The `<b>` tags that OpenGrok puts around matches are removed, so a `<b>` in a
+  snippet is part of the source. Clients that decode entities or look for `<b>` to
+  find the match must stop doing so (#61).
 
 ## [0.7.1] - 2026-12-16
 
