@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"html"
 	"io"
 	"log"
 	"mime"
@@ -687,13 +688,20 @@ func (r searchResponse) orderedPaths() []string {
 	return paths
 }
 
-// cleanSnippet strips OpenGrok's `<html>` marker. For definition hits on
-// struct fields OpenGrok does not return the source line at all — it returns a
+// snippetMarkup removes the tags OpenGrok adds to a hit. It escapes the source
+// text, so a bare tag is never part of the source.
+var snippetMarkup = strings.NewReplacer("<b>", "", "</b>", "", "<br/>", " ")
+
+// cleanSnippet turns OpenGrok's HTML into plain text. For definition hits on
+// struct fields OpenGrok does not return the source line at all, but a
 // synthesized "<html>" + symbol + scope string (e.g. `<html>Transportconfig.Config`
-// for a line whose source is `Transport string`). The marker is noise either
-// way; `<b>` match highlighting is left intact because callers rely on it.
+// for a line whose source is `Transport string`).
+//
+// Tags go before entities are decoded: a literal `<b>` in the source must
+// survive, and OpenGrok marks matches after escaping, so a symbol named "lt"
+// turns `&lt;` into `&<b>lt</b>;`.
 func cleanSnippet(line string) string {
-	return strings.TrimPrefix(line, "<html>")
+	return html.UnescapeString(snippetMarkup.Replace(strings.TrimPrefix(line, "<html>")))
 }
 
 func normalizePath(path string, projects []string, defaultProject string) (string, string, string, bool) {
