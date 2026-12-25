@@ -633,3 +633,18 @@ func TestNormalizeAgentProfile(t *testing.T) {
 		t.Fatal("invalid profile should error")
 	}
 }
+
+func TestFromEnvTLSSettings(t *testing.T) {
+	if cfg := FromEnv(); cfg.CAFile != "" || cfg.AllowLegacyTLS || cfg.InsecureSkipTLSVerify {
+		t.Fatalf("defaults = %q, %t, %t; want strict TLS", cfg.CAFile, cfg.AllowLegacyTLS, cfg.InsecureSkipTLSVerify)
+	}
+	t.Setenv("OPENGROK_MCP_CA_FILE", "/etc/ca.pem")
+	t.Setenv("OPENGROK_MCP_ALLOW_LEGACY_TLS", "true")
+	cfg := FromEnv()
+	if cfg.CAFile != "/etc/ca.pem" || !cfg.AllowLegacyTLS {
+		t.Errorf("CAFile = %q, AllowLegacyTLS = %t", cfg.CAFile, cfg.AllowLegacyTLS)
+	}
+	if cfg.InsecureSkipTLSVerify {
+		t.Error("allowing old TLS turned verification off")
+	}
+}

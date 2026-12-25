@@ -88,6 +88,8 @@ type Config struct {
 	WriteTimeout            time.Duration
 	LogLevel                string
 	InsecureSkipTLSVerify   bool
+	CAFile                  string
+	AllowLegacyTLS          bool
 	AutoExpandContext       bool
 	ContextBefore           int
 	ContextAfter            int
@@ -212,6 +214,10 @@ func FromEnv() Config {
 	}
 	if value := os.Getenv("OPENGROK_MCP_INSECURE_SKIP_TLS_VERIFY"); value != "" {
 		cfg.InsecureSkipTLSVerify = parseBoolEnv(value, cfg.InsecureSkipTLSVerify)
+	}
+	cfg.CAFile = os.Getenv("OPENGROK_MCP_CA_FILE")
+	if value := os.Getenv("OPENGROK_MCP_ALLOW_LEGACY_TLS"); value != "" {
+		cfg.AllowLegacyTLS = parseBoolEnv(value, cfg.AllowLegacyTLS)
 	}
 	applyProjectScrapeFromEnv(&cfg)
 	if value := os.Getenv("OPENGROK_MCP_AUTO_EXPAND_CONTEXT"); value != "" {

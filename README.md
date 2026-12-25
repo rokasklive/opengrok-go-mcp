@@ -185,8 +185,8 @@ MCP endpoint: `http://127.0.0.1:8765/mcp`
 | `OPENGROK_MCP_API_TOKEN` | no | Auth required, or tools return `AUTH_REQUIRED`. Full `Authorization` value: `Bearer <token>` or `Basic <credentials>`. Never logged. |
 | `OPENGROK_MCP_DEFAULT_PROJECT` | no | Multiple projects and you want one implicit on calls that omit `project`. Auto-set when exactly one project is discovered. |
 
-If search probes return 401/403 without a token, the server still starts and logs remediation;
-search tools stay gated until `OPENGROK_MCP_API_TOKEN` is set.
+If OpenGrok requires a login and no token is set, the tools return `AUTH_REQUIRED` until you set
+`OPENGROK_MCP_API_TOKEN` and restart the server.
 
 ## Security
 
@@ -197,6 +197,9 @@ Operational caveats:
 
 - HTTP mode does not add inbound client authentication. Keep the default
   loopback bind address or put it behind trusted network/auth controls.
+- For a private or self-signed certificate, set `OPENGROK_MCP_CA_FILE`; for a server that
+  supports only outdated TLS, `OPENGROK_MCP_ALLOW_LEGACY_TLS=true`. See
+  [Certificates And Old TLS](docs/configuration.md#certificates-and-old-tls).
 - `OPENGROK_MCP_INSECURE_SKIP_TLS_VERIFY=true` is only for controlled internal
   instances with broken certificates. Do not use it for public or untrusted
   hosts.

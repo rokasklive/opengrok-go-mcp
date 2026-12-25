@@ -229,6 +229,10 @@ change before a stable release.
 
 ## State And Transport
 
+- **Some old TLS servers stay out of reach.** `OPENGROK_MCP_ALLOW_LEGACY_TLS` covers TLS
+  1.0 to 1.2 with the ciphers that Go still implements. Servers that offer only SSL 3.0,
+  or only finite-field Diffie-Hellman (`DHE`) ciphers, need a proxy in front.
+
 - **Memory is process-scoped and ephemeral.** Memory tools use one in-process
   store for the lifetime of a stdio server. Data is not durable or separated
   by client session. **Compact omits memory tools**; use the full surface for
