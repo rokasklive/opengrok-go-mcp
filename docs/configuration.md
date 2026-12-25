@@ -27,7 +27,7 @@ README shows only required and common optional vars, with a link here.
 | `OPENGROK_MCP_TRANSPORT` | `stdio` | Set to `http` to enable Streamable HTTP mode |
 | `OPENGROK_MCP_LISTEN` | `127.0.0.1:8765` | HTTP listen address |
 | `OPENGROK_MCP_TOOL_SURFACE` | `compact` | `compact` (consolidated wrapper tools), `full` (fine-grained tools), or `gateway` (experimental) |
-| `OPENGROK_MCP_AGENT_PROFILE` | `economy` (unset) | `rich` bundles expanded defaults (auto-expand on, `response_mode=full`, `include_links` on). Per-call fields override the profile. Invalid values fail startup |
+| `OPENGROK_MCP_AGENT_PROFILE` | `economy` (unset) | `rich` bundles expanded defaults (auto-expand on, `response_mode=full`, `include_links` on). Per-call fields override the profile. Invalid values are reported as a wrong setting; see [Wrong Settings And Unreachable Servers](#wrong-settings-and-unreachable-servers) |
 | `OPENGROK_MCP_MEMORY_ENABLED` | `true` | Process-scoped memory on the **full** surface only (stdio). Disabled over HTTP regardless of this setting |
 
 ## Authentication And URLs
@@ -97,6 +97,24 @@ OPENGROK_MCP_BUDGET_DEFAULT_RESULTS=15
 OPENGROK_MCP_BUDGET_MAXIMAL_AFTER=50
 ```
 
+## Wrong Settings And Unreachable Servers
+
+The server connects to its client without waiting for OpenGrok, then checks OpenGrok
+in the background for at most `--read-timeout` (10 seconds).
+
+| Problem | stdio | HTTP |
+|---|---|---|
+| Missing or wrong setting | Stays connected; every tool returns `CONFIG_INVALID` until you correct the setting and restart | Exits with the reason in the log |
+| OpenGrok unreachable, wrong path, or login required | Stays connected; tools return the reason, and each call checks again | Same as stdio |
+
+HTTP mode exits on a wrong setting because whoever starts the process sees it stop,
+while a stdio client usually hides the log. The exception is an
+`OPENGROK_MCP_DEFAULT_PROJECT` that OpenGrok does not have: that shows only once OpenGrok
+answers, so tools return `CONFIG_INVALID` in both modes. An unknown command-line flag or an
+unsupported `OPENGROK_MCP_TRANSPORT` ends the process in both modes.
+
+The error codes are listed in [`tool-contracts.md`](tool-contracts.md#errors).
+
 ## Project Resolution Precedence
 
 At startup the server resolves a single project allowlist used by `list_projects`
@@ -117,7 +135,7 @@ and search-project validation. Precedence (first match wins):
 The resolved list is a startup snapshot; it does not refresh until restart. See
 [`limitations.md`](limitations.md).
 
-**Auth:** If startup logs unauthorized responses and no token is configured, set
+**Auth:** If tools return `AUTH_REQUIRED` and no token is configured, set
 `OPENGROK_MCP_API_TOKEN` to `Bearer <token>` or `Basic <credentials>` and restart.
 
 **Disable scraping:** Set `OPENGROK_MCP_DISABLE_PROJECT_SCRAPE=true` when you do

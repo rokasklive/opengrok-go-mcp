@@ -4,7 +4,6 @@ package config
 
 import (
 	"errors"
-	"fmt"
 	"os"
 	"strings"
 )
@@ -58,7 +57,7 @@ func applyAuthFromEnv(cfg *Config) error {
 	if value, ok := osLookupNonEmpty("OPENGROK_MCP_API_TOKEN"); ok {
 		header, err := ParseAuthToken(value)
 		if err != nil {
-			return fmt.Errorf("parse auth token: %w", err)
+			return err
 		}
 		cfg.OpenGrokAuthHeader = header
 	}

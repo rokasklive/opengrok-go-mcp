@@ -6,6 +6,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"net/url"
 	"os"
 	"strconv"
 	"strings"
@@ -336,7 +337,7 @@ func (c *Config) Validate() error {
 	switch c.ToolSurface {
 	case ToolSurfaceFull, ToolSurfaceCompact, ToolSurfaceGateway:
 	default:
-		return fmt.Errorf("unsupported tool surface %q", c.ToolSurface)
+		return fmt.Errorf("OPENGROK_MCP_TOOL_SURFACE must be compact, full or gateway, not %q", c.ToolSurface)
 	}
 	if c.AgentProfile == "" {
 		c.AgentProfile = AgentProfileEconomy
@@ -348,12 +349,12 @@ func (c *Config) Validate() error {
 		c.AgentProfile = profile
 	}
 	if c.OpenGrokAPIBaseURL == "" {
-		return errors.New("OpenGrok API base URL is required")
+		return errors.New("OPENGROK_MCP_BASE_URL is not set; it must be the OpenGrok API address (such as https://opengrok.example.com/source/api/v1)")
 	}
 	if c.OpenGrokWebBaseURL == "" {
 		trimmedAPIBaseURL := strings.TrimRight(c.OpenGrokAPIBaseURL, "/")
 		if !strings.HasSuffix(trimmedAPIBaseURL, "/api/v1") {
-			return errors.New("OPENGROK_MCP_WEB_BASE_URL is required when OPENGROK_MCP_BASE_URL does not end in /api/v1")
+			return errors.New("OPENGROK_MCP_BASE_URL must end in /api/v1 (such as https://opengrok.example.com/source/api/v1); if the API has another path, OPENGROK_MCP_WEB_BASE_URL is required too")
 		}
 	}
 	c.applyDerivedDefaults()
@@ -362,6 +363,12 @@ func (c *Config) Validate() error {
 	}
 	if c.OpenGrokWebBaseURL == "" {
 		return errors.New("OpenGrok web base URL is required")
+	}
+	if err := validateHTTPURL("OPENGROK_MCP_BASE_URL", c.OpenGrokAPIBaseURL); err != nil {
+		return err
+	}
+	if err := validateHTTPURL("OPENGROK_MCP_WEB_BASE_URL", c.OpenGrokWebBaseURL); err != nil {
+		return err
 	}
 	if c.PageSizeDefault < 1 {
 		return fmt.Errorf("page size default must be at least 1: %d", c.PageSizeDefault)
@@ -374,6 +381,15 @@ func (c *Config) Validate() error {
 		)
 	}
 
+	return nil
+}
+
+// validateHTTPURL never repeats the value or the parse error, which quotes it.
+func validateHTTPURL(name, value string) error {
+	parsed, err := url.Parse(value)
+	if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" {
+		return fmt.Errorf("%s is not a valid address; it must start with http:// or https:// and contain a host", name)
+	}
 	return nil
 }
 

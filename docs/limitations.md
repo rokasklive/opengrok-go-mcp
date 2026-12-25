@@ -125,10 +125,11 @@ change before a stable release.
   through to the `none` source. The resolved list is a startup snapshot — projects
   added after startup are rejected as unknown until restart.
 
-- **Startup may succeed with gated tools when auth is missing.** If all search
-  probes return unauthorized responses and no auth token is configured, the server
-  starts, logs which token environment variables to set, and omits search tools
-  until credentials are provided and the process is restarted.
+- **The tool list can change shortly after startup.** The server lists every tool
+  before it has checked OpenGrok, and removes those that do not work afterwards. A
+  client that ignores `tools/list_changed` keeps showing them; calling one returns
+  `TOOL_UNAVAILABLE`. Once a check has succeeded, the list stays as it is until
+  restart, even if one of the probes failed only for a moment.
 
 - **Rejected credentials stop all requests until restart.** Behind OpenGrok is
   usually a directory (LDAP/AD) where each rejected request is a failed login, so
