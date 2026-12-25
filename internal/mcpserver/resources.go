@@ -14,6 +14,12 @@ import (
 	"github.com/rokasklive/opengrok-go-mcp/internal/config"
 )
 
+const (
+	projectsResourceURI     = "opengrok://projects"
+	projectResourceTemplate = "opengrok://project/{project}"
+	fileResourceTemplate    = "opengrok://project/{project}/files/{+path}"
+)
+
 func registerResources(server *mcp.Server, service *Service, cfg config.Config) {
 	server.AddResource(&mcp.Resource{
 		URI:         "opengrok://capabilities",
@@ -25,14 +31,14 @@ func registerResources(server *mcp.Server, service *Service, cfg config.Config) 
 
 	if cfg.Capabilities.ListProjects {
 		server.AddResource(&mcp.Resource{
-			URI:         "opengrok://projects",
+			URI:         projectsResourceURI,
 			Name:        "projects",
 			Title:       "OpenGrok projects",
 			Description: "Indexed OpenGrok projects.",
 			MIMEType:    "application/json",
 		}, service.projectsResource)
 		server.AddResourceTemplate(&mcp.ResourceTemplate{
-			URITemplate: "opengrok://project/{project}",
+			URITemplate: projectResourceTemplate,
 			Name:        "project",
 			Title:       "OpenGrok project",
 			Description: "OpenGrok project metadata.",
@@ -41,7 +47,7 @@ func registerResources(server *mcp.Server, service *Service, cfg config.Config) 
 	}
 	if cfg.Capabilities.GetFileContext {
 		server.AddResourceTemplate(&mcp.ResourceTemplate{
-			URITemplate: "opengrok://project/{project}/files/{+path}",
+			URITemplate: fileResourceTemplate,
 			Name:        "file",
 			Title:       "OpenGrok file",
 			Description: "OpenGrok file contents.",

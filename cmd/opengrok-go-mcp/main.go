@@ -20,18 +20,13 @@ import (
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
-	"github.com/rokasklive/opengrok-go-mcp/internal/cache"
 	"github.com/rokasklive/opengrok-go-mcp/internal/config"
 	"github.com/rokasklive/opengrok-go-mcp/internal/cursor"
-	"github.com/rokasklive/opengrok-go-mcp/internal/mcpserver"
 	"github.com/rokasklive/opengrok-go-mcp/internal/opengrok"
 )
 
 // Set at link time by GoReleaser (-X main.version={{.Tag}}); "dev" for local builds.
 var version = "dev"
-
-const authRemediationLog = "OpenGrok returned unauthorized responses and no auth token is configured. " +
-	"Set OPENGROK_MCP_API_TOKEN to \"Bearer <token>\" or \"Basic <credentials>\" and restart."
 
 func main() {
 	if err := run(); err != nil {
@@ -54,49 +49,23 @@ func run() error {
 		return fmt.Errorf("parse flags: %w", err)
 	}
 	if err := cfg.Validate(); err != nil {
-		return fmt.Errorf("validate config: %w", err)
+		err = fmt.Errorf("validate config: %w", err)
+		// Whoever runs an HTTP server reads its exit, but a stdio client hides
+		// it, so there the tools say what to correct.
+		if cfg.Transport != config.TransportStdio {
+			return err
+		}
+		log.Printf("opengrok-go-mcp: %v", err)
+		return serveStdio(newInvalidConfigServer(cfg, err))
 	}
 
 	if err := initCursorSecret(cfg); err != nil {
 		return err
 	}
 
-	httpClient := newHTTPClient(cfg)
-	rawClient := opengrok.NewClient(
-		cfg.OpenGrokAPIBaseURL,
-		httpClient,
-		opengrokOptions(cfg)...,
-	)
-
-	checkCtx, cancel := context.WithTimeout(context.Background(), cfg.ReadTimeout)
-	defer cancel()
-	if err := resolveProjectAllowlist(checkCtx, &cfg, rawClient, log.Printf); err != nil {
-		return err
-	}
-	// The client was constructed before discovery; apply the resolved default
-	// project so result-path attribution matches the resolved snapshot.
-	rawClient.SetDefaultProject(cfg.DefaultProject)
-
-	var backend mcpserver.Backend = rawClient
-
-	var cacheStats string
-	if cfg.CacheEnabled {
-		cacheInstance := cache.New(cfg.CacheTTL)
-		backend = mcpserver.NewCachingBackend(backend, cacheInstance, cfg.CacheMaxSize)
-		cacheStats = fmt.Sprintf(" enabled ttl=%s max_size=%d", cfg.CacheTTL, cfg.CacheMaxSize)
-	}
-
-	caps, err := probeCapabilities(checkCtx, backend, rawClient, cfg, log.Printf)
-	if err != nil {
-		return err
-	}
-	cfg.Capabilities = caps
-	cfg.CapabilityReport = mcpserver.BuildCapabilityReport(cfg)
-	logStartupDiagnostics(cfg, cacheStats)
-
-	mcpServer := mcpserver.NewMCPServer(cfg, backend, version)
+	mcpServer := newServer(cfg)
 	if cfg.Transport == config.TransportStdio {
-		return mcpServer.Run(context.Background(), &mcp.StdioTransport{})
+		return serveStdio(mcpServer)
 	}
 
 	// HTTP mode has no inbound client auth, so origin verification is the only
@@ -345,7 +314,6 @@ func detectCapabilities(
 	// endpoint_disabled rather than unauthorized (R5 / FR-016).
 	anyAuthedProbeSucceeded := cfg.ProjectSource == config.ProjectSourceAPI
 	probeProjects := capabilityProbeProjects(cfg)
-	searchOutcomes := make([]searchProbeOutcome, 0, 3)
 	var searchErr error
 	caps.SearchCode, searchErr = probeSearchCapability(
 		ctx,
@@ -357,8 +325,7 @@ func detectCapabilities(
 		"search_code",
 		&anyAuthedProbeSucceeded,
 	)
-	searchOutcomes = appendSearchOutcome(searchOutcomes, caps.SearchCode, searchErr)
-	caps.SearchSymbolDefinitions, searchErr = probeSearchCapability(
+	caps.SearchSymbolDefinitions, _ = probeSearchCapability(
 		ctx,
 		backend,
 		opengrok.ModeDefinition,
@@ -368,8 +335,7 @@ func detectCapabilities(
 		"search_symbol_definitions",
 		&anyAuthedProbeSucceeded,
 	)
-	searchOutcomes = appendSearchOutcome(searchOutcomes, caps.SearchSymbolDefinitions, searchErr)
-	caps.SearchSymbolReferences, searchErr = probeSearchCapability(
+	caps.SearchSymbolReferences, _ = probeSearchCapability(
 		ctx,
 		backend,
 		opengrok.ModeReference,
@@ -379,7 +345,6 @@ func detectCapabilities(
 		"search_symbol_references",
 		&anyAuthedProbeSucceeded,
 	)
-	searchOutcomes = appendSearchOutcome(searchOutcomes, caps.SearchSymbolReferences, searchErr)
 	caps.GetFileContext = probeFileCapability(ctx, backend, cfg, logf, anyAuthedProbeSucceeded)
 	caps.ListFiles = probeFileListCapability(ctx, backend, cfg, logf, anyAuthedProbeSucceeded)
 	caps.ListSymbols = caps.SearchSymbolDefinitions
@@ -390,22 +355,9 @@ func detectCapabilities(
 	caps.ServerSideSort = probeSortCapability(ctx, backend, probeProjects, logf, anyAuthedProbeSucceeded)
 
 	if !caps.SearchCode && !caps.SearchSymbolDefinitions && !caps.SearchSymbolReferences {
-		if authRemediationNeeded(cfg, searchOutcomes, anyAuthedProbeSucceeded) {
-			logf("startup config: %s", authRemediationLog)
-			return caps, nil
-		}
-		return caps, errors.New("check OpenGrok access: no search capabilities are available")
+		return caps, fmt.Errorf("check OpenGrok access: no search capabilities are available: %w", searchErr)
 	}
 	return caps, nil
-}
-
-type searchProbeOutcome struct {
-	ok  bool
-	err error
-}
-
-func appendSearchOutcome(outcomes []searchProbeOutcome, ok bool, err error) []searchProbeOutcome {
-	return append(outcomes, searchProbeOutcome{ok: ok, err: err})
 }
 
 // authRejectionReporter exposes the client's credential rejection, if any.
@@ -449,29 +401,6 @@ func authRejectedCapabilities(cfg config.Config) config.Capabilities {
 		ListSymbols:             true,
 		Memory:                  cfg.Capabilities.Memory,
 	}
-}
-
-func hasAuthToken(cfg config.Config) bool {
-	return cfg.OpenGrokAuthHeader != ""
-}
-
-func authRemediationNeeded(cfg config.Config, outcomes []searchProbeOutcome, anyAuthedProbeSucceeded bool) bool {
-	if hasAuthToken(cfg) || len(outcomes) == 0 {
-		return false
-	}
-	for _, outcome := range outcomes {
-		if outcome.ok {
-			return false
-		}
-		category, _ := classifyProbeError(outcome.err, anyAuthedProbeSucceeded)
-		switch category {
-		case "unauthorized", "endpoint_disabled":
-			continue
-		default:
-			return false
-		}
-	}
-	return true
 }
 
 func capabilityProbeProjects(cfg config.Config) []string {

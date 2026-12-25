@@ -54,8 +54,8 @@ then verify relationships with language-aware tools when needed.
 ## Client Setup
 
 **Required:** `OPENGROK_MCP_BASE_URL` — OpenGrok API base URL ending in `/api/v1`. On
-startup the server discovers projects, probes capabilities, and registers only tools that
-work. A typical reverse-proxied instance needs nothing else.
+startup the server discovers projects, probes capabilities, and keeps only tools that
+work. If a setting is wrong or OpenGrok cannot be reached, the tools say why. A typical reverse-proxied instance needs nothing else.
 
 Copy a block below, replace the URL, and restart the client. The `go run` and
 `go install` commands require Go 1.26.0 or later. Release binaries are built
@@ -182,7 +182,7 @@ MCP endpoint: `http://127.0.0.1:8765/mcp`
 | Variable | Required | When to set |
 |---|---|---|
 | `OPENGROK_MCP_BASE_URL` | **yes** | OpenGrok API URL ending in `/api/v1` |
-| `OPENGROK_MCP_API_TOKEN` | no | Auth required, or startup logs 401/403 on probes. Full `Authorization` value: `Bearer <token>` or `Basic <credentials>`. Never logged. |
+| `OPENGROK_MCP_API_TOKEN` | no | Auth required, or tools return `AUTH_REQUIRED`. Full `Authorization` value: `Bearer <token>` or `Basic <credentials>`. Never logged. |
 | `OPENGROK_MCP_DEFAULT_PROJECT` | no | Multiple projects and you want one implicit on calls that omit `project`. Auto-set when exactly one project is discovered. |
 
 If search probes return 401/403 without a token, the server still starts and logs remediation;

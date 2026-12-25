@@ -152,32 +152,6 @@ func TestDetectCapabilitiesFallsBackToDefaultProjectWhenAPIForbidden(t *testing.
 	}
 }
 
-func TestDetectCapabilitiesAuthOnlyUnauthorizedReturnsNilError(t *testing.T) {
-	unauthorized := &opengrok.StatusError{Code: http.StatusUnauthorized}
-	backend := &capabilityBackend{
-		listProjectsErr: unauthorized,
-		searchResults: map[opengrok.Mode]error{
-			opengrok.ModeFullText:   unauthorized,
-			opengrok.ModeDefinition: unauthorized,
-			opengrok.ModeReference:  unauthorized,
-		},
-	}
-
-	var logs []string
-	caps, err := detectCapabilities(context.Background(), backend, config.Default(), func(format string, args ...any) {
-		logs = append(logs, fmt.Sprintf(format, args...))
-	})
-	if err != nil {
-		t.Fatalf("detectCapabilities() error = %v, want nil", err)
-	}
-	if caps.SearchCode || caps.SearchSymbolDefinitions || caps.SearchSymbolReferences {
-		t.Fatalf("search capabilities = %#v, want all disabled", caps)
-	}
-	if !strings.Contains(strings.Join(logs, "\n"), authRemediationLog) {
-		t.Fatalf("logs = %q, want auth remediation message", strings.Join(logs, "\n"))
-	}
-}
-
 func TestDetectCapabilitiesFailsWhenProjectsAndSearchFail(t *testing.T) {
 	backend := &capabilityBackend{
 		listProjectsErr: errors.New("unauthorized"),
@@ -212,30 +186,6 @@ func TestDetectCapabilitiesTLSFailureStillErrors(t *testing.T) {
 	_, err := detectCapabilities(context.Background(), backend, config.Default(), func(string, ...any) {})
 	if err == nil {
 		t.Fatal("detectCapabilities error = nil, want error for TLS failure")
-	}
-}
-
-func TestDetectCapabilitiesAnonymousSuccessNoAuthWarning(t *testing.T) {
-	backend := &capabilityBackend{
-		searchResults: map[opengrok.Mode]error{
-			opengrok.ModeFullText:   nil,
-			opengrok.ModeDefinition: nil,
-			opengrok.ModeReference:  nil,
-		},
-	}
-
-	var logs []string
-	caps, err := detectCapabilities(context.Background(), backend, config.Default(), func(format string, args ...any) {
-		logs = append(logs, fmt.Sprintf(format, args...))
-	})
-	if err != nil {
-		t.Fatalf("detectCapabilities() error = %v, want nil", err)
-	}
-	if !caps.SearchCode {
-		t.Fatal("SearchCode capability = false, want true")
-	}
-	if strings.Contains(strings.Join(logs, "\n"), authRemediationLog) {
-		t.Fatal("logs contain auth remediation message, want none for anonymous success")
 	}
 }
 

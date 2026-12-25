@@ -52,6 +52,16 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - The suggestion of a `QUERY_PARSER_FAILED` error now names the character or operator
   that probably caused it and shows the quoted form, and the error no longer says
   twice that the query could not be parsed (#63).
+- The server now connects at once and checks OpenGrok in the background, so an agent
+  learns why OpenGrok cannot be used. Before, a wrong setting or an unreachable
+  OpenGrok ended the process, and a missing login hid the search tools. Now every
+  tool returns `CONFIG_INVALID`, `OPENGROK_UNREACHABLE`, `OPENGROK_API_NOT_FOUND` or
+  `AUTH_REQUIRED` with the cause and the setting to change. Each call checks again, so
+  the tools work without a restart once OpenGrok is reachable. All tools are listed at
+  first; those that OpenGrok does not support disappear after the check and return
+  `TOOL_UNAVAILABLE` if called. Over HTTP the process still exits on a wrong setting,
+  but no longer when OpenGrok is unreachable. An OpenGrok address that is not a valid
+  `http://` or `https://` address is now refused (#79).
 
 ## [0.7.1] - 2026-12-16
 

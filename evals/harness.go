@@ -83,6 +83,13 @@ func startHarness(ctx context.Context, bin string, env []string) (*Harness, erro
 		return nil, err
 	}
 
+	// The server lists every tool until it has checked OpenGrok. Reading a
+	// resource waits for that check.
+	if _, err := session.ReadResource(ctx, &mcp.ReadResourceParams{URI: "opengrok://capabilities"}); err != nil {
+		_ = session.Close()
+		return nil, fmt.Errorf("wait for OpenGrok: %w", err)
+	}
+
 	lt, err := session.ListTools(ctx, nil)
 	if err != nil {
 		_ = session.Close()

@@ -196,6 +196,21 @@ Concrete error conditions that must fail with a clear message:
   every tool fails with `AUTH_REJECTED` (with a `suggestion` telling the agent to
   report it to the user, and `details.rejected_at`/`details.path`) and no further
   request is sent until the server restarts.
+- **OpenGrok not usable yet** — the server connects to its client before it has
+  checked OpenGrok. Until a check succeeds, every tool, memory tools included, fails
+  with one of these codes. `message` gives the cause and `suggestion` the setting to
+  change. Reading a resource fails with the same text.
+
+  | `error_code` | Cause | What helps |
+  | --- | --- | --- |
+  | `CONFIG_INVALID` | A setting is missing or wrong | Correct it and restart |
+  | `OPENGROK_UNREACHABLE` | No connection, no answer yet, an untrusted certificate, or HTTP 5xx | Fix the network or VPN and call again; no restart |
+  | `OPENGROK_API_NOT_FOUND` | The address answers, but not as the OpenGrok API | Correct `OPENGROK_MCP_BASE_URL` and restart |
+  | `AUTH_REQUIRED` | OpenGrok wants a login and none is set, or the login may not search | Set `OPENGROK_MCP_API_TOKEN` and restart |
+
+  A call waits at most 5 seconds for the check. After a failed check the next call
+  starts another; calls made at the same time share one. No message contains the token
+  or the full OpenGrok address.
 - **File-read failures** — HTTP 404 on raw file fetch maps to `FILE_NOT_FOUND`
   with project/path guidance; other upstream HTTP errors use
   `UPSTREAM_HTTP_ERROR` with `details.http_status`.
@@ -430,9 +445,11 @@ lists only the operations present in that tool's discriminated input schema
 
 ## Capability Gates
 
-Tools are gated at startup by probing the backing OpenGrok instance. If a tool
-is absent from the server's tool list, it means the server could not verify the
-required OpenGrok capability at startup — not necessarily that the feature is
+Tools are gated by probing the backing OpenGrok instance in the background after
+startup. The server lists every tool of the surface at first. When the probe
+succeeds it removes those that do not work and sends `tools/list_changed`; a client
+that still calls one gets `TOOL_UNAVAILABLE`. If a tool is absent from the tool list
+after that, the server could not verify the required OpenGrok capability — not necessarily that the feature is
 permanently unavailable.
 
 Examples:
