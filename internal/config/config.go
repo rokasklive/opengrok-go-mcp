@@ -6,9 +6,9 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"log"
 	"net/url"
-	"os"
-	"strconv"
+	"slices"
 	"strings"
 	"time"
 )
@@ -103,6 +103,8 @@ type Config struct {
 	CacheTTL                time.Duration
 	CacheMaxSize            int
 	BudgetTiers             BudgetTiers
+	AppliedEnv              []string // names of the environment variables in effect
+	invalidEnv              []string // problems for Validate to report
 }
 
 func Default() Config {
@@ -161,126 +163,75 @@ func Default() Config {
 	}
 }
 
+// FromEnv returns the defaults with the environment's settings applied.
+// Validate reports the invalid ones.
 func FromEnv() Config {
 	cfg := Default()
+	var env envReader
 
-	if value := os.Getenv("OPENGROK_MCP_LISTEN"); value != "" {
-		cfg.Listen = value
+	env.text(&cfg.Listen, "OPENGROK_MCP_LISTEN")
+	env.text(&cfg.Transport, "OPENGROK_MCP_TRANSPORT")
+	cfg.Transport = strings.ToLower(cfg.Transport)
+	env.text(&cfg.ToolSurface, "OPENGROK_MCP_TOOL_SURFACE")
+	cfg.ToolSurface = strings.ToLower(cfg.ToolSurface)
+	env.text(&cfg.AgentProfile, "OPENGROK_MCP_AGENT_PROFILE")
+	cfg.AgentProfile = strings.TrimSpace(cfg.AgentProfile)
+	env.boolean(&cfg.Capabilities.Memory, "OPENGROK_MCP_MEMORY_ENABLED")
+	env.text(&cfg.OpenGrokAPIBaseURL, "OPENGROK_MCP_BASE_URL")
+	env.text(&cfg.OpenGrokWebBaseURL, "OPENGROK_MCP_WEB_BASE_URL")
+	var projects string
+	if env.text(&projects, "OPENGROK_MCP_PROJECTS") {
+		cfg.Projects = splitCSV(projects)
 	}
-	if value := os.Getenv("OPENGROK_MCP_TRANSPORT"); value != "" {
-		cfg.Transport = strings.ToLower(value)
+	env.text(&cfg.ProbeFile, "OPENGROK_MCP_PROBE_FILE")
+	env.text(&cfg.DefaultProject, "OPENGROK_MCP_DEFAULT_PROJECT")
+	env.text(&cfg.LogLevel, "OPENGROK_MCP_LOG_LEVEL")
+	env.boolean(&cfg.ProjectRequired, "OPENGROK_MCP_PROJECT_REQUIRED")
+	env.boolean(&cfg.Diagnostics, "OPENGROK_MCP_DIAGNOSTICS")
+	env.boolean(&cfg.InsecureSkipTLSVerify, "OPENGROK_MCP_INSECURE_SKIP_TLS_VERIFY")
+	env.text(&cfg.CAFile, "OPENGROK_MCP_CA_FILE")
+	env.boolean(&cfg.AllowLegacyTLS, "OPENGROK_MCP_ALLOW_LEGACY_TLS")
+	var disableScrape bool
+	if env.boolean(&disableScrape, "OPENGROK_MCP_DISABLE_PROJECT_SCRAPE") {
+		cfg.ProjectScrapeEnabled = !disableScrape
+	} else {
+		env.boolean(&cfg.ProjectScrapeEnabled, "OPENGROK_MCP_PROJECT_SCRAPE")
 	}
-	if value := os.Getenv("OPENGROK_MCP_TOOL_SURFACE"); value != "" {
-		cfg.ToolSurface = strings.ToLower(value)
+	env.boolean(&cfg.AutoExpandContext, "OPENGROK_MCP_AUTO_EXPAND_CONTEXT")
+	env.number(&cfg.ContextBefore, "OPENGROK_MCP_CONTEXT_BEFORE", 0)
+	env.number(&cfg.ContextAfter, "OPENGROK_MCP_CONTEXT_AFTER", 0)
+	env.number(&cfg.MaxExpandedResults, "OPENGROK_MCP_MAX_EXPANDED_RESULTS", 0)
+	env.number(&cfg.MaxExpandedFiles, "OPENGROK_MCP_MAX_EXPANDED_FILES", 0)
+	env.number(&cfg.ContextFetchConcurrency, "OPENGROK_MCP_CONTEXT_FETCH_CONCURRENCY", 1)
+	env.number(&cfg.RetryMaxAttempts, "OPENGROK_MCP_RETRY_MAX_ATTEMPTS", 1)
+	env.duration(&cfg.RetryBaseDelay, "OPENGROK_MCP_RETRY_BASE_DELAY")
+	env.text(&cfg.CursorSecret, "OPENGROK_MCP_CURSOR_SECRET")
+	env.boolean(&cfg.CacheEnabled, "OPENGROK_MCP_CACHE_ENABLED")
+	env.duration(&cfg.CacheTTL, "OPENGROK_MCP_CACHE_TTL")
+	env.number(&cfg.CacheMaxSize, "OPENGROK_MCP_CACHE_MAX_SIZE", 1)
+	for tier, budget := range map[string]*BudgetValues{
+		"MINIMAL": &cfg.BudgetTiers.Minimal,
+		"DEFAULT": &cfg.BudgetTiers.Default,
+		"MAXIMAL": &cfg.BudgetTiers.Maximal,
+	} {
+		env.number(&budget.ContextBefore, "OPENGROK_MCP_BUDGET_"+tier+"_BEFORE", 0)
+		env.number(&budget.ContextAfter, "OPENGROK_MCP_BUDGET_"+tier+"_AFTER", 0)
+		env.number(&budget.MaxExpandedResults, "OPENGROK_MCP_BUDGET_"+tier+"_RESULTS", 0)
+		env.number(&budget.MaxExpandedFiles, "OPENGROK_MCP_BUDGET_"+tier+"_FILES", 0)
 	}
-	if value := os.Getenv("OPENGROK_MCP_AGENT_PROFILE"); value != "" {
-		cfg.AgentProfile = strings.TrimSpace(value)
-	}
-	if value := os.Getenv("OPENGROK_MCP_MEMORY_ENABLED"); value != "" {
-		if parsed, err := strconv.ParseBool(value); err == nil {
-			cfg.Capabilities.Memory = parsed
-		}
-	}
-	if value := os.Getenv("OPENGROK_MCP_BASE_URL"); value != "" {
-		cfg.OpenGrokAPIBaseURL = value
-	}
-	if value := os.Getenv("OPENGROK_MCP_WEB_BASE_URL"); value != "" {
-		cfg.OpenGrokWebBaseURL = value
-	}
-	if value := os.Getenv("OPENGROK_MCP_PROJECTS"); value != "" {
-		cfg.Projects = splitCSV(value)
-	}
-	if value := os.Getenv("OPENGROK_MCP_PROBE_FILE"); value != "" {
-		cfg.ProbeFile = value
-	}
-	if value := os.Getenv("OPENGROK_MCP_DEFAULT_PROJECT"); value != "" {
-		cfg.DefaultProject = value
-	}
-	if value := os.Getenv("OPENGROK_MCP_LOG_LEVEL"); value != "" {
-		cfg.LogLevel = value
-	}
-	if value := os.Getenv("OPENGROK_MCP_PROJECT_REQUIRED"); value != "" {
-		if parsed, err := strconv.ParseBool(value); err == nil {
-			cfg.ProjectRequired = parsed
-		}
-	}
-	if value := os.Getenv("DEBUG"); value != "" {
-		if parsed, err := strconv.ParseBool(value); err == nil {
-			cfg.Debug = parsed
-		}
-	}
-	if value := os.Getenv("OPENGROK_MCP_DIAGNOSTICS"); value != "" {
-		cfg.Diagnostics = parseBoolEnv(value, cfg.Diagnostics)
-	}
-	if value := os.Getenv("OPENGROK_MCP_INSECURE_SKIP_TLS_VERIFY"); value != "" {
-		cfg.InsecureSkipTLSVerify = parseBoolEnv(value, cfg.InsecureSkipTLSVerify)
-	}
-	cfg.CAFile = os.Getenv("OPENGROK_MCP_CA_FILE")
-	if value := os.Getenv("OPENGROK_MCP_ALLOW_LEGACY_TLS"); value != "" {
-		cfg.AllowLegacyTLS = parseBoolEnv(value, cfg.AllowLegacyTLS)
-	}
-	applyProjectScrapeFromEnv(&cfg)
-	if value := os.Getenv("OPENGROK_MCP_AUTO_EXPAND_CONTEXT"); value != "" {
-		cfg.AutoExpandContext = parseBoolEnv(value, cfg.AutoExpandContext)
-	}
-	if value := os.Getenv("OPENGROK_MCP_CONTEXT_BEFORE"); value != "" {
-		if parsed, err := strconv.Atoi(value); err == nil && parsed >= 0 {
-			cfg.ContextBefore = parsed
-		}
-	}
-	if value := os.Getenv("OPENGROK_MCP_CONTEXT_AFTER"); value != "" {
-		if parsed, err := strconv.Atoi(value); err == nil && parsed >= 0 {
-			cfg.ContextAfter = parsed
-		}
-	}
-	if value := os.Getenv("OPENGROK_MCP_MAX_EXPANDED_RESULTS"); value != "" {
-		if parsed, err := strconv.Atoi(value); err == nil && parsed >= 0 {
-			cfg.MaxExpandedResults = parsed
-		}
-	}
-	if value := os.Getenv("OPENGROK_MCP_MAX_EXPANDED_FILES"); value != "" {
-		if parsed, err := strconv.Atoi(value); err == nil && parsed >= 0 {
-			cfg.MaxExpandedFiles = parsed
-		}
-	}
-	if value := os.Getenv("OPENGROK_MCP_CONTEXT_FETCH_CONCURRENCY"); value != "" {
-		if parsed, err := strconv.Atoi(value); err == nil && parsed > 0 {
-			cfg.ContextFetchConcurrency = parsed
-		}
-	}
-	if value := os.Getenv("OPENGROK_MCP_RETRY_MAX_ATTEMPTS"); value != "" {
-		if parsed, err := strconv.Atoi(value); err == nil && parsed > 0 {
-			cfg.RetryMaxAttempts = parsed
-		}
-	}
-	if value := os.Getenv("OPENGROK_MCP_RETRY_BASE_DELAY"); value != "" {
-		if parsed, err := time.ParseDuration(value); err == nil && parsed > 0 {
-			cfg.RetryBaseDelay = parsed
-		}
-	}
-	if value := os.Getenv("OPENGROK_MCP_CURSOR_SECRET"); value != "" {
-		cfg.CursorSecret = value
-	}
-	if value := os.Getenv("OPENGROK_MCP_CACHE_ENABLED"); value != "" {
-		if parsed, err := strconv.ParseBool(value); err == nil {
-			cfg.CacheEnabled = parsed
-		}
-	}
-	if value := os.Getenv("OPENGROK_MCP_CACHE_TTL"); value != "" {
-		if parsed, err := time.ParseDuration(value); err == nil && parsed > 0 {
-			cfg.CacheTTL = parsed
-		}
-	}
-	if value := os.Getenv("OPENGROK_MCP_CACHE_MAX_SIZE"); value != "" {
-		if parsed, err := strconv.Atoi(value); err == nil && parsed > 0 {
-			cfg.CacheMaxSize = parsed
-		}
+	cfg.invalidEnv = env.invalid
+
+	// Other programs use DEBUG too, with values of their own, so one that is
+	// invalid here must not stop the server.
+	env.invalid = nil
+	env.boolean(&cfg.Debug, "DEBUG")
+	for _, problem := range env.invalid {
+		log.Printf("WARNING: %s to have an effect on this server; it is ignored", problem)
 	}
 
-	cfg.BudgetTiers.Minimal = parseBudgetTierEnv("MINIMAL", cfg.BudgetTiers.Minimal)
-	cfg.BudgetTiers.Default = parseBudgetTierEnv("DEFAULT", cfg.BudgetTiers.Default)
-	cfg.BudgetTiers.Maximal = parseBudgetTierEnv("MAXIMAL", cfg.BudgetTiers.Maximal)
-
+	slices.Sort(env.applied)
+	slices.Sort(cfg.invalidEnv)
+	cfg.AppliedEnv = env.applied
 	return cfg
 }
 
@@ -300,6 +251,18 @@ func (c *Config) RegisterFlags(fs *flag.FlagSet) error {
 	fs.StringVar(&c.LogLevel, "log-level", c.LogLevel, "log level")
 
 	return nil
+}
+
+// DropEnvReplacedBy forgets the variables that a given flag replaces, so that
+// they are neither listed as applied nor reported as invalid.
+func (c *Config) DropEnvReplacedBy(fs *flag.FlagSet) {
+	fs.Visit(func(f *flag.Flag) {
+		name := "OPENGROK_MCP_" + strings.ToUpper(strings.ReplaceAll(f.Name, "-", "_"))
+		c.AppliedEnv = slices.DeleteFunc(c.AppliedEnv, func(env string) bool { return env == name })
+		c.invalidEnv = slices.DeleteFunc(c.invalidEnv, func(problem string) bool {
+			return strings.HasPrefix(problem, name+" ")
+		})
+	})
 }
 
 func splitCSV(value string) []string {
@@ -376,6 +339,9 @@ func (c *Config) Validate() error {
 		}
 		c.AgentProfile = profile
 	}
+	if len(c.invalidEnv) > 0 {
+		return errors.New(strings.Join(c.invalidEnv, "; "))
+	}
 	c.OpenGrokAPIBaseURL = strings.TrimSpace(c.OpenGrokAPIBaseURL)
 	c.OpenGrokWebBaseURL = strings.TrimSpace(c.OpenGrokWebBaseURL)
 	if c.OpenGrokAPIBaseURL == "" {
@@ -412,48 +378,4 @@ func validateHTTPURL(name, value string) error {
 		return fmt.Errorf("%s is not a valid address; it must start with http:// or https:// and contain a host", name)
 	}
 	return nil
-}
-
-func parseBudgetTierEnv(tier string, defaults BudgetValues) BudgetValues {
-	result := defaults
-	if value := os.Getenv("OPENGROK_MCP_BUDGET_" + tier + "_BEFORE"); value != "" {
-		if parsed, err := strconv.Atoi(value); err == nil && parsed >= 0 {
-			result.ContextBefore = parsed
-		}
-	}
-	if value := os.Getenv("OPENGROK_MCP_BUDGET_" + tier + "_AFTER"); value != "" {
-		if parsed, err := strconv.Atoi(value); err == nil && parsed >= 0 {
-			result.ContextAfter = parsed
-		}
-	}
-	if value := os.Getenv("OPENGROK_MCP_BUDGET_" + tier + "_RESULTS"); value != "" {
-		if parsed, err := strconv.Atoi(value); err == nil && parsed >= 0 {
-			result.MaxExpandedResults = parsed
-		}
-	}
-	if value := os.Getenv("OPENGROK_MCP_BUDGET_" + tier + "_FILES"); value != "" {
-		if parsed, err := strconv.Atoi(value); err == nil && parsed >= 0 {
-			result.MaxExpandedFiles = parsed
-		}
-	}
-	return result
-}
-
-func parseBoolEnv(value string, defaultValue bool) bool {
-	parsed, err := strconv.ParseBool(value)
-	if err != nil {
-		return defaultValue
-	}
-	return parsed
-}
-
-func applyProjectScrapeFromEnv(cfg *Config) {
-	cfg.ProjectScrapeEnabled = true
-	if value, ok := os.LookupEnv("OPENGROK_MCP_DISABLE_PROJECT_SCRAPE"); ok && strings.TrimSpace(value) != "" {
-		cfg.ProjectScrapeEnabled = !parseBoolEnv(value, false)
-		return
-	}
-	if value, ok := os.LookupEnv("OPENGROK_MCP_PROJECT_SCRAPE"); ok && strings.TrimSpace(value) != "" {
-		cfg.ProjectScrapeEnabled = parseBoolEnv(value, true)
-	}
 }

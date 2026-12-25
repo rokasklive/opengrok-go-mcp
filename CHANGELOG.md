@@ -24,6 +24,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- A number, boolean or duration that is not valid, such as
+  `OPENGROK_MCP_INSECURE_SKIP_TLS_VERIFY=yes`, is now reported as a wrong setting with the
+  variable's name and the accepted form. Before, the default was used without a word.
+  **This can stop a setup that started before**: tools return `CONFIG_INVALID`, and in HTTP
+  mode the server exits. An invalid `DEBUG` only logs a warning, because other programs
+  use that name too. The `explicit overrides` line in the log lists every variable in
+  effect, and no others (#80).
 - Phrase searches that OpenGrok answers without a line number, such as
   `if err != nil {`, now return the line and source text of the first match in
   each file, and `operation=read` returns its content. Code search reads up to

@@ -48,6 +48,7 @@ func run() error {
 		}
 		return fmt.Errorf("parse flags: %w", err)
 	}
+	cfg.DropEnvReplacedBy(fs)
 	if err := cfg.Validate(); err != nil {
 		return reportInvalidConfig(cfg, err)
 	}
@@ -629,29 +630,8 @@ func logStartupDiagnostics(cfg config.Config, cacheStats string) {
 	}
 
 	// Explicit overrides
-	envVars := []string{
-		"OPENGROK_MCP_TRANSPORT", "OPENGROK_MCP_TOOL_SURFACE", "OPENGROK_MCP_LISTEN",
-		"OPENGROK_MCP_BASE_URL", "OPENGROK_MCP_WEB_BASE_URL",
-		"OPENGROK_MCP_API_TOKEN",
-		"OPENGROK_MCP_PROJECTS", "OPENGROK_MCP_DISABLE_PROJECT_SCRAPE", "OPENGROK_MCP_PROJECT_SCRAPE",
-		"OPENGROK_MCP_PROBE_FILE", "OPENGROK_MCP_DEFAULT_PROJECT",
-		"OPENGROK_MCP_LOG_LEVEL", "OPENGROK_MCP_PROJECT_REQUIRED",
-		"OPENGROK_MCP_DIAGNOSTICS",
-		"OPENGROK_MCP_INSECURE_SKIP_TLS_VERIFY", "OPENGROK_MCP_CA_FILE", "OPENGROK_MCP_ALLOW_LEGACY_TLS", "OPENGROK_MCP_AUTO_EXPAND_CONTEXT",
-		"OPENGROK_MCP_CONTEXT_BEFORE", "OPENGROK_MCP_CONTEXT_AFTER",
-		"OPENGROK_MCP_MAX_EXPANDED_RESULTS", "OPENGROK_MCP_MAX_EXPANDED_FILES",
-		"OPENGROK_MCP_CONTEXT_FETCH_CONCURRENCY",
-		"OPENGROK_MCP_RETRY_MAX_ATTEMPTS", "OPENGROK_MCP_RETRY_BASE_DELAY",
-		"OPENGROK_MCP_MEMORY_ENABLED", "DEBUG",
-	}
-	var overrideNames []string
-	for _, env := range envVars {
-		if os.Getenv(env) != "" {
-			overrideNames = append(overrideNames, env)
-		}
-	}
-	if len(overrideNames) > 0 {
-		log.Printf("startup config: explicit overrides: %s", strings.Join(overrideNames, ", "))
+	if len(cfg.AppliedEnv) > 0 {
+		log.Printf("startup config: explicit overrides: %s", strings.Join(cfg.AppliedEnv, ", "))
 	}
 
 	// Enabled capabilities

@@ -3,6 +3,16 @@
 Every environment variable and default. This is the canonical list — the
 README shows only required and common optional vars, with a link here.
 
+| Kind of value | Accepted form |
+|---|---|
+| Boolean | `true` or `false`; `1` and `0` work too, `yes` and `on` do not |
+| Number | A whole number, 0 or more. `OPENGROK_MCP_CONTEXT_FETCH_CONCURRENCY`, `OPENGROK_MCP_RETRY_MAX_ATTEMPTS` and `OPENGROK_MCP_CACHE_MAX_SIZE` must be 1 or more |
+| Duration | A time above zero with a unit, such as `200ms` or `5m` |
+
+An empty value counts as not set, and a command-line flag replaces the variable of the same
+name. Any other value is reported as a wrong setting; see
+[Wrong Settings And Unreachable Servers](#wrong-settings-and-unreachable-servers).
+
 ## Required
 
 | Variable | Default | Description |
@@ -51,7 +61,7 @@ server expects another character encoding.
 
 | Variable | Default | Description |
 |---|---|---|
-| `DEBUG` | `false` | Set to `1` to log OpenGrok API and web requests to stderr |
+| `DEBUG` | `false` | Set to `1` to log OpenGrok API and web requests to stderr. Other programs use this name too, so an invalid value only logs a warning |
 | `OPENGROK_MCP_LOG_LEVEL` | `info` | Reserved logging level setting |
 | `OPENGROK_MCP_DIAGNOSTICS` | `false` | Include internal pagination/search diagnostic counters in tool responses. Leave disabled for normal agent use |
 
