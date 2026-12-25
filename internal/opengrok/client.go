@@ -125,6 +125,13 @@ func NewClient(baseURL string, httpClient *http.Client, opts ...Option) *Client 
 	return client
 }
 
+// Values OpenGrok accepts for SearchRequest.Sort, since version 1.14.5. Older
+// versions, and any other value, silently give relevance order.
+const (
+	SortByPath = "fullpath"
+	SortByDate = "lastmodtime"
+)
+
 type SearchRequest struct {
 	Projects   []string
 	Query      string

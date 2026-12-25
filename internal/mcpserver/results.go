@@ -3,10 +3,11 @@
 package mcpserver
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"path"
-	"sort"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -41,28 +42,35 @@ func applyMaxHitsPerFile(hits []opengrok.Hit, maxHitsPerFile int) []opengrok.Hit
 	return filtered
 }
 
-func applySort(results []Result, sortOrder string) ([]Result, string, error) {
-	switch strings.ToLower(sortOrder) {
+// parseSort validates a sort order. It returns the order in lower case, empty for
+// relevance, and the value OpenGrok expects for it.
+func parseSort(sortOrder string) (order, backendSort string, err error) {
+	switch order = strings.ToLower(sortOrder); order {
 	case "", "relevance":
-		return results, "", nil
+		return "", "", nil
 	case "path":
-		sorted := make([]Result, len(results))
-		copy(sorted, results)
-		sort.SliceStable(sorted, func(i, j int) bool {
-			if sorted[i].FilePath != sorted[j].FilePath {
-				return sorted[i].FilePath < sorted[j].FilePath
-			}
-			return sorted[i].LineNumber < sorted[j].LineNumber
-		})
-		return sorted, "", nil
+		return order, opengrok.SortByPath, nil
 	case "date":
-		return results, "Date sorting requires OpenGrok API support; results are returned in original order.", nil
+		return order, opengrok.SortByDate, nil
 	default:
-		return nil, "", &Error{
+		return "", "", &Error{
 			Code:    codeInvalidSort,
 			Message: fmt.Sprintf("Invalid sort order %q; valid values: relevance, path, date", sortOrder),
 		}
 	}
+}
+
+// sortByPath returns the hits in the order of OpenGrok's path sort, which
+// compares paths that start with the project.
+func sortByPath(hits []opengrok.Hit) []opengrok.Hit {
+	sorted := slices.Clone(hits)
+	slices.SortStableFunc(sorted, func(a, b opengrok.Hit) int {
+		return cmp.Or(
+			strings.Compare(a.Project+"/"+a.FilePath, b.Project+"/"+b.FilePath),
+			cmp.Compare(a.LineNumber, b.LineNumber),
+		)
+	})
+	return sorted
 }
 
 func (s *Service) results(

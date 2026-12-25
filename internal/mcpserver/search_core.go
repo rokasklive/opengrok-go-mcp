@@ -5,7 +5,6 @@ package mcpserver
 import (
 	"context"
 	"fmt"
-	"slices"
 	"strconv"
 	"strings"
 
@@ -60,6 +59,11 @@ func (s *Service) search(ctx context.Context, req searchRequest) (SearchOutput, 
 		return emptySearchOutput(req.mode, req.query), err
 	}
 
+	sortOrder, backendSort, err := parseSort(req.sort)
+	if err != nil {
+		return emptySearchOutput(req.mode, req.query), err
+	}
+
 	budget, err := s.resolveBudgetTier(req.contextBudget)
 	if err != nil {
 		return emptySearchOutput(req.mode, req.query), err
@@ -88,6 +92,7 @@ func (s *Service) search(ctx context.Context, req searchRequest) (SearchOutput, 
 			Mode:       req.mode,
 			PathPrefix: req.pathPrefix,
 			FileType:   req.fileType,
+			Sort:       sortOrder,
 		}
 		if err := state.Validate(expected); err != nil {
 			return emptySearchOutput(req.mode, req.query), invalidCursorError()
@@ -107,6 +112,9 @@ func (s *Service) search(ctx context.Context, req searchRequest) (SearchOutput, 
 		FileType:   req.fileType,
 		Limit:      pageSize,
 		Offset:     offset,
+	}
+	if s.cfg.Capabilities.ServerSideSort {
+		backendRequest.Sort = backendSort
 	}
 	// OpenGrok before 1.4 rejects a leading wildcard by default, but accepts the
 	// same exclusion as a regex. That form is not the default because it needs
@@ -143,6 +151,11 @@ func (s *Service) search(ctx context.Context, req searchRequest) (SearchOutput, 
 	// remainder of a line-dense window is reachable on the next page instead of
 	// being skipped when the cursor advances past the window.
 	windowHits := result.Hits
+	if sortOrder == "path" {
+		// Sort the window before it is cut into pages. OpenGrok before 1.14.12
+		// picks the right files for it but returns them in no particular order.
+		windowHits = sortByPath(windowHits)
+	}
 	// The per-file cap applies to the whole window before paging. Applied per
 	// page instead, a line-dense file resurfaces on every page of its window
 	// (one capped line each) and the truncation count includes lines the cap
@@ -185,6 +198,7 @@ func (s *Service) search(ctx context.Context, req searchRequest) (SearchOutput, 
 		PathPrefix:     req.pathPrefix,
 		FileType:       req.fileType,
 		MaxHitsPerFile: maxHitsPerFile,
+		Sort:           sortOrder,
 	}
 	if windowExhausted {
 		nextState.Offset = offset + pageSize
@@ -233,6 +247,15 @@ func (s *Service) search(ctx context.Context, req searchRequest) (SearchOutput, 
 			req.fileType,
 		))
 	}
+	if !s.cfg.Capabilities.ServerSideSort {
+		const reason = "At startup this OpenGrok server did not change the order of a test search when asked to sort; sorting needs OpenGrok 1.14.5 or later. "
+		switch {
+		case sortOrder == "date" && result.TotalHits > 1:
+			warnings.add(warnSortUnsupported, reason+"Results are in relevance order, not by date.")
+		case sortOrder == "path" && result.TotalHits > pageSize:
+			warnings.add(warnSortUnsupported, reason+"Results are sorted by path only within each page, and the pages are in relevance order.")
+		}
+	}
 	if result.TotalHits > searchWarnThreshold {
 		msg := fmt.Sprintf("Query returned %d hits. Consider narrowing with path_prefix, file_type, or a more specific query.", result.TotalHits)
 		if req.userQuery != "" && !req.autoQuoted && !req.loose && isMultiWord(req.userQuery) {
@@ -247,12 +270,6 @@ func (s *Service) search(ctx context.Context, req searchRequest) (SearchOutput, 
 	// profile, where compact is the default response mode.
 	expanding := req.expandContext && (req.responseMode != "compact" || req.expandContextSet)
 
-	if strings.EqualFold(req.sort, "path") {
-		// Locating shares its file limit in page order, so the hits need the
-		// order that applySort gives the results below.
-		hits = slices.Clone(hits)
-		slices.SortStableFunc(hits, func(a, b opengrok.Hit) int { return strings.Compare(a.FilePath, b.FilePath) })
-	}
 	fetched := req.fetched
 	if fetched == nil {
 		fetched = make(map[fileKey]fileFetchResult)
@@ -261,15 +278,6 @@ func (s *Service) search(ctx context.Context, req searchRequest) (SearchOutput, 
 	results := s.results(hits, project, req.symbol, s.includeLinks(req.includeLinks), warnings)
 
 	totalHits := result.TotalHits
-
-	sortedResults, sortWarning, sortErr := applySort(results, req.sort)
-	if sortErr != nil {
-		return emptySearchOutput(req.mode, req.query), sortErr
-	}
-	if sortWarning != "" {
-		warnings.add(warnSortUnsupported, sortWarning)
-	}
-	results = sortedResults
 
 	var expansion *ExpansionDiagnostics
 	if expanding {
