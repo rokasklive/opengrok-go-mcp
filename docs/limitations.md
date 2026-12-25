@@ -82,9 +82,11 @@ change before a stable release.
   `server/query` does not exclude `mcpserver/query.go`, while `client.go` also
   excludes `x.client.go`. OpenGrok cannot require a name with a wildcard to be next
   to another one, so `mock*.go` also leaves out every Go file in a `mocks` directory,
-  and `internal/*_test.go` those at any depth. Paths start with the project name, so
-  `mcp` leaves out all of `opengrok-go-mcp`. `PATH_EXCLUDE_MATCHES_PROJECT` says so,
-  unless all projects are searched and the server does not know their names.
+  and `internal/*_test.go` those at any depth. A directory with a wildcard, such as
+  `mock*/`, also leaves out files such as `mocks.go`. Paths start with the project
+  name, so `mcp` leaves out all of `opengrok-go-mcp`, and `opengrok*.go` all its Go
+  files. `PATH_EXCLUDE_MATCHES_PROJECT` says so, unless all projects are searched and
+  the server does not know their names.
 
 - **OpenGrok before 1.4 rejects a leading wildcard by default.** When that makes a
   search with `path_exclude` fail, the server repeats it once with a regex, and uses

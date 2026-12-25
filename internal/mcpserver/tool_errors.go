@@ -28,6 +28,9 @@ const (
 	// codeInvalidFilePath marks a file_path with a ".." segment, rejected
 	// before any OpenGrok request.
 	codeInvalidFilePath = "INVALID_FILE_PATH"
+	// codeInvalidPathExclude marks a path_exclude value that would otherwise be
+	// ignored, such as !test.
+	codeInvalidPathExclude = "INVALID_PATH_EXCLUDE"
 )
 
 // ToolErrorBody is the structured tool-error payload returned on failed calls.

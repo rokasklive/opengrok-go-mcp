@@ -33,10 +33,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `test` excludes every path with a name that contains it, not only names equal to
   it. Values with a slash, such as `internal/mcpserver`, no longer fail with
   `QUERY_PARSER_FAILED`. Extensions and patterns such as `.go`, `*.pb.go` and
-  `_test.go` now work, and apart from a `/regex/` no value is read as Lucene syntax.
+  `_test.go` now work, `*.{js,ts}` lists alternatives, and apart from a `/regex/` no
+  value is read as Lucene syntax. A value that starts with `!` fails with the new
+  error code `INVALID_PATH_EXCLUDE`.
   It also works in definition, reference and history mode, where OpenGrok searched
   for the exclusion as text. New warning: `PATH_EXCLUDE_MATCHES_PROJECT` when a value
-  also matches a project name and so leaves out the whole project (#60).
+  also matches a project name and so leaves out more than intended (#60).
 
 ## [0.7.1] - 2026-12-16
 

@@ -318,6 +318,36 @@ func TestQueryHasDateField(t *testing.T) {
 	}
 }
 
+// splitTerms splits exclusions such as ` -a -(+b -c)` at the outermost level.
+func splitTerms(exclusions string) []string {
+	var terms []string
+	depth, start := 0, 0
+	for i, c := range exclusions {
+		switch {
+		case c == '(':
+			depth++
+		case c == ')':
+			depth--
+		case c == ' ' && depth == 0 && strings.HasPrefix(exclusions[i:], " -"):
+			if i > 0 {
+				terms = append(terms, exclusions[start:i])
+			}
+			start = i + 2
+		}
+	}
+	return append(terms, exclusions[start:])
+}
+
+// excludePaths is applyPathExclude for path_exclude as an agent writes it.
+func excludePaths(t *testing.T, query, pathPrefix, pathExclude, mode string) (string, string) {
+	t.Helper()
+	values, err := pathExcludeValues(pathExclude)
+	if err != nil {
+		t.Fatalf("pathExcludeValues(%q): %v", pathExclude, err)
+	}
+	return applyPathExclude(query, pathPrefix, values, mode, false)
+}
+
 func TestApplyPathExclude(t *testing.T) {
 	tests := []struct {
 		exclude string
@@ -331,44 +361,61 @@ func TestApplyPathExclude(t *testing.T) {
 		{"query_test", " -*query_test*"},
 		{"TEST", " -*test*"},
 		{"AND", " -*and*"},
-		// With a slash or a dot, whole names must match.
-		{"internal/mcpserver", ` -"internal/mcpserver"`},
-		{"/internal/mcpserver/", ` -"internal/mcpserver"`},
-		{"./internal", ` -"internal"`},
-		{"../internal/x", ` -"internal/x"`},
-		{"vendor/", ` -"vendor"`},
-		{"_build/", ` -"_build"`},
-		{"_build/-x.go", ` -"_build/-x.go"`},
-		{"server.go", ` -"server.go"`},
-		{".github/", ` -".github"`},
-		{".github/agents", ` -".github/agents"`},
+		// With a slash or a dot, whole names must match: internal/mcpserver leaves out
+		// neither internal/mcpserver.go nor internal/mcpserver_old/.
+		{"internal/mcpserver", ` -(+"internal/mcpserver" -"internal/mcpserver.")`},
+		{"/internal/mcpserver/", ` -(+"internal/mcpserver" -"internal/mcpserver.")`},
+		{"./internal", ` -((+"internal" -"internal.") OR "internal internal"~99)`},
+		{"../internal/x", ` -(+"internal/x" -"internal/x.")`},
+		// A name can also be both directory and file, as in server/server.go.
+		{"vendor/", ` -((+"vendor" -"vendor.") OR "vendor vendor"~99)`},
+		{"/vendor/", ` -((+"vendor" -"vendor.") OR "vendor vendor"~99)`},
+		{"server/", ` -((+"server" -"server.") OR "server server"~99)`},
+		{"server/**", ` -((+"server" -"server.") OR "server server"~99)`},
+		{"**/server/**", ` -((+"server" -"server.") OR "server server"~99)`},
+		{"_build/", ` -((+"_build" -"_build.") OR "_build _build"~99)`},
+		{"_build/-x.go", ` -(+"_build/-x.go" -"_build/-x.go.")`},
+		{"server.go", ` -(+"server.go" -"server.go.")`},
+		{".github/", ` -((+".github" -".github.") OR ".github .github"~99)`},
+		{".github/agents", ` -(+".github/agents" -".github/agents.")`},
 		// OpenGrok indexes the dot before an extension as a name of its own, so
 		// an extension does not match a directory with the same name.
-		{"*.go", ` -". go"`},
-		{"*.pb.go", ` -". pb.go"`},
-		{"*.AND", ` -". and"`},
+		{"*.go", ` -(+". go" -". go.")`},
+		{"*.pb.go", ` -(+". pb.go" -". pb.go.")`},
+		{"*.AND", ` -(+". and" -". and.")`},
 		{"client.*", ` -"client."`},
 		// A leading dot starts a hidden name or a file extension.
-		{".go", ` -".go" -". go"`},
-		{".test.ts", ` -".test.ts" -". test.ts"`},
-		{".git*", " -.git*"},
+		{".go", ` -((+".go" -".go.") OR ".go .go"~99) -(+". go" -". go.")`},
+		{".test.ts", ` -(+".test.ts" -".test.ts.") -(+". test.ts" -". test.ts.")`},
+		{".git*", ` -.git*`},
 		{".env.*", ` -".env." -". env."`},
+		// .* means hidden names, and must not match the dot before an extension.
+		{"internal/.*", ` -(+((+"internal" -"internal.") OR "internal internal"~99) +.?*)`},
+		{"**/.*", ` -.?*`},
+		{".*", ` -.?*`},
 		// A phrase cannot hold wildcards, so these need one term per part.
-		{"_test.go", ` -(+*_test +". go")`},
-		{"*_test.go", ` -(+*_test +". go")`},
-		{"_test.*", " -*_test"},
-		{"internal/*_test.go", ` -(+"internal" +*_test +". go")`},
-		{"docs/**/*.md", ` -(+"docs" +". md")`},
-		{"**/testdata/**", ` -"testdata"`},
-		{".github/*.yml", ` -(+".github" +". yml")`},
-		{"*_test", " -*_test"},
-		{"mock*", " -mock*"},
+		{"_test.go", ` -(+*_test +". go" -". go.")`},
+		{"*_test.go", ` -(+*_test +". go" -". go.")`},
+		{"_test.*", ` -*_test`},
+		{"internal/*_test.go", ` -(+((+"internal" -"internal.") OR "internal internal"~99) +*_test +". go" -". go.")`},
+		{"server/*.go", ` -(+((+"server" -"server.") OR "server server"~99) +". go" -". go.")`},
+		{"docs/**/*.md", ` -(+((+"docs" -"docs.") OR "docs docs"~99) +". md" -". md.")`},
+		{"**/testdata/**", ` -((+"testdata" -"testdata.") OR "testdata testdata"~99)`},
+		{".github/*.yml", ` -(+((+".github" -".github.") OR ".github .github"~99) +". yml" -". yml.")`},
+		{"*_test", ` -*_test`},
+		{"mock*", ` -mock*`},
+		// Lists in braces stand for several values.
+		{"*.{js,go}", ` -(+". js" -". js.") -(+". go" -". go.")`},
+		{"{test,mock}", ` -*test* -*mock*`},
+		{"{a,b{c,d}}/x", ` -(+"a/x" -"a/x.") -(+"bc/x" -"bc/x.") -(+"a/x" -"a/x.") -(+"bd/x" -"bd/x.")`},
+		{"/{a,b}/", ` -((+"a" -"a.") OR "a a"~99) -((+"b" -"b.") OR "b b"~99)`},
+		{"{id}", ` -*\{id\}*`},
 		// Values are never read as Lucene syntax.
 		{"a:b", ` -*a\:b*`},
 		{"[id]", ` -*\[id\]*`},
-		{"app/[id]", ` -"app/[id]"`},
-		{`x"y/z\`, ` -"x\"y/z\\"`},
-		{`"internal/x"`, ` -"internal/x"`},
+		{"app/[id]", ` -(+"app/[id]" -"app/[id].")`},
+		{`x"y/z\`, ` -(+"x\"y/z\\" -"x\"y/z\\.")`},
+		{`"internal/x"`, ` -(+"internal/x" -"internal/x.")`},
 		{"-path:x)", ` -*\-path\:x\)*`},
 		{"/", ""},
 		{"*", ""},
@@ -378,16 +425,19 @@ func TestApplyPathExclude(t *testing.T) {
 		// Only full text accepts a field name in the query. Elsewhere the
 		// exclusions go to the separate path field.
 		for _, mode := range []string{"definition", "reference", "history"} {
-			query, path := applyPathExclude("foo", "src/", tt.exclude, mode, false)
+			query, path := excludePaths(t, "foo", "src/", tt.exclude, mode)
 			if query != "foo" || path != "src/"+tt.want {
 				t.Errorf("%s, exclude %q: query = %q, path = %q, want path %q", mode, tt.exclude, query, path, "src/"+tt.want)
 			}
 		}
-		if query, path := applyPathExclude("foo", "src/", tt.exclude, "path", false); query != "foo"+tt.want || path != "src/" {
+		if query, path := excludePaths(t, "foo", "src/", tt.exclude, "path"); query != "foo"+tt.want || path != "src/" {
 			t.Errorf("path, exclude %q: query = %q, path = %q, want query %q", tt.exclude, query, path, "foo"+tt.want)
 		}
-		want := "foo" + strings.ReplaceAll(tt.want, " -", " -path:")
-		if query, path := applyPathExclude("foo", "src/", tt.exclude, "full_text", false); query != want || path != "src/" {
+		want := "foo"
+		if tt.want != "" {
+			want += " -path:" + strings.Join(splitTerms(tt.want), " -path:")
+		}
+		if query, path := excludePaths(t, "foo", "src/", tt.exclude, "full_text"); query != want || path != "src/" {
 			t.Errorf("full_text, exclude %q: query = %q, path = %q, want query %q", tt.exclude, query, path, want)
 		}
 	}
@@ -395,11 +445,11 @@ func TestApplyPathExclude(t *testing.T) {
 
 func TestPathExcludeReachesOpenGrokInEveryMode(t *testing.T) {
 	for _, tt := range []struct{ mode, query, path string }{
-		{"full_text", `foo -path:*test* -path:"internal/x"`, "src/"},
-		{"path", `foo -*test* -"internal/x"`, "src/"},
-		{"definition", "foo", `src/ -*test* -"internal/x"`},
-		{"reference", "foo", `src/ -*test* -"internal/x"`},
-		{"history", "foo", `src/ -*test* -"internal/x"`},
+		{"full_text", `foo -path:*test* -path:(+"internal/x" -"internal/x.")`, "src/"},
+		{"path", `foo -*test* -(+"internal/x" -"internal/x.")`, "src/"},
+		{"definition", "foo", `src/ -*test* -(+"internal/x" -"internal/x.")`},
+		{"reference", "foo", `src/ -*test* -(+"internal/x" -"internal/x.")`},
+		{"history", "foo", `src/ -*test* -(+"internal/x" -"internal/x.")`},
 	} {
 		backend := &fakeBackend{searchResult: opengrok.SearchResult{TotalHits: 100, Hits: []opengrok.Hit{{Project: "platform", FilePath: "a.go", LineNumber: 1}}}}
 		service := NewService(testConfig(), backend)
@@ -431,16 +481,24 @@ func TestPathExcludeReachesOpenGrokInEveryMode(t *testing.T) {
 
 func TestPathExcludeKeepsRegexPaths(t *testing.T) {
 	// OpenGrok reads a path as a regex only when it starts and ends with a slash.
-	if _, path := applyPathExclude("foo", "/.*server.*/", "test", "reference", false); path != "/.*server.*/ -*test* -//" {
+	if _, path := excludePaths(t, "foo", "/.*server.*/", "test", "reference"); path != "/.*server.*/ -*test* -//" {
 		t.Errorf("path = %q", path)
 	}
-	if query, _ := applyPathExclude("/cursor.*/", "", "test", "path", false); query != "/cursor.*/ -*test* -//" {
+	if query, _ := excludePaths(t, "/cursor.*/", "", "test", "path"); query != "/cursor.*/ -*test* -//" {
 		t.Errorf("query = %q", query)
 	}
-	if _, path := applyPathExclude("foo", "/internal/mcpserver/", "test", "reference", false); path != "/internal/mcpserver/ -*test*" {
+	for _, regexes := range []string{"/openg.*/ OR /mcps.*/", "/openg.*/ -/mcps.*/", `/a\/b.*/`} {
+		if _, path := excludePaths(t, "foo", regexes, "test", "reference"); path != regexes+" -*test* -//" {
+			t.Errorf("path = %q", path)
+		}
+		if query, _ := excludePaths(t, regexes, "", "/x.*/", "path"); query != regexes+" -/x.*/ -//" {
+			t.Errorf("query = %q", query)
+		}
+	}
+	if _, path := excludePaths(t, "foo", "/internal/mcpserver/", "test", "reference"); path != "/internal/mcpserver/ -*test*" {
 		t.Errorf("path = %q", path)
 	}
-	if _, path := applyPathExclude("foo", "/.*server.*/", "", "reference", false); path != "/.*server.*/" {
+	if _, path := excludePaths(t, "foo", "/.*server.*/", "", "reference"); path != "/.*server.*/" {
 		t.Errorf("path = %q", path)
 	}
 }
@@ -455,10 +513,10 @@ func TestPathExcludeAcceptsRegexes(t *testing.T) {
 		{"path", "src/api", `/.*/ src\/api -` + regex + " -//"},
 		{"full_text", "foo", "foo -path:" + regex},
 	} {
-		query, path := applyPathExclude("foo", tt.base, regex, tt.mode, false)
+		query, path := excludePaths(t, "foo", tt.base, regex, tt.mode)
 		got := path
 		if tt.mode != "definition" {
-			got, _ = applyPathExclude(tt.base, "", regex, tt.mode, false)
+			got, _ = excludePaths(t, tt.base, "", regex, tt.mode)
 		} else if query != "foo" {
 			t.Errorf("%s: query = %q", tt.mode, query)
 		}
@@ -467,7 +525,7 @@ func TestPathExcludeAcceptsRegexes(t *testing.T) {
 		}
 	}
 	// A directory between slashes is not a regex.
-	if _, path := applyPathExclude("foo", "", "/vendor/", "definition", false); path != `-"vendor"` {
+	if _, path := excludePaths(t, "foo", "", "/vendor/", "definition"); path != `-((+"vendor" -"vendor.") OR "vendor vendor"~99)` {
 		t.Errorf("path = %q", path)
 	}
 }
@@ -486,9 +544,9 @@ func (b legacyBackend) Search(ctx context.Context, req opengrok.SearchRequest) (
 func TestPathExcludeWorksWithoutLeadingWildcards(t *testing.T) {
 	for _, tt := range []struct{ mode, exclude, query, path string }{
 		{"full_text", "test", "foo -path:/.*test.*/", "src/"},
-		{"full_text", "_a-b?.go", `foo -path:(+/.*_a\-b./ +". go")`, "src/"},
+		{"full_text", "_a-b?.go", `foo -path:(+/.*_a\-b./ +". go" -". go.")`, "src/"},
 		{"path", "test", "/.*/ foo -/.*test.*/ -//", "src/"},
-		{"reference", "test vendor/", "foo", `/.*/ src\/ -/.*test.*/ -"vendor" -//`},
+		{"reference", "test vendor/", "foo", `/.*/ src\/ -/.*test.*/ -((+"vendor" -"vendor.") OR "vendor vendor"~99) -//`},
 	} {
 		backend := &fakeBackend{searchResult: opengrok.SearchResult{TotalHits: 100, Hits: []opengrok.Hit{{Project: "platform", FilePath: "a.go", LineNumber: 1}}}}
 		service := NewService(testConfig(), legacyBackend{backend})
@@ -539,7 +597,7 @@ func TestPathExcludeWarningNamesEveryProject(t *testing.T) {
 	for _, input := range []SearchCodeInput{
 		{Query: "foo", PathExclude: "test", AllowAllProjects: &all},
 		{Query: "foo", PathExclude: "test", Projects: []string{"app-test", "web", "web-test"}},
-		{Query: "foo", PathExclude: "/.*-(test|x)/", Projects: []string{"web", "app-test", "web-test"}},
+		{Query: "foo", PathExclude: "/.*-(TEST|x)/", Projects: []string{"web", "app-test", "web-test"}},
 	} {
 		out, err := service.SearchCode(context.Background(), input)
 		if err != nil {
@@ -573,6 +631,13 @@ func TestPathExcludeWarnsWhenItMatchesTheProject(t *testing.T) {
 		{"my.app", "app/", true},
 		{"go", "_test.go", false},
 		{"my.app", "my.app", true},
+		{"my.app", "my/", false},
+		// The project name alone satisfies the wildcard, so all Go files are gone.
+		{"opengrok-go-mcp", "opengrok*.go", true},
+		{"opengrok-go-mcp", "*-mcp.go", true},
+		{"opengrok-go-mcp", "cmd/o*/*.go", true},
+		{"opengrok-go-mcp", "opengrok-go-mcp/*.go", false},
+		{"opengrok-go-mcp", "vendor/*.go", false},
 		{"my.app", "app.go", false},
 		{"my.app", "", false},
 	} {
@@ -592,6 +657,45 @@ func TestPathExcludeWarnsWhenItMatchesTheProject(t *testing.T) {
 			if got != tt.want {
 				t.Errorf("project %q, path_exclude %q: warned = %v, want %v", tt.project, tt.exclude, got, tt.want)
 			}
+		}
+	}
+}
+
+func TestPathExcludeWarnsWhenTheProjectNameSatisfiesAWildcard(t *testing.T) {
+	service := NewService(testConfig(), &fakeBackend{})
+	out, err := service.SearchCode(context.Background(), SearchCodeInput{Project: "platform", Query: "foo", PathExclude: "plat*.go plat*"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(out.Warnings) != 1 {
+		t.Fatalf("warnings = %+v, want one", out.Warnings)
+	}
+	for _, want := range []string{`path_exclude ("plat*") also matches`, `path_exclude ("plat*.go")`, `"platform"`} {
+		if !strings.Contains(out.Warnings[0].Message, want) {
+			t.Errorf("message = %q, want %s", out.Warnings[0].Message, want)
+		}
+	}
+}
+
+func TestPathExcludeRejectsWhatItCannotDo(t *testing.T) {
+	for exclude, want := range map[string]string{
+		"vendor/ !test":                      `"!test"`,
+		"{a,!b}":                             `"!b"`,
+		`"!test"`:                            `!test`,
+		strings.Repeat("{a,b}", 30):          "too many",
+		strings.Repeat("{a,b}", 6) + " test": "too many",
+	} {
+		backend := &fakeBackend{}
+		service := NewService(testConfig(), backend)
+		_, err := service.SearchCode(context.Background(), SearchCodeInput{Project: "platform", Query: "foo", PathExclude: exclude})
+		if !IsCode(err, "INVALID_PATH_EXCLUDE") || !strings.Contains(err.Error(), want) {
+			t.Errorf("%q: err = %v, want INVALID_PATH_EXCLUDE with %s", exclude, err, want)
+		}
+		if _, err := service.SearchAndRead(context.Background(), SearchAndReadInput{Project: "platform", Query: "foo", PathExclude: exclude}); !IsCode(err, "INVALID_PATH_EXCLUDE") {
+			t.Errorf("%q: search-and-read err = %v", exclude, err)
+		}
+		if len(backend.searchRequests) != 0 {
+			t.Errorf("%q: sent %d searches", exclude, len(backend.searchRequests))
 		}
 	}
 }
