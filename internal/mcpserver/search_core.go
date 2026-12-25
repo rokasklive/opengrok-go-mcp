@@ -6,6 +6,7 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/rokasklive/opengrok-go-mcp/internal/cursor"
@@ -21,6 +22,7 @@ type searchRequest struct {
 	loose           bool   // true when normalizeCodeQuery found Lucene syntax that matches words separately
 	mode            string
 	pathPrefix      string
+	pathExclude     string // search applies it to query or pathPrefix
 	fileType        string
 	pageSize        int
 	cursor          string
@@ -47,6 +49,13 @@ type searchRequest struct {
 }
 
 func (s *Service) search(ctx context.Context, req searchRequest) (SearchOutput, error) {
+	query, pathPrefix := req.query, req.pathPrefix
+	excludes, err := pathExcludeValues(req.pathExclude)
+	if err != nil {
+		return emptySearchOutput(req.mode, req.query), err
+	}
+	req.query, req.pathPrefix = applyPathExclude(query, pathPrefix, excludes, req.mode, false)
+
 	if err := validateResponseMode(req.responseMode); err != nil {
 		return emptySearchOutput(req.mode, req.query), err
 	}
@@ -90,7 +99,7 @@ func (s *Service) search(ctx context.Context, req searchRequest) (SearchOutput, 
 		maxHitsPerFile = state.MaxHitsPerFile
 	}
 
-	result, err := s.backend.Search(ctx, opengrok.SearchRequest{
+	backendRequest := opengrok.SearchRequest{
 		Projects:   projects,
 		Query:      req.query,
 		Mode:       opengrok.Mode(req.mode),
@@ -98,7 +107,23 @@ func (s *Service) search(ctx context.Context, req searchRequest) (SearchOutput, 
 		FileType:   req.fileType,
 		Limit:      pageSize,
 		Offset:     offset,
-	})
+	}
+	// OpenGrok before 1.4 rejects a leading wildcard by default, but accepts the
+	// same exclusion as a regex. That form is not the default because it needs
+	// a much longer query in the path field.
+	regexRequest := backendRequest
+	regexRequest.Query, regexRequest.PathPrefix = applyPathExclude(query, pathPrefix, excludes, req.mode, true)
+	hasWildcards := regexRequest.Query != backendRequest.Query || regexRequest.PathPrefix != backendRequest.PathPrefix
+	if hasWildcards && s.wildcardsRejected.Load() {
+		backendRequest, hasWildcards = regexRequest, false
+	}
+	result, err := s.backend.Search(ctx, backendRequest)
+	if hasWildcards && isQueryParserStatus(err) && s.unsupportedModeError(req.mode) == nil {
+		if retried, retryErr := s.backend.Search(ctx, regexRequest); retryErr == nil {
+			result, err = retried, nil
+			s.wildcardsRejected.Store(true)
+		}
+	}
 	if err != nil {
 		if isQueryParserStatus(err) {
 			// OpenGrok answers 400 both for a malformed query and for a search
@@ -189,6 +214,11 @@ func (s *Service) search(ctx context.Context, req searchRequest) (SearchOutput, 
 		warnings.add(warnLooseWordSearch, "Sent the query as written. Words that no operator joins, and the parts of a name with punctuation such as http.Client, were matched separately: "+
 			"a result line may contain only one of them. -word and NOT word leave out files that contain that word. "+advice)
 	}
+	searched := projects
+	if len(searched) == 0 {
+		searched = s.cfg.Projects // every project; empty if they are unknown
+	}
+	warnings.add(warnPathExcludeProject, projectMatchWarning(excludes, searched))
 	if req.userQuery != "" && req.mode != string(opengrok.ModeHistory) && queryHasDateField(req.userQuery) {
 		warnings.add(warnDateIgnored, "date: is only valid in history mode and was ignored in this search.")
 	}
@@ -270,6 +300,42 @@ func (s *Service) search(ctx context.Context, req searchRequest) (SearchOutput, 
 		Diagnostics:   s.searchDiagnostics(offset, result.Start, pageSize),
 		Expansion:     expansion,
 	}, nil
+}
+
+// projectMatchWarning explains which projects path_exclude affects by name. It is
+// empty when there are none.
+func projectMatchWarning(excludes, projects []string) string {
+	whole, partial := matchProjects(excludes, projects)
+	var messages []string
+	if len(whole.values) > 0 {
+		messages = append(messages, fmt.Sprintf(
+			"path_exclude (%s) also matches the names of whole projects, so nothing from them is returned: %s. "+
+				"To leave out only part of a project, use a whole directory or file name with a slash or dot, such as test/ or main_test.go.",
+			quotedList(whole.values), quotedList(whole.projects),
+		))
+	}
+	if len(partial.values) > 0 {
+		messages = append(messages, fmt.Sprintf(
+			"path_exclude (%s) has a wildcard that also matches the names of projects: %s. "+
+				"There, every path that matches the rest of the value was left out, for example all .go files for name*.go. "+
+				"Use a wildcard that does not match the project name.",
+			quotedList(partial.values), quotedList(partial.projects),
+		))
+	}
+	return strings.Join(messages, " ")
+}
+
+// quotedList names up to maxNamedFiles items.
+func quotedList(items []string) string {
+	quoted := make([]string, min(len(items), maxNamedFiles))
+	for i := range quoted {
+		quoted[i] = strconv.Quote(items[i])
+	}
+	list := strings.Join(quoted, ", ")
+	if more := len(items) - len(quoted); more > 0 {
+		list += fmt.Sprintf(" and %d more", more)
+	}
+	return list
 }
 
 // unsupportedModeError returns a capability error when the requested search

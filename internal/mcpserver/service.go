@@ -5,6 +5,7 @@ package mcpserver
 import (
 	"context"
 	"errors"
+	"sync/atomic"
 
 	"github.com/rokasklive/opengrok-go-mcp/internal/config"
 	"github.com/rokasklive/opengrok-go-mcp/internal/links"
@@ -60,6 +61,9 @@ type Service struct {
 	backend    Backend
 	links      links.Builder
 	memoryBank *MemoryBank
+	// wildcardsRejected is set once OpenGrok turns out to reject a leading
+	// wildcard, so that later searches do not have to try it first.
+	wildcardsRejected atomic.Bool
 }
 
 type Error struct {

@@ -66,6 +66,25 @@ process lifetime.
   Pass it verbatim to retrieve the next page. Do not construct or modify cursors
   manually.
 
+**`path_exclude`** (string) takes one or more values separated by spaces, on
+search and search-and-read. It works in every mode, together with `path_prefix`:
+
+| Value | Leaves out |
+|---|---|
+| `test` | Every path with a file or directory name that contains `test`, such as `query_test.go` |
+| `internal/mcpserver`, `vendor/` | Paths with these whole names in this order, but not `vendor.go` |
+| `server.go`, `.go`, `*.pb.go` | Files with this whole name or extension |
+| `.github`, `.git*`, `docs/.*` | Hidden files and directories |
+| `*.{js,ts}` | The same as `*.js *.ts`, for at most 50 values |
+| `*_test.go`, `_test.go`, `mock*` | Paths matching the pattern, where `*` and `?` stay within one name |
+| `/.*(test\|mock).*/` | Paths with a name that the regex matches completely |
+
+A name here is a part between slashes and dots, as in OpenGrok's index. Letter
+case is ignored. Apart from a regex, values are never read as Lucene syntax, and
+`[ab]` stands for itself. A value between slashes counts as a regex only if it
+contains regex syntax: `/vendor/` is a directory. A value that starts with `!`, or
+too many values from lists in braces, fails with `INVALID_PATH_EXCLUDE`.
+
 **Compatibility rule:** adding a *required* input field to an existing tool is
 a breaking change. New inputs must be optional with a safe default. Removing
 or renaming an existing input is equally breaking and requires a spec and
@@ -178,6 +197,9 @@ Concrete error conditions that must fail with a clear message:
   `UPSTREAM_HTTP_ERROR` with `details.http_status`.
 - **Path traversal** — a `file_path` with a `..` segment is rejected with
   `INVALID_FILE_PATH` (and a `suggestion`) before any OpenGrok request is sent.
+- **Unsupported exclusions** — a `path_exclude` value that starts with `!`, or lists
+  in braces that stand for more than 50 values, are rejected with
+  `INVALID_PATH_EXCLUDE` (and a `suggestion`) before any OpenGrok request is sent.
 - **Compact validation failures** — wrong operation, missing required fields,
   invalid field types, and unknown fields return `UNKNOWN_OPERATION`,
   `MISSING_REQUIRED_FIELD`, `INVALID_FIELD_TYPE`, or `UNKNOWN_FIELD` with a
@@ -218,6 +240,7 @@ should be interpreted.
 | `PAGE_SIZE_TRUNCATED` | The page's files hold more matching lines than `page_size` (or search-and-read `max_results`); the rest follow via `next_cursor` |
 | `AUTO_QUOTED_QUERY` | Bare multi-word query, or text that looks like code, auto-wrapped in quotes |
 | `LOOSE_WORD_SEARCH` | Query sent as written, with words or parts of a name that match separately |
+| `PATH_EXCLUDE_MATCHES_PROJECT` | A `path_exclude` value matches the names of searched projects, so nothing from them is returned, or the names satisfy its wildcard, so only the rest of the value counts |
 | `DATE_IGNORED_OUTSIDE_HISTORY` | `date:` ignored outside history mode |
 | `HIGH_HIT_COUNT` | `total_hits` above advisory threshold |
 | `SORT_UNSUPPORTED` | Requested sort not supported server-side |
