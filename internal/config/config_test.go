@@ -4,7 +4,6 @@ package config
 
 import (
 	"flag"
-	"strings"
 	"testing"
 	"time"
 )
@@ -244,16 +243,51 @@ func TestValidateRequiresBaseURLs(t *testing.T) {
 	}
 }
 
-func TestValidateDerivesWebBaseURLFromAPIBaseURL(t *testing.T) {
-	cfg := Default()
-	cfg.OpenGrokAPIBaseURL = "https://grok.example.com/source/api/v1"
-	cfg.DefaultProject = "platform"
-
-	if err := cfg.Validate(); err != nil {
-		t.Fatalf("Validate() error = %v, want nil", err)
+func TestValidateDerivesBothAddressesFromAnyForm(t *testing.T) {
+	for _, tt := range []struct{ address, web string }{
+		{"https://host/source", "https://host/source"},
+		{"https://host/source/", "https://host/source"},
+		{"https://host/source/api/v1", "https://host/source"},
+		{"https://host/source/api/v1/", "https://host/source"},
+		{"https://host/source/?project=a#top", "https://host/source"},
+		{" https://host/source\n", "https://host/source"},
+		{"https://host", "https://host"},
+		{"https://host/", "https://host"},
+		{"https://host/api/v1", "https://host"},
+	} {
+		cfg := Default()
+		cfg.OpenGrokAPIBaseURL = tt.address
+		if err := cfg.Validate(); err != nil {
+			t.Errorf("%s: Validate() error = %v", tt.address, err)
+		}
+		if cfg.OpenGrokWebBaseURL != tt.web || cfg.OpenGrokAPIBaseURL != tt.web+"/api/v1" {
+			t.Errorf("%s: web = %q, API = %q", tt.address, cfg.OpenGrokWebBaseURL, cfg.OpenGrokAPIBaseURL)
+		}
 	}
-	if cfg.OpenGrokWebBaseURL != "https://grok.example.com/source" {
-		t.Fatalf("OpenGrokWebBaseURL = %q, want derived source URL", cfg.OpenGrokWebBaseURL)
+}
+
+func TestValidateKeepsSeparateAddresses(t *testing.T) {
+	const api, web = "http://localhost:8080/custom/", "http://localhost:9090/source/"
+	cfg := Default()
+	cfg.OpenGrokAPIBaseURL, cfg.OpenGrokWebBaseURL = api, web
+	if err := cfg.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	if cfg.OpenGrokAPIBaseURL != api || cfg.OpenGrokWebBaseURL != web {
+		t.Fatalf("API = %q, web = %q, want both unchanged", cfg.OpenGrokAPIBaseURL, cfg.OpenGrokWebBaseURL)
+	}
+}
+
+func TestAPIAddressIsSafeToShow(t *testing.T) {
+	for address, want := range map[string]string{
+		"https://host/source/api/v1":               "https://host/source/api/v1",
+		"https://user:s3cret@host/api/v1?t=s3cret": "https://host/api/v1",
+		"https://host/user:s3cret@other/api/v1":    "host",
+		"https://host/a%2Fb/api/v1":                "https://host/a%2Fb/api/v1",
+	} {
+		if got := (Config{OpenGrokAPIBaseURL: address}).APIAddress(); got != want {
+			t.Errorf("APIAddress() = %q, want %q", got, want)
+		}
 	}
 }
 
@@ -278,20 +312,6 @@ func TestValidateAllowsMultiProjectEnvWithoutDefault(t *testing.T) {
 
 	if err := cfg.Validate(); err != nil {
 		t.Fatalf("Validate() error = %v, want nil", err)
-	}
-}
-
-func TestValidateRejectsDerivedWebBaseURLWithoutAPIv1Suffix(t *testing.T) {
-	cfg := Default()
-	cfg.OpenGrokAPIBaseURL = "https://grok.example.com/source"
-	cfg.DefaultProject = "platform"
-
-	err := cfg.Validate()
-	if err == nil {
-		t.Fatal("Validate() error = nil, want error")
-	}
-	if !strings.Contains(err.Error(), "OPENGROK_MCP_WEB_BASE_URL") {
-		t.Fatalf("Validate() error = %v, want explicit web base URL guidance", err)
 	}
 }
 
@@ -328,12 +348,6 @@ func TestValidateRejectsInvalidConfig(t *testing.T) {
 			name: "empty OpenGrokAPIBaseURL",
 			mutate: func(cfg *Config) {
 				cfg.OpenGrokAPIBaseURL = ""
-			},
-		},
-		{
-			name: "empty OpenGrokWebBaseURL",
-			mutate: func(cfg *Config) {
-				cfg.OpenGrokWebBaseURL = ""
 			},
 		},
 		{

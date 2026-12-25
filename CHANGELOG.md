@@ -17,6 +17,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `OPENGROK_MCP_API_TOKEN` accepts a plain login, `Basic user:password`. Before, it had to be
   base64-encoded, and the plain form was sent as is and rejected. Encoded logins are sent
   unchanged (#77).
+- `OPENGROK_MCP_BASE_URL` accepts the address of the OpenGrok start page, such as
+  `https://host/source/`, and adds `/api/v1` itself. Nothing changes if
+  `OPENGROK_MCP_WEB_BASE_URL` is set. Connection errors name the full API address that was
+  tried (#78).
 
 ### Fixed
 

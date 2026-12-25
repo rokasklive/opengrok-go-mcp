@@ -52,7 +52,7 @@ func NewStartingMCPServer(cfg config.Config, backend Backend, version string, co
 	}
 	server, tools := newMCPServer(cfg, backend, version)
 
-	gate := &startupGate{connect: connect, maxWait: maxConnectWait}
+	gate := &startupGate{connect: connect, maxWait: maxConnectWait, address: cfg.APIAddress()}
 	gate.apply = func(ready config.Config) {
 		tools.register(server, ready, backend)
 		gate.removed = removeUnavailable(server, cfg, ready)
@@ -94,6 +94,7 @@ type startupGate struct {
 	connect ConnectFunc
 	apply   func(config.Config)
 	maxWait time.Duration
+	address string          // of OpenGrok, for messages
 	removed map[string]bool // set by apply, read only once ready
 
 	mu      sync.Mutex
@@ -151,7 +152,7 @@ func (g *startupGate) wait(ctx context.Context) error {
 	}
 	return &Error{
 		Code:    CodeUnreachable,
-		Message: "OpenGrok has not answered yet.",
+		Message: fmt.Sprintf("OpenGrok at %s has not answered yet.", g.address),
 		Suggestion: "Call the tool again. If this continues, ask the user to check the network or VPN " +
 			"and the address in OPENGROK_MCP_BASE_URL.",
 	}

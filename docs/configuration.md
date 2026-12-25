@@ -7,7 +7,7 @@ README shows only required and common optional vars, with a link here.
 
 | Variable | Default | Description |
 |---|---|---|
-| `OPENGROK_MCP_BASE_URL` | *(required)* | OpenGrok API base URL ending in `/api/v1` |
+| `OPENGROK_MCP_BASE_URL` | *(required)* | Address of the OpenGrok start page, such as `https://host/source`. `/api/v1` is added if missing, and a query or fragment is dropped. Used exactly as given when `OPENGROK_MCP_WEB_BASE_URL` is set, so it must then be the full API address |
 
 ## Optional Project And Discovery
 
@@ -35,7 +35,7 @@ README shows only required and common optional vars, with a link here.
 | Variable | Default | Description |
 |---|---|---|
 | `OPENGROK_MCP_API_TOKEN` | *(none)* | `Bearer <token>` or `Basic <user>:<password>`, such as `Basic jane:s3cret`; see [Basic Login](#basic-login). Scheme must be `Bearer` or `Basic` (case-insensitive). Token values are never logged. `OPENGROK_MCP_BASIC_AUTH_TOKEN` is removed — use `Basic …` in this variable instead |
-| `OPENGROK_MCP_WEB_BASE_URL` | derived from `BASE_URL` | OpenGrok web UI base URL, used for citations and raw file fallback. Derived from `OPENGROK_MCP_BASE_URL` by stripping `/api/v1` |
+| `OPENGROK_MCP_WEB_BASE_URL` | derived from `BASE_URL` | OpenGrok web UI base URL, used for citations and raw file fallback. Set it only if the web UI and the API have different addresses. Derived from `OPENGROK_MCP_BASE_URL` without `/api/v1` |
 
 ### Basic Login
 
