@@ -3,6 +3,7 @@
 package mcpserver
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -43,6 +44,7 @@ type ToolErrorBody struct {
 
 type queryParserError struct {
 	query string
+	hint  string // the likely cause; empty if unknown
 	err   error
 }
 
@@ -110,7 +112,7 @@ func mapToolError(err error) ToolErrorBody {
 		return ToolErrorBody{
 			ErrorCode:  codeQueryParserFailed,
 			Message:    fmt.Sprintf("OpenGrok could not parse query %q.", queryErr.query),
-			Suggestion: suggestionForStatus(codeQueryParserFailed),
+			Suggestion: cmp.Or(queryErr.hint, suggestionForStatus(codeQueryParserFailed)),
 			Details:    details,
 		}
 	}
@@ -170,8 +172,8 @@ func mapToolError(err error) ToolErrorBody {
 	}
 }
 
-func newQueryParserError(query string, err error) error {
-	return &queryParserError{query: query, err: err}
+func newQueryParserError(query, hint string, err error) error {
+	return &queryParserError{query: query, hint: hint, err: err}
 }
 
 func isQueryParserStatus(err error) bool {

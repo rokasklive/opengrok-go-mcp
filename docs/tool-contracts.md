@@ -216,9 +216,11 @@ Concrete error conditions that must fail with a clear message:
   `get_file_context`.
 - **OpenGrok query parser failures** — upstream search `400` responses map to
   `QUERY_PARSER_FAILED` when the query parser rejected the syntax. The
-  suggestion should point to quoting text copied from code, slash-delimited
-  regex (`/.../`), and wildcard caveats instead of reporting a generic upstream
-  HTTP failure.
+  suggestion names the character or operator that probably caused it and shows the
+  quoted form, such as `"bar("` for `foo AND bar(`. For symbols it says to leave out
+  punctuation. OpenGrok does not report the cause, so this is a guess from the query.
+  If nothing stands out, the suggestion covers quoting text copied from code,
+  slash-delimited regex (`/.../`), and wildcard caveats.
 
 Error messages must be actionable: tell the agent *why* the call failed and
 what to try next.
