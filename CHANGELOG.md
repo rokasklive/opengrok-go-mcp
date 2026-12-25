@@ -49,6 +49,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   really sorts; if not, `SORT_UNSUPPORTED` is returned, now also for `path` with more
   than one page. Cursors carry the sort order: repeat the same `sort` with each
   cursor, or the call fails with `INVALID_CURSOR` (#62).
+- The suggestion of a `QUERY_PARSER_FAILED` error now names the character or operator
+  that probably caused it and shows the quoted form, and the error no longer says
+  twice that the query could not be parsed (#63).
 
 ## [0.7.1] - 2026-12-16
 

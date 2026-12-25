@@ -141,7 +141,7 @@ func (s *Service) search(ctx context.Context, req searchRequest) (SearchOutput, 
 			if modeErr := s.unsupportedModeError(req.mode); modeErr != nil {
 				return emptySearchOutput(req.mode, req.query), modeErr
 			}
-			return emptySearchOutput(req.mode, req.query), newQueryParserError(req.query, err)
+			return emptySearchOutput(req.mode, req.query), newQueryParserError(req.query, queryParseHint(query, req.mode), err)
 		}
 		return emptySearchOutput(req.mode, req.query), fmt.Errorf("search: %w", err)
 	}
