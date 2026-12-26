@@ -13,6 +13,7 @@
     { "path": "/api/v1/search", "match": { "full": "Engine", "projects": "infra" }, "fixture": "opengrok/search_empty.json" },
     { "path": "/api/v1/search", "match": { "full": "Engine" }, "fixture": "opengrok/search_full_engine.json" },
     { "path": "/api/v1/search", "match": { "full": "refunds" }, "fixture": "opengrok/search_full_refunds.json" },
+    { "path": "/api/v1/search", "match": { "full": "\"final class\"" }, "fixture": "opengrok/search_phrase_final_class.json" },
     { "path": "/api/v1/search", "match": { "full": "\"extends PaymentProcessor\"" }, "fixture": "opengrok/search_phrase.json" },
     { "path": "/api/v1/search", "match": { "full": "\"if err != nil {\"" }, "fixture": "opengrok/search_phrase_punctuation.json" },
     { "path": "/api/v1/search", "match": { "full": "BroadSweep" }, "fixture": "opengrok/search_full_many.json", "edited": "The sample is too small for a high hit count. This is one hit of search_full_engine.json with resultCount set to 600." },

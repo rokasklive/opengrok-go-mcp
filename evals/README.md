@@ -105,7 +105,8 @@ first time. OpenGrok runs without a network and is removed at the end. Set `OPEN
 to use another version. The tests need neither Docker nor a network.
 
 - The script sets the file dates and the search `time`, so they do not change between runs.
-  The order of equally ranked files can.
+  The order of equally ranked files, and of the fields in an entry, can.
+- If a request fails, no fixture is replaced.
 - `search_full_many.json` is edited: the sample is too small for 600 hits.
 
 `TestRealOpenGrokResponses` checks tool results on these responses. A case with an issue

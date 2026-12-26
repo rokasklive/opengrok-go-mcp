@@ -1,7 +1,7 @@
 [
   {
-    "signature": null,
     "symbol": "query",
+    "signature": null,
     "lineStart": 8,
     "lineEnd": 13,
     "type": "package",
@@ -10,8 +10,8 @@
     "namespace": null
   },
   {
-    "signature": null,
     "symbol": "Error",
+    "signature": null,
     "lineStart": 5,
     "lineEnd": 10,
     "type": "struct",
@@ -20,8 +20,8 @@
     "namespace": null
   },
   {
-    "signature": null,
     "symbol": "Message",
+    "signature": null,
     "lineStart": 1,
     "lineEnd": 8,
     "type": "member",
@@ -30,8 +30,8 @@
     "namespace": null
   },
   {
-    "signature": null,
     "symbol": "Code",
+    "signature": null,
     "lineStart": 1,
     "lineEnd": 5,
     "type": "member",
@@ -40,8 +40,8 @@
     "namespace": null
   },
   {
-    "signature": "()",
     "symbol": "Error",
+    "signature": "()",
     "lineStart": 9,
     "lineEnd": 14,
     "type": "func",
@@ -50,8 +50,8 @@
     "namespace": null
   },
   {
-    "signature": "(text string)",
     "symbol": "Parse",
+    "signature": "(text string)",
     "lineStart": 5,
     "lineEnd": 10,
     "type": "func",
@@ -60,8 +60,8 @@
     "namespace": null
   },
   {
-    "signature": "(text string)",
     "symbol": "string",
+    "signature": "(text string)",
     "lineStart": 11,
     "lineEnd": 22,
     "type": "argument",
@@ -70,8 +70,8 @@
     "namespace": null
   },
   {
-    "signature": "(text string, limit int)",
     "symbol": "Run",
+    "signature": "(text string, limit int)",
     "lineStart": 5,
     "lineEnd": 8,
     "type": "func",
@@ -80,8 +80,8 @@
     "namespace": null
   },
   {
-    "signature": "(text string, limit int)",
     "symbol": "string",
+    "signature": "(text string, limit int)",
     "lineStart": 9,
     "lineEnd": 20,
     "type": "argument",
@@ -90,8 +90,8 @@
     "namespace": null
   },
   {
-    "signature": "(text string, limit int)",
     "symbol": "int",
+    "signature": "(text string, limit int)",
     "lineStart": 22,
     "lineEnd": 31,
     "type": "argument",
@@ -100,8 +100,8 @@
     "namespace": null
   },
   {
-    "signature": "()",
     "symbol": "Reset",
+    "signature": "()",
     "lineStart": 5,
     "lineEnd": 10,
     "type": "func",

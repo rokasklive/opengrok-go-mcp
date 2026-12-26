@@ -2,40 +2,6 @@
   "time": 1,
   "resultCount": 7,
   "results": {
-    "/platform/src/RefundProcessor.java": [
-      {
-        "line": "<b>package</b> <b>com</b><b>.</b><b>example</b><b>.</b><b>billing</b>;",
-        "lineNumber": "2",
-        "tag": "package"
-      },
-      {
-        "line": "<b>public</b> <b>class</b> <b>RefundProcessor</b> <b>extends</b> <b>PaymentProcessor</b> {",
-        "lineNumber": "4",
-        "tag": "class"
-      },
-      {
-        "line": "    <b>public</b> <b>void</b> <b>process</b>(<b>Order</b> <b>order</b>) {",
-        "lineNumber": "6",
-        "tag": "argument"
-      }
-    ],
-    "/platform/src/PaymentProcessor.java": [
-      {
-        "line": "<b>package</b> <b>com</b><b>.</b><b>example</b><b>.</b><b>billing</b>;",
-        "lineNumber": "2",
-        "tag": "package"
-      },
-      {
-        "line": "<b>public</b> <b>class</b> <b>PaymentProcessor</b> <b>implements</b> <b>Processor</b> {",
-        "lineNumber": "5",
-        "tag": "class"
-      },
-      {
-        "line": "    <b>public</b> <b>void</b> <b>process</b>(<b>Order</b> <b>order</b>) {",
-        "lineNumber": "6",
-        "tag": "argument"
-      }
-    ],
     "/platform/src/Engine.java": [
       {
         "line": "<b>package</b> <b>com</b><b>.</b><b>example</b><b>.</b><b>platform</b>;",
@@ -63,37 +29,20 @@
         "tag": "argument"
       }
     ],
-    "/platform/src/query_test.go": [
+    "/platform/src/PaymentProcessor.java": [
       {
-        "line": "<b>package</b> <b>query</b>",
-        "lineNumber": "3",
-        "tag": "package"
-      },
-      {
-        "line": "<b>func</b> <b>TestRun</b>(<b>t</b> *<b>testing</b><b>.</b><b>T</b>) {",
-        "lineNumber": "7",
-        "tag": "argument"
-      }
-    ],
-    "/platform/src/EngineFactory.java": [
-      {
-        "line": "<b>package</b> <b>com</b><b>.</b><b>example</b><b>.</b><b>platform</b>;",
+        "line": "<b>package</b> <b>com</b><b>.</b><b>example</b><b>.</b><b>billing</b>;",
         "lineNumber": "2",
         "tag": "package"
       },
       {
-        "line": "<b>public</b> <b>final</b> <b>class</b> <b>EngineFactory</b> {",
-        "lineNumber": "6",
+        "line": "<b>public</b> <b>class</b> <b>PaymentProcessor</b> <b>implements</b> <b>Processor</b> {",
+        "lineNumber": "5",
         "tag": "class"
       },
       {
-        "line": "    <b>public</b> <b>Engine</b> <b>make</b>(<b>EngineConfig</b> <b>config</b>) {",
-        "lineNumber": "7",
-        "tag": "argument"
-      },
-      {
-        "line": "    <b>public</b> <b>List</b>&lt;<b>Engine</b>&gt; <b>makeAll</b>(<b>List</b>&lt;<b>EngineConfig</b>&gt; <b>configs</b>) {",
-        "lineNumber": "11",
+        "line": "    <b>public</b> <b>void</b> <b>process</b>(<b>Order</b> <b>order</b>) {",
+        "lineNumber": "6",
         "tag": "argument"
       }
     ],
@@ -158,6 +107,57 @@
       {
         "line": "    <b>public</b> <b>void</b> <b>pay</b>(<b>Order</b> <b>order</b>) {",
         "lineNumber": "7",
+        "tag": "argument"
+      }
+    ],
+    "/platform/src/query_test.go": [
+      {
+        "line": "<b>package</b> <b>query</b>",
+        "lineNumber": "3",
+        "tag": "package"
+      },
+      {
+        "line": "<b>func</b> <b>TestRun</b>(<b>t</b> *<b>testing</b><b>.</b><b>T</b>) {",
+        "lineNumber": "7",
+        "tag": "argument"
+      }
+    ],
+    "/platform/src/RefundProcessor.java": [
+      {
+        "line": "<b>package</b> <b>com</b><b>.</b><b>example</b><b>.</b><b>billing</b>;",
+        "lineNumber": "2",
+        "tag": "package"
+      },
+      {
+        "line": "<b>public</b> <b>class</b> <b>RefundProcessor</b> <b>extends</b> <b>PaymentProcessor</b> {",
+        "lineNumber": "4",
+        "tag": "class"
+      },
+      {
+        "line": "    <b>public</b> <b>void</b> <b>process</b>(<b>Order</b> <b>order</b>) {",
+        "lineNumber": "6",
+        "tag": "argument"
+      }
+    ],
+    "/platform/src/EngineFactory.java": [
+      {
+        "line": "<b>package</b> <b>com</b><b>.</b><b>example</b><b>.</b><b>platform</b>;",
+        "lineNumber": "2",
+        "tag": "package"
+      },
+      {
+        "line": "<b>public</b> <b>final</b> <b>class</b> <b>EngineFactory</b> {",
+        "lineNumber": "6",
+        "tag": "class"
+      },
+      {
+        "line": "    <b>public</b> <b>Engine</b> <b>make</b>(<b>EngineConfig</b> <b>config</b>) {",
+        "lineNumber": "7",
+        "tag": "argument"
+      },
+      {
+        "line": "    <b>public</b> <b>List</b>&lt;<b>Engine</b>&gt; <b>makeAll</b>(<b>List</b>&lt;<b>EngineConfig</b>&gt; <b>configs</b>) {",
+        "lineNumber": "11",
         "tag": "argument"
       }
     ]

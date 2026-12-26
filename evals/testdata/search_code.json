@@ -48,14 +48,15 @@
   {
     "id": "search_code-multiword-accepted",
     "tool": "search_code",
-    "description": "A bare multi-word query is accepted (server auto-quotes) without error",
+    "description": "A bare multi-word query is searched as a phrase (server auto-quotes)",
     "input": { "query": "final class", "project": "platform" },
     "capability_gate": "SearchCode",
     "expected": {
       "tool_called": "search_code",
       "arguments": { "query": "final class", "project": "platform" },
       "result_checks": [
-        { "type": "no_error" }
+        { "type": "no_error" },
+        { "type": "has_results", "field": "results", "min": 2 }
       ]
     }
   }

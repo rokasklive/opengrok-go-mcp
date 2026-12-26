@@ -57,11 +57,11 @@ jq -r '.routes[] | select(.edited | not)
       + ($query | to_entries | map(.key + "=" + (.value | @uri)) | join("&"))]
   | @tsv' manifest.json >"$work/routes"
 
+mkdir "$work/opengrok"
 while IFS=$'\t' read -r fixture request; do
   echo "$request"
   # "time" is how long the search took.
-  get "$request" </dev/null | jq 'if type == "object" and has("time") then .time = 1 else . end' >"$work/response"
-  cp "$work/response" "$fixture"
+  get "$request" </dev/null | jq 'if type == "object" and has("time") then .time = 1 else . end' >"$work/$fixture"
 done <"$work/routes"
 
 # The fake backend serves file content straight from the sample.
@@ -69,4 +69,6 @@ while IFS= read -r file; do
   get "/file/content?path=$file" </dev/null | cmp - "sample/$file"
 done < <(cd sample && find . -type f | sed 's|^\./||')
 
+# Everything worked, so replace the fixtures now and not one by one.
+cp "$work"/opengrok/*.json opengrok/
 echo "Captured from $image"

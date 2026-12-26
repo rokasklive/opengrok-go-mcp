@@ -1,7 +1,7 @@
 {
   "suite_name": "direct-call-hermetic-full",
   "mode": "direct-call",
-  "timestamp": "2026-12-26T22:04:41.291234+02:00",
+  "timestamp": "2026-12-26T22:32:02.394193+02:00",
   "total": 10,
   "passed": 10,
   "failed": 0,
@@ -17,16 +17,16 @@
     "search_symbol_definitions": 1,
     "search_symbol_references": 1
   },
-  "latency_p50": 594042,
-  "latency_p95": 1300375,
-  "latency_p99": 1300375,
+  "latency_p50": 502042,
+  "latency_p95": 831041,
+  "latency_p99": 831041,
   "results": [
     {
       "case_id": "list_projects-returns-list",
       "tool": "list_projects",
       "passed": true,
       "score": 1,
-      "latency": 486292,
+      "latency": 376083,
       "tool_called": "list_projects",
       "checks": [
         {
@@ -48,7 +48,7 @@
       "tool": "read_file",
       "passed": true,
       "score": 1,
-      "latency": 790041,
+      "latency": 511250,
       "tool_called": "read_file",
       "checks": [
         {
@@ -70,7 +70,7 @@
       "tool": "get_file_context",
       "passed": true,
       "score": 1,
-      "latency": 594042,
+      "latency": 503959,
       "tool_called": "get_file_context",
       "checks": [
         {
@@ -92,7 +92,7 @@
       "tool": "search_code",
       "passed": true,
       "score": 1,
-      "latency": 1300375,
+      "latency": 831041,
       "tool_called": "search_code",
       "checks": [
         {
@@ -114,7 +114,7 @@
       "tool": "search_code",
       "passed": true,
       "score": 1,
-      "latency": 1168292,
+      "latency": 363959,
       "tool_called": "search_code",
       "checks": [
         {
@@ -132,7 +132,7 @@
       "tool": "search_code",
       "passed": true,
       "score": 1,
-      "latency": 380250,
+      "latency": 289666,
       "tool_called": "search_code",
       "checks": [
         {
@@ -150,11 +150,15 @@
       "tool": "search_code",
       "passed": true,
       "score": 1,
-      "latency": 551208,
+      "latency": 522041,
       "tool_called": "search_code",
       "checks": [
         {
           "type": "no_error",
+          "passed": true
+        },
+        {
+          "type": "has_results",
           "passed": true
         }
       ]
@@ -164,7 +168,7 @@
       "tool": "search_symbol_definitions",
       "passed": true,
       "score": 1,
-      "latency": 684333,
+      "latency": 433208,
       "tool_called": "search_symbol_definitions",
       "checks": [
         {
@@ -182,7 +186,7 @@
       "tool": "search_symbol_references",
       "passed": true,
       "score": 1,
-      "latency": 591875,
+      "latency": 502042,
       "tool_called": "search_symbol_references",
       "checks": [
         {
@@ -200,7 +204,7 @@
       "tool": "list_symbols",
       "passed": true,
       "score": 1,
-      "latency": 738208,
+      "latency": 812542,
       "tool_called": "list_symbols",
       "checks": [
         {

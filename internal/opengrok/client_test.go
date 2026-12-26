@@ -840,9 +840,9 @@ func TestNewClientDefaultsHTTPClient(t *testing.T) {
 
 func TestListFilesSendsRequestAndDecodesEntries(t *testing.T) {
 	// Captured from a real OpenGrok, see evals/README.md.
-	listing, err := os.ReadFile("../../evals/testdata/opengrok/list_platform_root.json")
-	if err != nil {
-		t.Fatal(err)
+	fixtures := map[string]string{
+		"platform":     "list_platform_root.json",
+		"platform/src": "list_platform_src.json",
 	}
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet {
@@ -851,26 +851,38 @@ func TestListFilesSendsRequestAndDecodesEntries(t *testing.T) {
 		if r.URL.Path != "/api/v1/list" {
 			t.Errorf("path = %q, want %q", r.URL.Path, "/api/v1/list")
 		}
-		assertQueryValue(t, r.URL.Query(), "path", "platform/src")
+		listing, err := os.ReadFile("../../evals/testdata/opengrok/" + fixtures[r.URL.Query().Get("path")])
+		if err != nil {
+			t.Error(err)
+		}
 		_, _ = w.Write(listing)
 	}))
 	defer server.Close()
 
 	client := NewClient(server.URL+"/api/v1", server.Client())
 
-	entries, err := client.ListFiles(context.Background(), "platform", "src")
+	root, err := client.ListFiles(context.Background(), "platform", "")
 	if err != nil {
 		t.Fatalf("ListFiles() error = %v, want nil", err)
 	}
-
-	size := int64(85)
-	want := []FileEntry{
-		{Path: "/platform/docs", NumLines: 4, Loc: 2, Date: 1767225600000, IsDirectory: true},
-		{Path: "/platform/src", NumLines: 113, Loc: 76, Date: 1767225600000, IsDirectory: true},
-		{Path: "/platform/README.md", NumLines: 4, Loc: 2, Date: 1767225600000, Size: &size},
+	if len(root) != 3 {
+		t.Fatalf("len(root) = %d, want 3", len(root))
 	}
-	if !reflect.DeepEqual(entries, want) {
-		t.Fatalf("ListFiles() = %+v, want %+v", entries, want)
+	if dir := root[1]; dir.Path != "/platform/src" || !dir.IsDirectory || dir.Size != nil {
+		t.Errorf("directory = %+v", dir)
+	}
+	size := int64(85)
+	readme := FileEntry{Path: "/platform/README.md", NumLines: 4, Loc: 2, Date: 1767225600000, Size: &size}
+	if !reflect.DeepEqual(root[2], readme) {
+		t.Errorf("file = %+v, want %+v", root[2], readme)
+	}
+
+	src, err := client.ListFiles(context.Background(), "platform", "src")
+	if err != nil {
+		t.Fatalf("ListFiles(src) error = %v, want nil", err)
+	}
+	if len(src) == 0 || src[0].Path != "/platform/src/Engine.java" {
+		t.Errorf("ListFiles(src) = %+v, want /platform/src/Engine.java first", src)
 	}
 }
 
