@@ -164,17 +164,6 @@ type Hit struct {
 	AttributionSource    string `json:"attribution_source,omitempty"`
 }
 
-type ProjectOverview struct {
-	Project      string
-	TotalFiles   int
-	TotalDirs    int
-	TopDirs      []FileEntry
-	TopFiles     []FileEntry
-	Description  string
-	TotalSymbols int
-	LastIndexed  string
-}
-
 type FileEntry struct {
 	Path            string `json:"path"`
 	NumLines        int    `json:"numLines"`
@@ -227,33 +216,6 @@ func (c *Client) ListFilesWithMetadata(ctx context.Context, project string, path
 	}
 
 	return entries, truncated, nil
-}
-
-func (c *Client) GetProjectOverview(ctx context.Context, project string) (ProjectOverview, error) {
-	entries, err := c.ListFiles(ctx, project, "")
-	if err != nil {
-		return ProjectOverview{}, fmt.Errorf("project overview: %w", err)
-	}
-
-	var overview ProjectOverview
-	overview.Project = project
-	overview.Description = fmt.Sprintf("Project %s overview", project)
-
-	for _, entry := range entries {
-		if entry.IsDirectory {
-			overview.TotalDirs++
-			if !strings.Contains(entry.Path, "/") {
-				overview.TopDirs = append(overview.TopDirs, entry)
-			}
-		} else {
-			overview.TotalFiles++
-			if !strings.Contains(entry.Path, "/") {
-				overview.TopFiles = append(overview.TopFiles, entry)
-			}
-		}
-	}
-
-	return overview, nil
 }
 
 func (c *Client) ListProjects(ctx context.Context) ([]string, error) {

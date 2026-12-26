@@ -133,34 +133,6 @@ func TestCachingBackendFileContentHitAndMiss(t *testing.T) {
 	}
 }
 
-func TestCachingBackendGetProjectOverviewHitAndMiss(t *testing.T) {
-	fake := &fakeBackend{
-		projectOverview: opengrok.ProjectOverview{
-			Project:    "platform",
-			TotalFiles: 42,
-		},
-	}
-	c := cache.New(1 * time.Minute)
-	backend := NewCachingBackend(fake, c, 100)
-	ctx := context.Background()
-
-	overview, err := backend.GetProjectOverview(ctx, "platform")
-	if err != nil {
-		t.Fatalf("GetProjectOverview error = %v", err)
-	}
-	if overview.TotalFiles != 42 {
-		t.Fatalf("expected 42 files, got %d", overview.TotalFiles)
-	}
-
-	overview2, err := backend.GetProjectOverview(ctx, "platform")
-	if err != nil {
-		t.Fatalf("GetProjectOverview error = %v", err)
-	}
-	if overview2.TotalFiles != 42 {
-		t.Fatalf("expected 42 files on cache hit, got %d", overview2.TotalFiles)
-	}
-}
-
 func TestCachingBackendMaxSizeEviction(t *testing.T) {
 	fake := &fakeBackend{
 		fileEntries: []opengrok.FileEntry{
@@ -272,9 +244,6 @@ func TestCachingBackendDoesNotExposeCachedSliceMutation(t *testing.T) {
 		fileEntries: []opengrok.FileEntry{
 			{Path: "src/main.go", Size: &size},
 		},
-		projectOverview: opengrok.ProjectOverview{
-			TopFiles: []opengrok.FileEntry{{Path: "README.md", Size: &size}},
-		},
 	}
 	backend := NewCachingBackend(fake, cache.New(time.Minute), 100)
 	ctx := context.Background()
@@ -294,14 +263,5 @@ func TestCachingBackendDoesNotExposeCachedSliceMutation(t *testing.T) {
 	entriesAgain, _ := backend.ListFiles(ctx, "platform", "")
 	if entriesAgain[0].Path != "src/main.go" || *entriesAgain[0].Size != 10 {
 		t.Fatalf("cached file entries were mutated: %#v", entriesAgain)
-	}
-
-	_, _ = backend.GetProjectOverview(ctx, "platform")
-	overview, _ := backend.GetProjectOverview(ctx, "platform")
-	overview.TopFiles[0].Path = "mutated"
-	*overview.TopFiles[0].Size = 99
-	overviewAgain, _ := backend.GetProjectOverview(ctx, "platform")
-	if overviewAgain.TopFiles[0].Path != "README.md" || *overviewAgain.TopFiles[0].Size != 10 {
-		t.Fatalf("cached project overview was mutated: %#v", overviewAgain)
 	}
 }

@@ -121,11 +121,17 @@ func TestRealOpenGrokResponses(t *testing.T) {
 			},
 		},
 		{
-			name:  "overview counts the whole project",
-			issue: 68,
-			tool:  "get_project_overview",
+			name: "overview counts the whole project",
+			tool: "get_project_overview",
 			check: func(out map[string]any) error {
-				return equal("total_files", []string{fmt.Sprint(out["total_files"])}, "9")
+				return equal("totals", []string{fmt.Sprint(out["total_files"]), fmt.Sprint(out["total_dirs"]), fmt.Sprint(out["truncated"])}, "9", "2", "false")
+			},
+		},
+		{
+			name: "overview has every language",
+			tool: "get_project_overview",
+			check: func(out map[string]any) error {
+				return equal("languages", column(out, "languages", "language"), "Java", "Go", "Markdown")
 			},
 		},
 	}

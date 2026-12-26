@@ -106,6 +106,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `top_files`, which were always empty, are filled in. Slashes around the requested path
   are ignored, and one that leaves the project fails with `INVALID_FILE_PATH` (#67).
 
+- The project overview counts the files, directories and languages of the whole project,
+  not only of its root directory. It reads up to 200 directories, for at most 5 seconds,
+  which means one request to OpenGrok for each; beyond that the counts are minimums, with
+  `truncated=true` and a `FILE_LIST_TRUNCATED` warning. `top_dirs` and `top_files` hold at
+  most 50 entries each (#68).
+
 ## [0.7.1] - 2026-12-16
 
 ### Fixed

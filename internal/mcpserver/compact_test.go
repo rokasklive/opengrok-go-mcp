@@ -216,10 +216,6 @@ func TestCompactSearchCoercesStringEncodedScalars(t *testing.T) {
 func TestCompactProjectsFilesAndOverview(t *testing.T) {
 	backend := &fakeBackend{
 		fileEntries: []opengrok.FileEntry{{Path: "main.go"}},
-		projectOverview: opengrok.ProjectOverview{
-			TotalFiles: 10,
-			TotalDirs:  2,
-		},
 	}
 	cfg := testConfig()
 	cfg.ToolSurface = config.ToolSurfaceCompact

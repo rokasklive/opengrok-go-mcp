@@ -108,8 +108,9 @@ code.
 
 Or `get_project_overview` in full mode.
 
-Returns total files, total directories, and top-level entries. The
-`total_directories` and `total_files` fields give a sense of project scale.
+Returns the files, directories and languages of the whole project, and its top-level
+entries. `total_dirs` and `total_files` give a sense of project scale. In a large project
+they are minimums: `truncated` is true and a warning says what was not read.
 
 **Step 2 — list symbols by kind** (`opengrok_symbols`):
 

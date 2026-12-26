@@ -25,6 +25,14 @@ change before a stable release.
   `truncated=true` and a warning, but cannot page beyond that cap. Narrow the
   requested `path` for large projects.
 
+- **Project overviews of large projects are partial.** OpenGrok lists one directory per
+  request, so `get_project_overview` reads at most 200 directories below the root, for at
+  most 5 seconds. `OPENGROK_MCP_CONTEXT_FETCH_CONCURRENCY` sets how many it reads at once.
+  Beyond that the counts are minimums, the language shares describe only the directories
+  that were read, and `truncated=true` comes with a warning. Languages are told by file
+  extension. OpenGrok sends no line count for some files, such as `.txt`; they are
+  counted as files with 0 lines, so they do not affect the shares.
+
 - **`list_symbols` kind filtering is page-local.** OpenGrok supplies a page of
   definition matches and the MCP filters that page by ctags `kind`; OpenGrok has
   no server-side ctags-kind filter. `total_hits` therefore counts all definitions
