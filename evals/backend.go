@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"path"
 	"path/filepath"
 	"strings"
 )
@@ -43,6 +42,11 @@ func startBackendWithOptions(_ context.Context, testdataDir string, opts Backend
 		return nil, nil, err
 	}
 
+	sample, err := os.OpenRoot(filepath.Join(testdataDir, "sample"))
+	if err != nil {
+		return nil, nil, err
+	}
+
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if opts.GateReferenceProbe && r.URL.Path == "/api/v1/search" && r.URL.Query().Get("symbol") == "test" {
 			http.Error(w, "reference probe disabled for eval", http.StatusForbidden)
@@ -50,11 +54,11 @@ func startBackendWithOptions(_ context.Context, testdataDir string, opts Backend
 		}
 		q := r.URL.Query()
 		if file, ok := strings.CutPrefix(r.URL.Path, "/source/raw/"); ok {
-			serveSampleFile(w, testdataDir, file)
+			serveSampleFile(w, sample, file)
 			return
 		}
 		if r.URL.Path == "/api/v1/file/content" {
-			serveSampleFile(w, testdataDir, q.Get("path"))
+			serveSampleFile(w, sample, q.Get("path"))
 			return
 		}
 
@@ -89,7 +93,11 @@ func startBackendWithOptions(_ context.Context, testdataDir string, opts Backend
 		"OPENGROK_MCP_PROJECTS=platform,infra",
 		"OPENGROK_MCP_CURSOR_SECRET=eval-harness-secret",
 	}
-	return env, srv.Close, nil
+	stop = func() {
+		srv.Close()
+		_ = sample.Close()
+	}
+	return env, stop, nil
 }
 
 func routeMatches(q map[string][]string, want map[string]string) bool {
@@ -113,8 +121,8 @@ func serveFixture(w http.ResponseWriter, fixture string) {
 }
 
 // serveSampleFile answers like OpenGrok, which sends the source as plain text.
-func serveSampleFile(w http.ResponseWriter, testdataDir, name string) {
-	body, err := os.ReadFile(filepath.Join(testdataDir, "sample", filepath.FromSlash(path.Clean("/"+name))))
+func serveSampleFile(w http.ResponseWriter, sample *os.Root, name string) {
+	body, err := sample.ReadFile(name)
 	if err != nil {
 		http.Error(w, "not found", http.StatusNotFound)
 		return
