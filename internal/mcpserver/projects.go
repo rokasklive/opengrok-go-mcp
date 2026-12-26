@@ -85,6 +85,10 @@ func (s *Service) ListFiles(ctx context.Context, input ListFilesInput) (ListFile
 		return ListFilesOutput{}, err
 	}
 	project := projects[0]
+	dir := strings.Trim(path.Clean(input.Path), "/")
+	if dir == "." {
+		dir = ""
+	}
 
 	offset := 0
 	pageSize := filePageSize
@@ -100,7 +104,7 @@ func (s *Service) ListFiles(ctx context.Context, input ListFilesInput) (ListFile
 		if err != nil {
 			return ListFilesOutput{}, invalidCursorError()
 		}
-		if state.Project != project || state.Path != input.Path {
+		if state.Project != project || state.Path != dir {
 			return ListFilesOutput{}, invalidCursorError()
 		}
 		offset = state.Offset
@@ -110,14 +114,14 @@ func (s *Service) ListFiles(ctx context.Context, input ListFilesInput) (ListFile
 		}
 	}
 
-	entries, truncated, err := listFilesWithMetadata(ctx, s.backend, project, input.Path)
+	entries, truncated, err := listFilesWithMetadata(ctx, s.backend, project, dir)
 	if err != nil {
 		return ListFilesOutput{}, fmt.Errorf("list files: %w", err)
 	}
 
 	filtered := make([]opengrok.FileEntry, 0, len(entries))
 	for _, entry := range entries {
-		if input.Path == "" || strings.HasPrefix(entry.Path, input.Path+"/") || entry.Path == input.Path {
+		if dir == "" || strings.HasPrefix(entry.Path, dir+"/") || entry.Path == dir {
 			filtered = append(filtered, entry)
 		}
 	}
@@ -184,7 +188,7 @@ func (s *Service) ListFiles(ctx context.Context, input ListFilesInput) (ListFile
 	if offset+pageSize < total {
 		encoded, err := cursor.EncodeFileList(cursor.FileListState{
 			Project:  project,
-			Path:     input.Path,
+			Path:     dir,
 			Offset:   offset + pageSize,
 			PageSize: pageSize,
 		})
@@ -201,7 +205,7 @@ func (s *Service) ListFiles(ctx context.Context, input ListFilesInput) (ListFile
 
 	return ListFilesOutput{
 		Project:       project,
-		Path:          input.Path,
+		Path:          dir,
 		Files:         files,
 		Pagination:    newPagination(offset, pageSize, total, len(files), nextCursor),
 		Truncated:     truncated,
@@ -227,22 +231,20 @@ func (s *Service) GetProjectOverview(ctx context.Context, input ProjectOverviewI
 		lines int
 	}
 	langStats := make(map[string]langAgg)
-	projectPrefix := project + "/"
 
 	var topFilesEntries []opengrok.FileEntry
 	var topDirsEntries []opengrok.FileEntry
 
 	for _, entry := range entries {
-		rel := strings.TrimPrefix(entry.Path, projectPrefix)
 		if entry.IsDirectory {
 			totalDirs++
-			if !strings.Contains(rel, "/") {
+			if !strings.Contains(entry.Path, "/") {
 				topDirsEntries = append(topDirsEntries, entry)
 			}
 		} else {
 			totalFiles++
 			totalLines += entry.NumLines
-			if !strings.Contains(rel, "/") {
+			if !strings.Contains(entry.Path, "/") {
 				topFilesEntries = append(topFilesEntries, entry)
 			}
 

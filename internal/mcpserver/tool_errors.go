@@ -129,8 +129,8 @@ func mapToolError(err error) ToolErrorBody {
 	if errors.Is(err, opengrok.ErrInvalidFilePath) {
 		return ToolErrorBody{
 			ErrorCode:  codeInvalidFilePath,
-			Message:    `file_path must stay inside the project; ".." segments are not allowed.`,
-			Suggestion: "Pass file_path exactly as a search result returned it, relative to the project root.",
+			Message:    `The path must stay inside the project; ".." segments are not allowed.`,
+			Suggestion: "Pass the path exactly as a search or file listing returned it, relative to the project root.",
 		}
 	}
 
@@ -145,6 +145,9 @@ func mapToolError(err error) ToolErrorBody {
 				"Resource not found at %s. Verify project and file_path from a search result, or narrow the query.",
 				status.Path,
 			)
+			if status.Path == "/list" {
+				message = "No such directory in this project. Pass a path relative to the project root, without the project name, or omit path to list the root."
+			}
 		case http.StatusBadRequest:
 			code = codeQueryParserFailed
 			message = fmt.Sprintf("OpenGrok could not parse the query sent to %s.", status.Path)

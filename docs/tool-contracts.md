@@ -214,8 +214,9 @@ Concrete error conditions that must fail with a clear message:
 - **File-read failures** — HTTP 404 on raw file fetch maps to `FILE_NOT_FOUND`
   with project/path guidance; other upstream HTTP errors use
   `UPSTREAM_HTTP_ERROR` with `details.http_status`.
-- **Path traversal** — a `file_path` with a `..` segment is rejected with
-  `INVALID_FILE_PATH` (and a `suggestion`) before any OpenGrok request is sent.
+- **Path traversal** — a `file_path`, or a `path` to list, that leaves the project with
+  `..` is rejected with `INVALID_FILE_PATH` (and a `suggestion`) before any OpenGrok
+  request is sent.
 - **Unsupported exclusions** — a `path_exclude` value that starts with `!`, or lists
   in braces that stand for more than 50 values, are rejected with
   `INVALID_PATH_EXCLUDE` (and a `suggestion`) before any OpenGrok request is sent.
@@ -391,6 +392,15 @@ For hits flagged `attribution_uncertain`, `citation.url` is empty, and
 `citation.markdown` and `resource_uri` are absent.
 
 ---
+
+## File listings
+
+`list_files`, and `opengrok_projects` with `operation=files`, return the entries of one
+directory; subdirectories are not expanded. Every `path` is relative to the project root,
+such as `src/main.go`: pass it as the `file_path` to read, or as the `path` to list.
+`get_project_overview` uses the same form in `top_dirs` and `top_files`. Slashes around
+the requested `path` are ignored, so `/src/` lists `src`. A missing directory fails with
+`FILE_NOT_FOUND`; a `path` that is a file gives an empty list.
 
 ## Truncation
 

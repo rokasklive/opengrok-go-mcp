@@ -191,9 +191,14 @@ func (c *Client) ListFiles(ctx context.Context, project string, path string) ([]
 	return entries, err
 }
 
-// ListFilesWithMetadata returns file entries and whether the server-side
-// safety cap omitted additional entries.
+// ListFilesWithMetadata returns the entries of one directory and whether the
+// server-side safety cap omitted additional entries. OpenGrok reports paths as
+// /<project>/<path>; the entries have them relative to the project.
 func (c *Client) ListFilesWithMetadata(ctx context.Context, project string, path string) ([]FileEntry, bool, error) {
+	if slices.Contains(strings.Split(path, "/"), "..") {
+		return nil, false, fmt.Errorf("list files: %w", ErrInvalidFilePath)
+	}
+
 	query := url.Values{}
 	fullPath := project
 	if path != "" {
@@ -217,6 +222,9 @@ func (c *Client) ListFilesWithMetadata(ctx context.Context, project string, path
 		truncated = true
 		c.logAPI("opengrok: file list truncated at %d entries for project %s", maxFileListEntries, project)
 	}
+	for i := range entries {
+		entries[i].Path = strings.TrimPrefix(entries[i].Path, "/"+project+"/")
+	}
 
 	return entries, truncated, nil
 }
@@ -230,18 +238,16 @@ func (c *Client) GetProjectOverview(ctx context.Context, project string) (Projec
 	var overview ProjectOverview
 	overview.Project = project
 	overview.Description = fmt.Sprintf("Project %s overview", project)
-	projectPrefix := project + "/"
 
 	for _, entry := range entries {
-		rel := strings.TrimPrefix(entry.Path, projectPrefix)
 		if entry.IsDirectory {
 			overview.TotalDirs++
-			if !strings.Contains(rel, "/") {
+			if !strings.Contains(entry.Path, "/") {
 				overview.TopDirs = append(overview.TopDirs, entry)
 			}
 		} else {
 			overview.TotalFiles++
-			if !strings.Contains(rel, "/") {
+			if !strings.Contains(entry.Path, "/") {
 				overview.TopFiles = append(overview.TopFiles, entry)
 			}
 		}
