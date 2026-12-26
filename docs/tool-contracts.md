@@ -268,14 +268,14 @@ should be interpreted.
 | `KIND_FILTER_PAGE_LOCAL` | `list_symbols` kind filter applied page-locally |
 | `LARGE_SYMBOL_LIST` | Large definition set; narrowing advised |
 | `FILE_LIST_TRUNCATED` | `/list` 5,000-entry cap hit |
-| `FILE_READ_FAILED` | Some files could not be read, either for a compound read or to find where a phrase matches. In the second case the hits stay in the results with `line_number` 0. |
+| `FILE_READ_FAILED` | A compound read keeps the indexed hit without a source window. The warning counts unreadable files once each. If phrase lookup failed, the hit keeps `line_number` 0. |
 | `STALE_SEARCH_HIT` | One or more indexed lines are past EOF in fetched source. Those hits have no source window and link to the file. |
 | `ATTRIBUTION_UNCERTAIN` | One or more hits have uncertain project attribution. Those hits have no source window or links. |
 | `CONTEXT_WINDOW_CAPPED` | Search-and-read context windows were capped at 500 lines |
 | `FIRST_MATCH_ONLY` | OpenGrok matched a phrase per file, not per line. Each file is listed once, at its first match, and at least one file contains more. |
 | `LINE_NUMBER_UNKNOWN` | One or more hits have `line_number` 0 and no usable snippet. The file matches, but the position is unknown. Their citations link to the file. |
 | `EXPANSION_BUDGET_HIGH` | Auto-expanded context exceeds ~50% of page payload; use economy profile or `expand_context=false` |
-| `NO_DEFINITION_FOUND` | Symbol definition missing in compound search |
+| `NO_DEFINITION_FOUND` | The definition search returned no hits. |
 | `BEST_EFFORT_IMPLEMENTATION` | Implementation search is heuristic |
 
 Live warning triggers:
@@ -373,6 +373,11 @@ pagination will not retrieve the truncated entries — narrow the path instead.
 
 When `citation.url` is present and non-empty, use `citation.markdown` verbatim
 to link the user to the location supplied by OpenGrok.
+
+If the source file cannot be read, `search_and_read` and the definition in
+`find_symbol_and_references` retain the indexed location, citation and any snippet.
+The response includes `FILE_READ_FAILED`, with empty `content` and zero
+`start_line` and `end_line` for those hits. Verify the location before citing it.
 
 In `search_and_read`, the definition returned by
 `find_symbol_and_references`, and search context expansion, the fetched file
