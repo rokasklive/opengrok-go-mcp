@@ -40,6 +40,11 @@ func newServer(cfg config.Config, httpClient *http.Client) *mcp.Server {
 		resolved, err := connect(cfg, client, backend)
 		if err != nil {
 			log.Printf("opengrok-go-mcp: %v; the next tool call tries again", err)
+			var problem *mcpserver.Error
+			if cfg.SettingsFile != "" && errors.As(err, &problem) {
+				problem.Suggestion += fmt.Sprintf(" The address, and settings that no variable or flag sets, come from %s. "+
+					"To change them, the user can run \"opengrok-go-mcp setup <address>\" again.", cfg.SettingsFile)
+			}
 			return resolved, err
 		}
 		logStartupDiagnostics(resolved, cacheStats)

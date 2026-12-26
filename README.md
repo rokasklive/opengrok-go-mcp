@@ -63,6 +63,16 @@ with the Go patch pinned in [`.go-version`](.go-version). The first
 `go run` downloads and compiles the server. If the client gives up waiting on a slow
 machine, restart it.
 
+From v0.8.0 you can also save the address once for all clients:
+
+```bash
+go run github.com/rokasklive/opengrok-go-mcp/cmd/opengrok-go-mcp@v0.8.0 setup https://your-opengrok-host/source
+```
+
+It tests the connection, lists the projects and says what to change if something fails. Then
+leave `OPENGROK_MCP_BASE_URL` out of the blocks below. A login is never saved; see
+[Settings File](docs/configuration.md#settings-file).
+
 See [docs/configuration.md](docs/configuration.md) for every environment variable.
 
 <details open>

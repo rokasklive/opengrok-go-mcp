@@ -103,6 +103,7 @@ type Config struct {
 	CacheTTL                time.Duration
 	CacheMaxSize            int
 	BudgetTiers             BudgetTiers
+	SettingsFile            string   // path of the settings file, if the address comes from it
 	AppliedEnv              []string // names of the environment variables in effect
 	invalidEnv              []string // problems for Validate to report
 }
@@ -345,7 +346,7 @@ func (c *Config) Validate() error {
 	c.OpenGrokAPIBaseURL = strings.TrimSpace(c.OpenGrokAPIBaseURL)
 	c.OpenGrokWebBaseURL = strings.TrimSpace(c.OpenGrokWebBaseURL)
 	if c.OpenGrokAPIBaseURL == "" {
-		return errors.New("OPENGROK_MCP_BASE_URL is not set; it must be the address of OpenGrok (such as https://opengrok.example.com/source)")
+		return errors.New("OPENGROK_MCP_BASE_URL is not set; it must be the address of OpenGrok (such as https://opengrok.example.com/source). The command \"opengrok-go-mcp setup <address>\" can save it for all clients instead")
 	}
 	if err := validateHTTPURL("OPENGROK_MCP_BASE_URL", c.OpenGrokAPIBaseURL); err != nil {
 		return err
