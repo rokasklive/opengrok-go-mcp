@@ -1,0 +1,72 @@
+[
+  {
+    "path": "/platform/src/Engine.java",
+    "numLines": 16,
+    "loc": 10,
+    "date": 1767225600000,
+    "description": null,
+    "pathDescription": "",
+    "isDirectory": false,
+    "size": 336
+  },
+  {
+    "path": "/platform/src/EngineFactory.java",
+    "numLines": 15,
+    "loc": 10,
+    "date": 1767225600000,
+    "description": null,
+    "pathDescription": "",
+    "isDirectory": false,
+    "size": 346
+  },
+  {
+    "path": "/platform/src/PaymentProcessor.java",
+    "numLines": 10,
+    "loc": 6,
+    "date": 1767225600000,
+    "description": null,
+    "pathDescription": "",
+    "isDirectory": false,
+    "size": 230
+  },
+  {
+    "path": "/platform/src/PaymentService.java",
+    "numLines": 11,
+    "loc": 7,
+    "date": 1767225600000,
+    "description": null,
+    "pathDescription": "",
+    "isDirectory": false,
+    "size": 248
+  },
+  {
+    "path": "/platform/src/RefundProcessor.java",
+    "numLines": 10,
+    "loc": 7,
+    "date": 1767225600000,
+    "description": null,
+    "pathDescription": "",
+    "isDirectory": false,
+    "size": 210
+  },
+  {
+    "path": "/platform/src/query.go",
+    "numLines": 36,
+    "loc": 26,
+    "date": 1767225600000,
+    "description": null,
+    "pathDescription": "",
+    "isDirectory": false,
+    "size": 565
+  },
+  {
+    "path": "/platform/src/query_test.go",
+    "numLines": 15,
+    "loc": 10,
+    "date": 1767225600000,
+    "description": null,
+    "pathDescription": "",
+    "isDirectory": false,
+    "size": 225
+  }
+]

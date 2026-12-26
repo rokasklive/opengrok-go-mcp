@@ -11,6 +11,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -65,11 +67,11 @@ func TestSearchSendsQueryAndDecodesResults(t *testing.T) {
 			"startDocument": 3,
 			"endDocument":   4,
 			"results": map[string]any{
-				"/platform/src/services/Engine.swift": []map[string]string{
+				"/platform/src/services/engine.go": []map[string]string{
 					{
-						"line":       "func simulateDepletion() {}",
+						"line":       "func <b>simulateDepletion</b>() {}",
 						"lineNumber": "42",
-						"tag":        "function",
+						"tag":        "func",
 					},
 				},
 			},
@@ -109,8 +111,8 @@ func TestSearchSendsQueryAndDecodesResults(t *testing.T) {
 	if hit.Project != "platform" {
 		t.Fatalf("Hit.Project = %q, want %q", hit.Project, "platform")
 	}
-	if hit.FilePath != "src/services/Engine.swift" {
-		t.Fatalf("Hit.FilePath = %q, want %q", hit.FilePath, "src/services/Engine.swift")
+	if hit.FilePath != "src/services/engine.go" {
+		t.Fatalf("Hit.FilePath = %q, want %q", hit.FilePath, "src/services/engine.go")
 	}
 	if hit.LineNumber != 42 {
 		t.Fatalf("Hit.LineNumber = %d, want %d", hit.LineNumber, 42)
@@ -118,8 +120,8 @@ func TestSearchSendsQueryAndDecodesResults(t *testing.T) {
 	if *hit.Snippet != "func simulateDepletion() {}" {
 		t.Fatalf("Hit.Snippet = %q, want %q", *hit.Snippet, "func simulateDepletion() {}")
 	}
-	if hit.Tag != "function" {
-		t.Fatalf("Hit.Tag = %q, want %q", hit.Tag, "function")
+	if hit.Tag != "func" {
+		t.Fatalf("Hit.Tag = %q, want %q", hit.Tag, "func")
 	}
 }
 
@@ -837,78 +839,50 @@ func TestNewClientDefaultsHTTPClient(t *testing.T) {
 }
 
 func TestListFilesSendsRequestAndDecodesEntries(t *testing.T) {
+	// Captured from a real OpenGrok, see evals/README.md.
+	fixtures := map[string]string{
+		"platform":     "list_platform_root.json",
+		"platform/src": "list_platform_src.json",
+	}
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet {
-			t.Fatalf("method = %q, want %q", r.Method, http.MethodGet)
+			t.Errorf("method = %q, want %q", r.Method, http.MethodGet)
 		}
 		if r.URL.Path != "/api/v1/list" {
-			t.Fatalf("path = %q, want %q", r.URL.Path, "/api/v1/list")
+			t.Errorf("path = %q, want %q", r.URL.Path, "/api/v1/list")
 		}
-		assertQueryValue(t, r.URL.Query(), "path", "platform/src")
-
-		writeJSON(t, w, []FileEntry{
-			{
-				Path:            "src/main.go",
-				NumLines:        100,
-				Loc:             80,
-				Date:            1700000000,
-				Description:     "main package",
-				PathDescription: "Entry point",
-				IsDirectory:     false,
-				Size:            nil,
-			},
-			{
-				Path:            "src/util",
-				NumLines:        0,
-				Loc:             0,
-				Date:            1700000001,
-				Description:     "",
-				PathDescription: "",
-				IsDirectory:     true,
-				Size:            nil,
-			},
-		})
+		listing, err := os.ReadFile("../../evals/testdata/opengrok/" + fixtures[r.URL.Query().Get("path")])
+		if err != nil {
+			t.Error(err)
+		}
+		_, _ = w.Write(listing)
 	}))
 	defer server.Close()
 
 	client := NewClient(server.URL+"/api/v1", server.Client())
 
-	entries, err := client.ListFiles(context.Background(), "platform", "src")
+	root, err := client.ListFiles(context.Background(), "platform", "")
 	if err != nil {
 		t.Fatalf("ListFiles() error = %v, want nil", err)
 	}
-
-	if len(entries) != 2 {
-		t.Fatalf("len(entries) = %d, want 2", len(entries))
+	if len(root) != 3 {
+		t.Fatalf("len(root) = %d, want 3", len(root))
+	}
+	if dir := root[1]; dir.Path != "/platform/src" || !dir.IsDirectory || dir.Size != nil {
+		t.Errorf("directory = %+v", dir)
+	}
+	size := int64(85)
+	readme := FileEntry{Path: "/platform/README.md", NumLines: 4, Loc: 2, Date: 1767225600000, Size: &size}
+	if !reflect.DeepEqual(root[2], readme) {
+		t.Errorf("file = %+v, want %+v", root[2], readme)
 	}
 
-	if entries[0].Path != "src/main.go" {
-		t.Fatalf("entries[0].Path = %q, want %q", entries[0].Path, "src/main.go")
+	src, err := client.ListFiles(context.Background(), "platform", "src")
+	if err != nil {
+		t.Fatalf("ListFiles(src) error = %v, want nil", err)
 	}
-	if entries[0].NumLines != 100 {
-		t.Fatalf("entries[0].NumLines = %d, want 100", entries[0].NumLines)
-	}
-	if entries[0].Loc != 80 {
-		t.Fatalf("entries[0].Loc = %d, want 80", entries[0].Loc)
-	}
-	if entries[0].Date != 1700000000 {
-		t.Fatalf("entries[0].Date = %d, want 1700000000", entries[0].Date)
-	}
-	if entries[0].Description != "main package" {
-		t.Fatalf("entries[0].Description = %q, want %q", entries[0].Description, "main package")
-	}
-	if entries[0].PathDescription != "Entry point" {
-		t.Fatalf("entries[0].PathDescription = %q, want %q", entries[0].PathDescription, "Entry point")
-	}
-	if entries[0].IsDirectory {
-		t.Fatal("entries[0].IsDirectory = true, want false")
-	}
-	if entries[0].Size != nil {
-		t.Fatalf("entries[0].Size = %v, want nil", *entries[0].Size)
-	}
-
-	if !entries[1].IsDirectory {
-		t.Fatal("entries[1].IsDirectory = false, want true")
+	if len(src) == 0 || src[0].Path != "/platform/src/Engine.java" {
+		t.Errorf("ListFiles(src) = %+v, want /platform/src/Engine.java first", src)
 	}
 }
 

@@ -1,0 +1,112 @@
+[
+  {
+    "symbol": "query",
+    "signature": null,
+    "lineStart": 8,
+    "lineEnd": 13,
+    "type": "package",
+    "text": "package query",
+    "line": 3,
+    "namespace": null
+  },
+  {
+    "symbol": "Error",
+    "signature": null,
+    "lineStart": 5,
+    "lineEnd": 10,
+    "type": "struct",
+    "text": "type Error struct {",
+    "line": 8,
+    "namespace": null
+  },
+  {
+    "symbol": "Message",
+    "signature": null,
+    "lineStart": 1,
+    "lineEnd": 8,
+    "type": "member",
+    "text": "Message string",
+    "line": 9,
+    "namespace": null
+  },
+  {
+    "symbol": "Code",
+    "signature": null,
+    "lineStart": 1,
+    "lineEnd": 5,
+    "type": "member",
+    "text": "Code int",
+    "line": 10,
+    "namespace": null
+  },
+  {
+    "symbol": "Error",
+    "signature": "()",
+    "lineStart": 9,
+    "lineEnd": 14,
+    "type": "func",
+    "text": "func (e *Error) Error() string {",
+    "line": 13,
+    "namespace": null
+  },
+  {
+    "symbol": "Parse",
+    "signature": "(text string)",
+    "lineStart": 5,
+    "lineEnd": 10,
+    "type": "func",
+    "text": "func Parse(text string) (string, error) {",
+    "line": 17,
+    "namespace": null
+  },
+  {
+    "symbol": "string",
+    "signature": "(text string)",
+    "lineStart": 11,
+    "lineEnd": 22,
+    "type": "argument",
+    "text": "Parse(text string)",
+    "line": 17,
+    "namespace": null
+  },
+  {
+    "symbol": "Run",
+    "signature": "(text string, limit int)",
+    "lineStart": 5,
+    "lineEnd": 8,
+    "type": "func",
+    "text": "func Run(text string, limit int) error {",
+    "line": 24,
+    "namespace": null
+  },
+  {
+    "symbol": "string",
+    "signature": "(text string, limit int)",
+    "lineStart": 9,
+    "lineEnd": 20,
+    "type": "argument",
+    "text": "Run(text string, limit int)",
+    "line": 24,
+    "namespace": null
+  },
+  {
+    "symbol": "int",
+    "signature": "(text string, limit int)",
+    "lineStart": 22,
+    "lineEnd": 31,
+    "type": "argument",
+    "text": "Run(text string, limit int)",
+    "line": 24,
+    "namespace": null
+  },
+  {
+    "symbol": "Reset",
+    "signature": "()",
+    "lineStart": 5,
+    "lineEnd": 10,
+    "type": "func",
+    "text": "func Reset() {}",
+    "line": 35,
+    "namespace": null
+  }
+]

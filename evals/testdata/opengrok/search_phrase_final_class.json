@@ -1,0 +1,22 @@
+{
+  "time": 1,
+  "resultCount": 2,
+  "results": {
+    "/platform/src/Engine.java": [
+      {
+        "line": "public <b>final class</b> Engine {",
+        "lineNumber": "5",
+        "tag": null
+      }
+    ],
+    "/platform/src/EngineFactory.java": [
+      {
+        "line": "public <b>final class</b> EngineFactory {",
+        "lineNumber": "6",
+        "tag": null
+      }
+    ]
+  },
+  "startDocument": 0,
+  "endDocument": 1
+}

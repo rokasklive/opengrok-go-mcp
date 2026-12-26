@@ -53,6 +53,29 @@ func TestHermeticBackendSearchProbe(t *testing.T) {
 	}
 }
 
+func TestHermeticBackendServesOnlySampleFiles(t *testing.T) {
+	env, stop, err := startBackend(context.Background(), "testdata")
+	if err != nil {
+		t.Fatalf("startBackend: %v", err)
+	}
+	defer stop()
+
+	for name, want := range map[string]int{
+		"platform/src/Engine.java": http.StatusOK,
+		"platform/src/nope.java":   http.StatusNotFound,
+		"../manifest.json":         http.StatusNotFound,
+	} {
+		resp, err := http.Get(envValue(env, "OPENGROK_MCP_BASE_URL") + "/file/content?path=" + name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode != want {
+			t.Errorf("%s: status = %d, want %d", name, resp.StatusCode, want)
+		}
+	}
+}
+
 func envValue(env []string, key string) string {
 	prefix := key + "="
 	for _, e := range env {

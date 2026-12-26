@@ -1,0 +1,15 @@
+{
+  "time": 1,
+  "resultCount": 1,
+  "results": {
+    "/platform/src/RefundProcessor.java": [
+      {
+        "line": "public class RefundProcessor <b>extends PaymentProcessor</b> {",
+        "lineNumber": "4",
+        "tag": null
+      }
+    ]
+  },
+  "startDocument": 0,
+  "endDocument": 0
+}

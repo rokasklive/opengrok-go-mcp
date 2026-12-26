@@ -1,16 +1,29 @@
 {
+  "time": 1,
   "resultCount": 3,
-  "startDocument": 0,
-  "endDocument": 2,
   "results": {
-    "/platform/src/PaymentProcessor.java": [
-      { "line": "public class <b>PaymentProcessor</b> implements Processor {", "lineNumber": "5", "tag": "" }
-    ],
     "/platform/src/PaymentService.java": [
-      { "line": "    private final <b>PaymentProcessor</b> processor;", "lineNumber": "14", "tag": "" }
+      {
+        "line": "    private final <b>PaymentProcessor</b> processor = new <b>PaymentProcessor</b>();",
+        "lineNumber": "5",
+        "tag": null
+      }
     ],
-    "/platform/src/BillingController.java": [
-      { "line": "        new <b>PaymentProcessor</b>(config).process(order);", "lineNumber": "27", "tag": "" }
+    "/platform/src/PaymentProcessor.java": [
+      {
+        "line": "public class <b>PaymentProcessor</b> implements Processor {",
+        "lineNumber": "5",
+        "tag": "class"
+      }
+    ],
+    "/platform/src/RefundProcessor.java": [
+      {
+        "line": "public class RefundProcessor extends <b>PaymentProcessor</b> {",
+        "lineNumber": "4",
+        "tag": null
+      }
     ]
-  }
+  },
+  "startDocument": 0,
+  "endDocument": 2
 }

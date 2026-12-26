@@ -1,0 +1,50 @@
+{
+  "time": 1,
+  "resultCount": 1,
+  "results": {
+    "/platform/src/query.go": [
+      {
+        "line": "<b>package</b> <b>query</b>",
+        "lineNumber": "3",
+        "tag": "package"
+      },
+      {
+        "line": "<b>type</b> <b>Error</b> <b>struct</b> {",
+        "lineNumber": "8",
+        "tag": "struct"
+      },
+      {
+        "line": "\t<b>Message</b> <b>string</b>",
+        "lineNumber": "9",
+        "tag": "member"
+      },
+      {
+        "line": "\t<b>Code</b>    <b>int</b>",
+        "lineNumber": "10",
+        "tag": "member"
+      },
+      {
+        "line": "<b>func</b> (<b>e</b> *<b>Error</b>) <b>Error</b>() <b>string</b> {",
+        "lineNumber": "13",
+        "tag": "func"
+      },
+      {
+        "line": "<b>func</b> <b>Parse</b>(<b>text</b> <b>string</b>) (<b>string</b>, <b>error</b>) {",
+        "lineNumber": "17",
+        "tag": "argument"
+      },
+      {
+        "line": "<b>func</b> <b>Run</b>(<b>text</b> <b>string</b>, <b>limit</b> <b>int</b>) <b>error</b> {",
+        "lineNumber": "24",
+        "tag": "argument"
+      },
+      {
+        "line": "<b>func</b> <b>Reset</b>() {}",
+        "lineNumber": "35",
+        "tag": "func"
+      }
+    ]
+  },
+  "startDocument": 0,
+  "endDocument": 0
+}

@@ -79,7 +79,7 @@ func TestResolveGatewayCompound(t *testing.T) {
 }
 
 func TestResolvePathSearchSetsMode(t *testing.T) {
-	r, err := Resolve(surfaceFull, "path.search", map[string]any{"query": "Engine.swift", "project": "platform"})
+	r, err := Resolve(surfaceFull, "path.search", map[string]any{"query": "Engine.java", "project": "platform"})
 	if err != nil {
 		t.Fatal(err)
 	}
