@@ -11,7 +11,7 @@
 <br/>
 
 [![License](https://img.shields.io/badge/License-Apache_2.0-blue?style=for-the-badge&logo=apache&logoColor=white)](LICENSE)
-[![Go](https://img.shields.io/badge/Go-1.25%2B-00ADD8?style=for-the-badge&logo=go&logoColor=white)](go.mod)
+[![Go](https://img.shields.io/badge/Go-1.26%2B-00ADD8?style=for-the-badge&logo=go&logoColor=white)](go.mod)
 [![CI](https://img.shields.io/github/actions/workflow/status/rokasklive/opengrok-go-mcp/ci.yml?style=for-the-badge&label=CI)](.github/workflows/ci.yml)
 [![MCP](https://img.shields.io/badge/MCP-Server-1f6feb?style=for-the-badge)](docs/tool-contracts.md)
 [![Evals](https://img.shields.io/badge/Evals-Tracked-success?style=for-the-badge)](evals/README.md)
@@ -59,39 +59,28 @@ work. If a setting is wrong or OpenGrok cannot be reached, the tools say why. A 
 
 Copy a block below, replace the URL, and restart the client. The `go run` and
 `go install` commands require Go 1.26.0 or later. Release binaries are built
-with the Go patch pinned in [`.go-version`](.go-version).
+with the Go patch pinned in [`.go-version`](.go-version). The first
+`go run` downloads and compiles the server. If the client gives up waiting on a slow
+machine, restart it.
 
 See [docs/configuration.md](docs/configuration.md) for every environment variable.
 
-<details>
-<summary><strong>Released binary</strong> (no Go install)</summary>
+<details open>
+<summary><strong>Claude Code</strong></summary>
 
-Download the archive for your OS/arch from [GitHub Releases](https://github.com/rokasklive/opengrok-go-mcp/releases), verify `checksums.txt`, and point your MCP client at the unpacked `opengrok-go-mcp` binary. Example (Claude Code):
-
-```json
-{
-  "mcpServers": {
-    "opengrok": {
-      "command": "/path/to/opengrok-go-mcp",
-      "env": {
-        "OPENGROK_MCP_BASE_URL": "https://your-opengrok-host/source/api/v1"
-      }
-    }
-  }
-}
+```bash
+claude mcp add opengrok --scope user \
+  -e OPENGROK_MCP_BASE_URL=https://your-opengrok-host/source/api/v1 \
+  -- go run github.com/rokasklive/opengrok-go-mcp/cmd/opengrok-go-mcp@v0.7.1
 ```
 
-</details>
-
-<details open>
-<summary><strong>Claude Code</strong> (<code>go run</code>)</summary>
-
-Add to `~/.claude.json` under `mcpServers`, or run `claude mcp add`:
+Or, to share it with a project, add this to `.mcp.json` in the project root:
 
 ```json
 {
   "mcpServers": {
     "opengrok": {
+      "type": "stdio",
       "command": "go",
       "args": [
         "run",
@@ -108,23 +97,43 @@ Add to `~/.claude.json` under `mcpServers`, or run `claude mcp add`:
 </details>
 
 <details>
-<summary><strong>OpenCode</strong> (<code>go run</code>)</summary>
+<summary><strong>Codex</strong></summary>
 
-Add to `opencode.json`:
+```bash
+codex mcp add opengrok \
+  --env OPENGROK_MCP_BASE_URL=https://your-opengrok-host/source/api/v1 \
+  -- go run github.com/rokasklive/opengrok-go-mcp/cmd/opengrok-go-mcp@v0.7.1
+```
 
-```jsonc
+Or add this to `~/.codex/config.toml`, or to `.codex/config.toml` in a trusted project:
+
+```toml
+[mcp_servers.opengrok]
+command = "go"
+args = ["run", "github.com/rokasklive/opengrok-go-mcp/cmd/opengrok-go-mcp@v0.7.1"]
+
+[mcp_servers.opengrok.env]
+OPENGROK_MCP_BASE_URL = "https://your-opengrok-host/source/api/v1"
+```
+
+</details>
+
+<details>
+<summary><strong>Cursor</strong></summary>
+
+Add to `~/.cursor/mcp.json`, or to `.cursor/mcp.json` in the project root:
+
+```json
 {
-  "$schema": "https://opencode.ai/config.json",
-  "mcp": {
+  "mcpServers": {
     "opengrok": {
-      "type": "local",
-      "enabled": true,
-      "command": [
-        "go",
+      "type": "stdio",
+      "command": "go",
+      "args": [
         "run",
         "github.com/rokasklive/opengrok-go-mcp/cmd/opengrok-go-mcp@v0.7.1"
       ],
-      "environment": {
+      "env": {
         "OPENGROK_MCP_BASE_URL": "https://your-opengrok-host/source/api/v1"
       }
     }
@@ -135,22 +144,73 @@ Add to `opencode.json`:
 </details>
 
 <details>
-<summary><strong>Codex</strong></summary>
+<summary><strong>VS Code</strong> (GitHub Copilot)</summary>
 
-Add to `.codex/config.toml` in the project root or `~/.codex/config.toml`:
+Add to `.mcp.json` in the workspace root, or to `~/.copilot/mcp-config.json` for every workspace:
 
-```toml
-[[mcp_servers]]
-name = "opengrok"
-command = ["go", "run", "github.com/rokasklive/opengrok-go-mcp/cmd/opengrok-go-mcp@v0.7.1"]
+```json
+{
+  "mcpServers": {
+    "opengrok": {
+      "type": "stdio",
+      "command": "go",
+      "args": [
+        "run",
+        "github.com/rokasklive/opengrok-go-mcp/cmd/opengrok-go-mcp@v0.7.1"
+      ],
+      "env": {
+        "OPENGROK_MCP_BASE_URL": "https://your-opengrok-host/source/api/v1"
+      },
+      "tools": ["*"]
+    }
+  }
+}
+```
 
-[mcp_servers.env]
-OPENGROK_MCP_BASE_URL = "https://your-opengrok-host/source/api/v1"
+The older `.vscode/mcp.json` uses `servers` instead of `mcpServers`. VS Code has deprecated it.
+
+</details>
+
+<details>
+<summary><strong>OpenCode</strong></summary>
+
+Add to `opencode.json` in the project root, or to `~/.config/opencode/opencode.json`:
+
+```json
+{
+  "$schema": "https://opencode.ai/config.json",
+  "mcp": {
+    "servers": {
+      "opengrok": {
+        "type": "local",
+        "command": [
+          "go",
+          "run",
+          "github.com/rokasklive/opengrok-go-mcp/cmd/opengrok-go-mcp@v0.7.1"
+        ],
+        "environment": {
+          "OPENGROK_MCP_BASE_URL": "https://your-opengrok-host/source/api/v1"
+        }
+      }
+    }
+  }
+}
 ```
 
 </details>
 
-Other stdio clients (Cursor, VS Code, …) use the same `command` / `args` / `env` shape as Claude Code.
+<details>
+<summary><strong>Released binary</strong> (no Go install)</summary>
+
+Download the archive for your OS and architecture from [GitHub Releases](https://github.com/rokasklive/opengrok-go-mcp/releases), verify `checksums.txt`, and unpack it. In any example above, use the full path of the unpacked `opengrok-go-mcp` as the command and leave out `go`, `run` and the package. For Claude Code:
+
+```bash
+claude mcp add opengrok --scope user \
+  -e OPENGROK_MCP_BASE_URL=https://your-opengrok-host/source/api/v1 \
+  -- /path/to/opengrok-go-mcp
+```
+
+</details>
 
 <details>
 <summary><strong>Local clone</strong> (replace <code>go run</code> package path)</summary>
@@ -187,6 +247,22 @@ MCP endpoint: `http://127.0.0.1:8765/mcp`
 
 If OpenGrok requires a login and no token is set, the tools return `AUTH_REQUIRED` until you set
 `OPENGROK_MCP_API_TOKEN` and restart the server.
+Add it next to `OPENGROK_MCP_BASE_URL`, with the word `Bearer` or `Basic` in front. The setup
+commands above save that setting in `~/.claude.json` and `~/.codex/config.toml`.
+
+In JSON files, with a comma between the two lines:
+
+```json
+"OPENGROK_MCP_API_TOKEN": "Bearer your-token"
+```
+
+In Codex's TOML file:
+
+```toml
+OPENGROK_MCP_API_TOKEN = "Bearer your-token"
+```
+
+Do not commit a file that contains it.
 
 ## Security
 

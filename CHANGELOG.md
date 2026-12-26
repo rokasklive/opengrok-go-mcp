@@ -34,6 +34,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   mode the server exits. An invalid `DEBUG` only logs a warning, because other programs
   use that name too. The `explicit overrides` line in the log lists every variable in
   effect, and no others (#80).
+- The setup examples in the README work when copied. The Codex one stopped Codex from
+  starting. Cursor and VS Code have their own examples, OpenCode's uses the current
+  layout, and the Go badge shows 1.26. `docs/example.json`, whose token was refused, is
+  gone: the README covers it (#81).
 - Phrase searches that OpenGrok answers without a line number, such as
   `if err != nil {`, now return the line and source text of the first match in
   each file, and `operation=read` returns its content. Code search reads up to

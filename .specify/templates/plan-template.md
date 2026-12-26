@@ -18,7 +18,7 @@
   the iteration process.
 -->
 
-**Language/Version**: Go 1.24 or NEEDS CLARIFICATION
+**Language/Version**: Go 1.26 or NEEDS CLARIFICATION
 
 **Primary Dependencies**: `github.com/modelcontextprotocol/go-sdk/mcp`, OpenGrok HTTP API, or NEEDS CLARIFICATION
 
