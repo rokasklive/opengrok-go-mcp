@@ -13,11 +13,70 @@ An empty value counts as not set, and a command-line flag replaces the variable 
 name. Any other value is reported as a wrong setting; see
 [Wrong Settings And Unreachable Servers](#wrong-settings-and-unreachable-servers).
 
+## Settings File
+
+`opengrok-go-mcp setup <address>` tests the connection, lists the projects and saves the
+settings in one file that the server reads in every MCP client. It is optional, asks no
+questions, and saves nothing if the test fails.
+
+```bash
+opengrok-go-mcp setup https://opengrok.example.com/source --default-project platform
+```
+
+| Flag | Saves |
+|---|---|
+| `--default-project` | Project used when tool calls omit `project`. It must exist in OpenGrok |
+| `--web-base-url` | Address of the web UI, only if it differs from the API's. `<address>` must then be the full API address |
+| `--ca-file` | PEM file as in `OPENGROK_MCP_CA_FILE` |
+| `--allow-legacy-tls` | As `OPENGROK_MCP_ALLOW_LEGACY_TLS=true` |
+| `--insecure-skip-tls-verify` | As `OPENGROK_MCP_INSECURE_SKIP_TLS_VERIFY=true`. Last resort |
+
+Each run replaces everything that was saved. To check the connection, `setup` uses only its
+arguments and `OPENGROK_MCP_API_TOKEN`; it ignores the other `OPENGROK_MCP_*` variables, which
+a client may not have. If the connection uses a proxy from `HTTPS_PROXY` or `HTTP_PROXY`,
+`setup` says so: set that variable in each client too, because clients may not pass it on.
+
+**Logins are never saved.** If OpenGrok requires one, set `OPENGROK_MCP_API_TOKEN` in the
+environment of `setup`, and in the configuration of each client. An address that contains an
+`@` is refused, because it may contain a login.
+
+**Location:** `.config/opengrok-go-mcp/config.json` in the home directory, on macOS, Linux and
+Windows. `XDG_CONFIG_HOME` is not used, because MCP clients do not pass it to servers.
+
+**Format:** JSON. `servers` is a list, but only its first entry is used.
+
+```json
+{
+  "servers": [
+    {
+      "name": "default",
+      "address": "https://opengrok.example.com/source",
+      "web_address": "https://web.example.com/source",
+      "default_project": "platform",
+      "ca_file": "/etc/ssl/company.pem",
+      "allow_legacy_tls": true,
+      "insecure_skip_tls_verify": true
+    }
+  ]
+}
+```
+
+Only `address` is required.
+
+**Precedence:**
+
+1. If `OPENGROK_MCP_BASE_URL` or `--base-url` is set, the file is not read at all. Its other
+   settings belong to its own address.
+2. Otherwise the address comes from the file, and any other variable or flag overrides the
+   saved setting of the same meaning.
+
+A file that is needed but cannot be used is reported as a wrong setting.
+
 ## Required
 
 | Variable | Default | Description |
 |---|---|---|
-| `OPENGROK_MCP_BASE_URL` | *(required)* | Address of the OpenGrok start page, such as `https://host/source`. `/api/v1` is added if missing, and a query or fragment is dropped. Used exactly as given when `OPENGROK_MCP_WEB_BASE_URL` is set, so it must then be the full API address |
+| `OPENGROK_MCP_BASE_URL` | *(required, unless saved in the [settings file](#settings-file))* | Address of the OpenGrok start page, such as `https://host/source`. `/api/v1` is added if missing, and a query or fragment is dropped. Used exactly as given when `OPENGROK_MCP_WEB_BASE_URL` is set, so it must then be the full API address |
 
 ## Optional Project And Discovery
 

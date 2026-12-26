@@ -40,6 +40,11 @@ func newServer(cfg config.Config, httpClient *http.Client) *mcp.Server {
 		resolved, err := connect(cfg, client, backend)
 		if err != nil {
 			log.Printf("opengrok-go-mcp: %v; the next tool call tries again", err)
+			var problem *mcpserver.Error
+			if cfg.SettingsFile != "" && errors.As(err, &problem) {
+				problem.Suggestion += fmt.Sprintf(" The address, and settings that no variable or flag sets, come from %s. "+
+					"To change them, the user can run \"opengrok-go-mcp setup <address>\" again.", cfg.SettingsFile)
+			}
 			return resolved, err
 		}
 		logStartupDiagnostics(resolved, cacheStats)
@@ -146,6 +151,8 @@ func connectionProblem(cfg config.Config, err error) error {
 	}
 }
 
+const detailsInLog = "the log of the MCP server has the details"
+
 // connectionFailure names the network error in err, or returns "" if OpenGrok
 // did answer.
 func connectionFailure(cfg config.Config, err error) string {
@@ -175,6 +182,6 @@ func connectionFailure(cfg config.Config, err error) string {
 	case errors.Is(err, http.ErrSchemeMismatch):
 		return "it answered with HTTP, so the address must start with http://, not https://"
 	default:
-		return "the connection failed; the log of the MCP server has the details"
+		return "the connection failed; " + detailsInLog
 	}
 }

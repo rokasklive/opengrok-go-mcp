@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"runtime/debug"
 	"slices"
 	"strings"
 	"syscall"
@@ -25,8 +26,17 @@ import (
 	"github.com/rokasklive/opengrok-go-mcp/internal/opengrok"
 )
 
-// Set at link time by GoReleaser (-X main.version={{.Tag}}); "dev" for local builds.
+// Set at link time by GoReleaser (-X main.version={{.Tag}}).
 var version = "dev"
+
+// buildVersion returns the release that "go run ...@version" and "go install"
+// record in the binary, or "dev" for a local build without one.
+func buildVersion() string {
+	if info, ok := debug.ReadBuildInfo(); version == "dev" && ok && info.Main.Version != "" && info.Main.Version != "(devel)" {
+		return info.Main.Version
+	}
+	return version
+}
 
 func main() {
 	if err := run(); err != nil {
@@ -36,9 +46,20 @@ func main() {
 }
 
 func run() error {
+	version = buildVersion()
+	if len(os.Args) > 1 && os.Args[1] == "setup" {
+		return setup(os.Args[2:], os.Stdout)
+	}
+
 	cfg := config.FromEnv()
 
 	fs := flag.NewFlagSet(os.Args[0], flag.ContinueOnError)
+	showVersion := fs.Bool("version", false, "print the version and exit")
+	fs.Usage = func() {
+		fmt.Fprint(fs.Output(), "Usage: opengrok-go-mcp [flags]\n"+
+			"       opengrok-go-mcp setup <address> [flags]   test and save a connection; see setup --help\n\n")
+		fs.PrintDefaults()
+	}
 	if err := cfg.RegisterFlags(fs); err != nil {
 		return fmt.Errorf("register flags: %w", err)
 	}
@@ -48,7 +69,14 @@ func run() error {
 		}
 		return fmt.Errorf("parse flags: %w", err)
 	}
+	if *showVersion {
+		fmt.Println("opengrok-go-mcp " + version)
+		return nil
+	}
 	cfg.DropEnvReplacedBy(fs)
+	if err := cfg.ApplySettingsFile(); err != nil {
+		return reportInvalidConfig(cfg, err)
+	}
 	if err := cfg.Validate(); err != nil {
 		return reportInvalidConfig(cfg, err)
 	}
@@ -87,6 +115,9 @@ func run() error {
 // exit. A stdio client hides that, so there the tools say what to correct.
 func reportInvalidConfig(cfg config.Config, err error) error {
 	err = fmt.Errorf("validate config: %w", err)
+	if cfg.SettingsFile != "" {
+		err = fmt.Errorf("%w (the address, and settings that no variable or flag sets, come from %s)", err, cfg.SettingsFile)
+	}
 	if cfg.Transport != config.TransportStdio {
 		return err
 	}
@@ -627,6 +658,10 @@ func logStartupDiagnostics(cfg config.Config, cacheStats string) {
 		log.Printf("startup config: project scrape=default-on")
 	} else {
 		log.Printf("startup config: project scrape=disabled")
+	}
+
+	if cfg.SettingsFile != "" {
+		log.Printf("startup config: settings file=%s", cfg.SettingsFile)
 	}
 
 	// Explicit overrides

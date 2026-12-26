@@ -8,6 +8,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- `opengrok-go-mcp setup <address>` tests the connection and login, lists the projects and
+  saves the address, default project, certificate and TLS settings in
+  `~/.config/opengrok-go-mcp/config.json`, which the server then reads in every MCP client.
+  It asks no questions and never saves a login. It is optional: if `OPENGROK_MCP_BASE_URL` is
+  set, the file is not read (#82).
+- `--version` prints the version. It is the release number with `go run ...@version` and
+  `go install` too, which reported `dev` before (#82).
 - `OPENGROK_MCP_CA_FILE` trusts the certificates in a PEM file in addition to the
   system's, so a private authority or self-signed certificate no longer needs
   verification turned off. `OPENGROK_MCP_ALLOW_LEGACY_TLS=true` allows TLS 1.0 and 1.1 and
