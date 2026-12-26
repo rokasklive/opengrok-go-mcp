@@ -409,7 +409,7 @@ Truncation is never silent.
 
 Known truncation points:
 
-- **5,000-entry `/list` cap.** The OpenGrok `/list` endpoint is capped at
+- **5,000-entry `/list` cap.** Each directory listing is capped at
   5,000 entries. `list_files` and `get_project_overview` report
   `truncated=true` and a warning when this limit is reached. Further pagination
   cannot retrieve entries beyond the cap — narrow the requested `path` instead.

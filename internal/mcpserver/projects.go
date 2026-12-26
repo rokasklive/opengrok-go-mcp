@@ -295,7 +295,7 @@ func (s *Service) GetProjectOverview(ctx context.Context, input ProjectOverviewI
 
 	warnings := newWarningSet()
 	if truncated {
-		warnings.add(warnFileListTruncated, "OpenGrok file listing was truncated at 5,000 entries; project overview counts and language statistics are incomplete.")
+		warnings.add(warnFileListTruncated, "A directory listing was truncated at 5,000 entries; project overview counts and language statistics are incomplete.")
 	}
 	if unread > 0 {
 		warnings.add(warnFileListTruncated, fmt.Sprintf(
@@ -304,7 +304,7 @@ func (s *Service) GetProjectOverview(ctx context.Context, input ProjectOverviewI
 	}
 	if omitted := max(len(topDirsEntries)-maxTopEntries, 0) + max(len(topFilesEntries)-maxTopEntries, 0); omitted > 0 {
 		warnings.add(warnFileListTruncated, fmt.Sprintf(
-			"top_dirs and top_files hold at most %d entries each and leave out %d. List the files of the project root for all of them.",
+			"top_dirs and top_files hold at most %d entries each and leave out %d. The counts include them. List the files of the project root for all of them.",
 			maxTopEntries, omitted))
 		topDirsEntries = topDirsEntries[:min(len(topDirsEntries), maxTopEntries)]
 		topFilesEntries = topFilesEntries[:min(len(topFilesEntries), maxTopEntries)]

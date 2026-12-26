@@ -157,7 +157,7 @@ func registerFullTools(server *mcp.Server, coercer *scalarCoercer, service *Serv
 	if cfg.Capabilities.ListFiles {
 		addTool(server, coercer, &mcp.Tool{
 			Name:        "get_project_overview",
-			Description: "Get a high-level overview of an OpenGrok project: total file/directory counts, a per-language breakdown (files, lines, and percent per language), and top-level directory and file entries. In a large project the counts are minimums, with truncated=true and a warning. Use this to answer questions like \"what languages does this project use?\".",
+			Description: "Get a high-level overview of an OpenGrok project: total file/directory counts, a per-language breakdown (files, lines, and percent per language), and top-level directory and file entries. In a large project the counts may be minimums; a warning then says so. Use this to answer questions like \"what languages does this project use?\".",
 			Annotations: readOnlyToolAnnotations,
 		}, func(ctx context.Context, req *mcp.CallToolRequest, input ProjectOverviewInput) (*mcp.CallToolResult, ProjectOverviewOutput, error) {
 			output, err := service.GetProjectOverview(ctx, input)

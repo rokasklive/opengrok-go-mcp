@@ -15,6 +15,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/rokasklive/opengrok-go-mcp/internal/cache"
 	"github.com/rokasklive/opengrok-go-mcp/internal/config"
 	"github.com/rokasklive/opengrok-go-mcp/internal/cursor"
 	"github.com/rokasklive/opengrok-go-mcp/internal/opengrok"
@@ -297,11 +298,19 @@ type treeBackend struct {
 	fakeBackend
 	tree  map[string][]opengrok.FileEntry
 	block bool // wait for the deadline in every directory below the root
-	calls atomic.Int64
+
+	calls, active, maxActive atomic.Int64
 }
 
 func (b *treeBackend) ListFilesWithMetadata(ctx context.Context, _ string, path string) ([]opengrok.FileEntry, bool, error) {
 	b.calls.Add(1)
+	active := b.active.Add(1)
+	defer b.active.Add(-1)
+	for seen := b.maxActive.Load(); active > seen && !b.maxActive.CompareAndSwap(seen, active); seen = b.maxActive.Load() {
+	}
+	if path != "" {
+		time.Sleep(100 * time.Microsecond) // let the other requests overlap
+	}
 	if b.block && path != "" {
 		<-ctx.Done()
 		return nil, false, ctx.Err()
@@ -343,12 +352,20 @@ func TestProjectOverviewLimitsDirectoriesAndTopEntries(t *testing.T) {
 		tree[dir] = []opengrok.FileEntry{{Path: dir + "/a.go", NumLines: 1}}
 	}
 	backend := &treeBackend{tree: tree}
-	output, err := NewService(testConfig(), backend).GetProjectOverview(context.Background(), ProjectOverviewInput{})
+	cfg := testConfig()
+	service := NewService(cfg, NewCachingBackend(backend, cache.New(time.Minute), 1000))
+	output, err := service.GetProjectOverview(context.Background(), ProjectOverviewInput{})
 	if err != nil {
 		t.Fatal(err)
 	}
+	if again, err := service.GetProjectOverview(context.Background(), ProjectOverviewInput{}); err != nil || again.TotalFiles != output.TotalFiles {
+		t.Errorf("cached overview = %+v, %v, want the same totals", again, err)
+	}
 	if got := backend.calls.Load(); got != maxOverviewDirs+1 {
-		t.Errorf("requests = %d, want %d", got, maxOverviewDirs+1)
+		t.Errorf("requests = %d, want %d for both calls", got, maxOverviewDirs+1)
+	}
+	if got := backend.maxActive.Load(); got < 2 || got > int64(cfg.ContextFetchConcurrency) {
+		t.Errorf("concurrent requests = %d, want 2 to %d", got, cfg.ContextFetchConcurrency)
 	}
 	if output.TotalFiles != maxOverviewDirs || output.TotalDirs != maxOverviewDirs+10 || len(output.TopDirs) != maxTopEntries {
 		t.Errorf("files = %d, dirs = %d, top dirs = %d", output.TotalFiles, output.TotalDirs, len(output.TopDirs))
