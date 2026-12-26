@@ -129,8 +129,8 @@ func mapToolError(err error) ToolErrorBody {
 	if errors.Is(err, opengrok.ErrInvalidFilePath) {
 		return ToolErrorBody{
 			ErrorCode:  codeInvalidFilePath,
-			Message:    `file_path must stay inside the project; ".." segments are not allowed.`,
-			Suggestion: "Pass file_path exactly as a search result returned it, relative to the project root.",
+			Message:    `The path must stay inside the project; ".." segments are not allowed.`,
+			Suggestion: "Pass the path exactly as a search or file listing returned it, relative to the project root.",
 		}
 	}
 

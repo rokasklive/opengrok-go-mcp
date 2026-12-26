@@ -86,18 +86,16 @@ func TestRealOpenGrokResponses(t *testing.T) {
 			},
 		},
 		{
-			name:  "root listing has project-relative paths",
-			issue: 67,
-			tool:  "list_files",
+			name: "root listing has project-relative paths",
+			tool: "list_files",
 			check: func(out map[string]any) error {
 				return equal("paths", column(out, "files", "path"), "docs", "src", "README.md")
 			},
 		},
 		{
-			name:  "subdirectory listing has its files",
-			issue: 67,
-			tool:  "list_files",
-			args:  map[string]any{"path": "src"},
+			name: "subdirectory listing has its files",
+			tool: "list_files",
+			args: map[string]any{"path": "src"},
 			check: func(out map[string]any) error {
 				return equal("paths", column(out, "files", "path"),
 					"src/Engine.java", "src/EngineFactory.java", "src/PaymentProcessor.java",
@@ -105,14 +103,29 @@ func TestRealOpenGrokResponses(t *testing.T) {
 			},
 		},
 		{
-			name:  "overview has the top directories",
+			name: "listing accepts slashes around the path",
+			tool: "list_files",
+			args: map[string]any{"path": "/src/", "page_size": 1},
+			check: func(out map[string]any) error {
+				return equal("paths", column(out, "files", "path"), "src/Engine.java")
+			},
+		},
+		{
+			name: "overview has the top entries",
+			tool: "get_project_overview",
+			check: func(out map[string]any) error {
+				if err := equal("top_dirs", column(out, "top_dirs", "path"), "docs", "src"); err != nil {
+					return err
+				}
+				return equal("top_files", column(out, "top_files", "path"), "README.md")
+			},
+		},
+		{
+			name:  "overview counts the whole project",
 			issue: 68,
 			tool:  "get_project_overview",
 			check: func(out map[string]any) error {
-				if dirs, _ := out["top_dirs"].([]any); len(dirs) != 2 {
-					return fmt.Errorf("top_dirs = %v, want docs and src", out["top_dirs"])
-				}
-				return nil
+				return equal("total_files", []string{fmt.Sprint(out["total_files"])}, "9")
 			},
 		},
 	}

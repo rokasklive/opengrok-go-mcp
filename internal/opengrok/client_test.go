@@ -868,11 +868,11 @@ func TestListFilesSendsRequestAndDecodesEntries(t *testing.T) {
 	if len(root) != 3 {
 		t.Fatalf("len(root) = %d, want 3", len(root))
 	}
-	if dir := root[1]; dir.Path != "/platform/src" || !dir.IsDirectory || dir.Size != nil {
+	if dir := root[1]; dir.Path != "src" || !dir.IsDirectory || dir.Size != nil {
 		t.Errorf("directory = %+v", dir)
 	}
 	size := int64(85)
-	readme := FileEntry{Path: "/platform/README.md", NumLines: 4, Loc: 2, Date: 1767225600000, Size: &size}
+	readme := FileEntry{Path: "README.md", NumLines: 4, Loc: 2, Date: 1767225600000, Size: &size}
 	if !reflect.DeepEqual(root[2], readme) {
 		t.Errorf("file = %+v, want %+v", root[2], readme)
 	}
@@ -881,8 +881,12 @@ func TestListFilesSendsRequestAndDecodesEntries(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ListFiles(src) error = %v, want nil", err)
 	}
-	if len(src) == 0 || src[0].Path != "/platform/src/Engine.java" {
-		t.Errorf("ListFiles(src) = %+v, want /platform/src/Engine.java first", src)
+	if len(src) == 0 || src[0].Path != "src/Engine.java" {
+		t.Errorf("ListFiles(src) = %+v, want src/Engine.java first", src)
+	}
+
+	if _, err := client.ListFiles(context.Background(), "platform", "../infra"); !errors.Is(err, ErrInvalidFilePath) {
+		t.Errorf("ListFiles(../infra) error = %v, want ErrInvalidFilePath", err)
 	}
 }
 

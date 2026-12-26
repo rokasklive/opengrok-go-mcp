@@ -100,6 +100,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   but no longer when OpenGrok is unreachable. An OpenGrok address that is not a valid
   `http://` or `https://` address is now refused (#79).
 
+- Listing files in a subdirectory now returns its entries instead of none. Paths and
+  resource links in listings and in the project overview are relative to the project:
+  `src`, not `/platform/src`, so they work in read calls. The overview's `top_dirs` and
+  `top_files`, which were always empty, are filled in. Slashes around the requested path
+  are ignored, and one that leaves the project fails with `INVALID_FILE_PATH` (#67).
+
 ## [0.7.1] - 2026-12-16
 
 ### Fixed
