@@ -1,0 +1,15 @@
+{
+  "time": 1,
+  "resultCount": 1,
+  "results": {
+    "/platform/src/query.go": [
+      {
+        "line": "...",
+        "lineNumber": "",
+        "tag": null
+      }
+    ]
+  },
+  "startDocument": 0,
+  "endDocument": 0
+}

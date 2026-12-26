@@ -1,10 +1,20 @@
 {
+  "time": 1,
   "resultCount": 1,
-  "startDocument": 0,
-  "endDocument": 0,
   "results": {
-    "/platform/src/Engine.swift": [
-      { "line": "final class <b>Engine</b> {", "lineNumber": "12", "tag": "class" }
+    "/platform/src/Engine.java": [
+      {
+        "line": "public final class <b>Engine</b> {",
+        "lineNumber": "5",
+        "tag": "class"
+      },
+      {
+        "line": "    public <b>Engine</b>(EngineConfig config) {",
+        "lineNumber": "8",
+        "tag": "method in Engine"
+      }
     ]
-  }
+  },
+  "startDocument": 0,
+  "endDocument": 0
 }

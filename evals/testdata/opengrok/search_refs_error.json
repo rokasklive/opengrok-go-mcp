@@ -1,0 +1,30 @@
+{
+  "time": 1,
+  "resultCount": 1,
+  "results": {
+    "/platform/src/query.go": [
+      {
+        "line": "// <b>Error</b> is a query that cannot run.",
+        "lineNumber": "7",
+        "tag": null
+      },
+      {
+        "line": "type <b>Error</b> struct {",
+        "lineNumber": "8",
+        "tag": "struct"
+      },
+      {
+        "line": "func (e *<b>Error</b>) <b>Error</b>() string {",
+        "lineNumber": "13",
+        "tag": "func"
+      },
+      {
+        "line": "\t\treturn &amp;<b>Error</b>{Message: \"limit is too small\", Code: limit}",
+        "lineNumber": "30",
+        "tag": null
+      }
+    ]
+  },
+  "startDocument": 0,
+  "endDocument": 0
+}

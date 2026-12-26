@@ -1,0 +1,20 @@
+{
+  "time": 1,
+  "resultCount": 1,
+  "results": {
+    "/platform/src/query.go": [
+      {
+        "line": "type <b>Error</b> struct {",
+        "lineNumber": "8",
+        "tag": "struct"
+      },
+      {
+        "line": "func (e *<b>Error</b>) <b>Error</b>() string {",
+        "lineNumber": "13",
+        "tag": "func"
+      }
+    ]
+  },
+  "startDocument": 0,
+  "endDocument": 0
+}

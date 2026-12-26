@@ -1,1 +1,4 @@
-["platform", "infra"]
+[
+  "infra",
+  "platform"
+]

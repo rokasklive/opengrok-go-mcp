@@ -89,7 +89,28 @@ Output field names must match JSON tags on `internal/mcpserver` `*Output` types.
 
 - `evals/testdata/*.json` — contract eval cases
 - `evals/testdata/scenarios/` — token benchmark scenarios
-- `evals/testdata/manifest.json` + `opengrok/` — httptest fake routes
+- `evals/testdata/manifest.json` + `opengrok/`: routes and responses of the fake OpenGrok
+- `evals/testdata/sample/`: the source code behind those responses, written for these tests
+
+The responses come from a real OpenGrok 1.14.21 (`opengrok/docker:1.14.21`) that indexed
+`sample/`. Do not write them by hand. To add one, add its route to `manifest.json`, change
+`sample/` if needed, and capture everything again:
+
+```bash
+./scripts/capture-opengrok-fixtures.sh
+```
+
+This needs Docker and `jq`, takes about a minute, and downloads the image (about 600 MB) the
+first time. OpenGrok runs without a network and is removed at the end. Set `OPENGROK_VERSION`
+to use another version. The tests need neither Docker nor a network.
+
+- The script sets the file dates and the search `time`, so they do not change between runs.
+  The order of equally ranked files can.
+- `search_full_many.json` is edited: the sample is too small for 600 hits.
+
+`TestRealOpenGrokResponses` checks tool results on these responses. A case with an issue
+number is a known bug. It is reported as skipped, and fails once the bug is fixed, until the
+number is removed.
 
 ## Baselines and Δ trajectory
 

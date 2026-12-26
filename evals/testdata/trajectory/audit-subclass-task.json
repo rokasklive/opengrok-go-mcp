@@ -30,14 +30,14 @@
         "allow_error": true,
         "args": {
           "operation": "read",
-          "file_path": "src/Engine.swift"
+          "file_path": "src/Engine.java"
         }
       },
       {
         "tool": "opengrok_read",
         "args": {
           "operation": "file",
-          "file_path": "src/Engine.swift"
+          "file_path": "src/Engine.java"
         }
       }
     ],

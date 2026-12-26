@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 )
@@ -47,12 +48,16 @@ func startBackendWithOptions(_ context.Context, testdataDir string, opts Backend
 			http.Error(w, "reference probe disabled for eval", http.StatusForbidden)
 			return
 		}
-		if strings.HasPrefix(r.URL.Path, "/source/raw/") {
-			serveRawFixture(w, testdataDir, "opengrok/file_content_engine.json")
+		q := r.URL.Query()
+		if file, ok := strings.CutPrefix(r.URL.Path, "/source/raw/"); ok {
+			serveSampleFile(w, testdataDir, file)
+			return
+		}
+		if r.URL.Path == "/api/v1/file/content" {
+			serveSampleFile(w, testdataDir, q.Get("path"))
 			return
 		}
 
-		q := r.URL.Query()
 		var fallback string
 		for _, rt := range m.Routes {
 			if rt.Path != r.URL.Path {
@@ -80,7 +85,7 @@ func startBackendWithOptions(_ context.Context, testdataDir string, opts Backend
 		"OPENGROK_MCP_BASE_URL=" + srv.URL + "/api/v1",
 		"OPENGROK_MCP_WEB_BASE_URL=" + srv.URL + "/source",
 		"OPENGROK_MCP_DEFAULT_PROJECT=platform",
-		"OPENGROK_MCP_PROBE_FILE=platform/src/Engine.swift",
+		"OPENGROK_MCP_PROBE_FILE=platform/src/Engine.java",
 		"OPENGROK_MCP_PROJECTS=platform,infra",
 		"OPENGROK_MCP_CURSOR_SECRET=eval-harness-secret",
 	}
@@ -97,8 +102,8 @@ func routeMatches(q map[string][]string, want map[string]string) bool {
 	return true
 }
 
-func serveFixture(w http.ResponseWriter, path string) {
-	body, err := os.ReadFile(path)
+func serveFixture(w http.ResponseWriter, fixture string) {
+	body, err := os.ReadFile(fixture)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
@@ -107,19 +112,13 @@ func serveFixture(w http.ResponseWriter, path string) {
 	_, _ = w.Write(body)
 }
 
-func serveRawFixture(w http.ResponseWriter, testdataDir, fixtureRel string) {
-	body, err := os.ReadFile(filepath.Join(testdataDir, fixtureRel))
+// serveSampleFile answers like OpenGrok, which sends the source as plain text.
+func serveSampleFile(w http.ResponseWriter, testdataDir, name string) {
+	body, err := os.ReadFile(filepath.Join(testdataDir, "sample", filepath.FromSlash(path.Clean("/"+name))))
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	var payload struct {
-		Contents string `json:"contents"`
-	}
-	if err := json.Unmarshal(body, &payload); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, "not found", http.StatusNotFound)
 		return
 	}
 	w.Header().Set("Content-Type", "text/plain")
-	_, _ = w.Write([]byte(payload.Contents))
+	_, _ = w.Write(body)
 }
