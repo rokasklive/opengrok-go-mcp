@@ -24,6 +24,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- `read` and `find` keep indexed hits when the file cannot be read.
+  `FILE_READ_FAILED` counts each unreadable file once, and `find` no longer
+  reports an indexed definition as missing (#66).
 - A number, boolean or duration that is not valid, such as
   `OPENGROK_MCP_INSECURE_SKIP_TLS_VERIFY=yes`, is now reported as a wrong setting with the
   variable's name and the accepted form. Before, the default was used without a word.

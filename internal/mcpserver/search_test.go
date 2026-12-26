@@ -1348,8 +1348,8 @@ func TestFindSymbolAndReferencesRetainsWarningsUnderEconomyProfile(t *testing.T)
 	if err != nil {
 		t.Fatalf("FindSymbolAndReferences error: %v", err)
 	}
-	if len(out.WarningFields.Warnings) == 0 && out.WarningFields.Warning == nil {
-		t.Fatal("warnings empty, want NO_DEFINITION_FOUND warning under economy profile")
+	if out.Definition != nil || !hasWarning(out.WarningFields, warnNoDefinitionFound) {
+		t.Fatalf("want a missing definition and NO_DEFINITION_FOUND under economy profile, got %+v", out)
 	}
 }
 

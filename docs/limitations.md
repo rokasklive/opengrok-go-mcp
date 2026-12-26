@@ -201,6 +201,11 @@ change before a stable release.
   Inspect the `expansion` diagnostics before assuming every search hit includes
   source context.
 
+- **An indexed file may be unavailable.** When a compound read fails,
+  `read` keeps the hit and `find` keeps the indexed definition. With
+  `FILE_READ_FAILED`, treat a preserved line or snippet as index evidence
+  only. Verify it against the current file before quoting source.
+
 - **Search and file reads can observe different revisions.** Compound reads
   and search expansion emit `STALE_SEARCH_HIT` when the indexed line exceeds
   the fetched file length. They preserve the indexed match and give a file

@@ -82,7 +82,11 @@ func (s *Service) SearchAndRead(ctx context.Context, input SearchAndReadInput) (
 			fetched[key] = read
 		}
 		if read.err != nil {
-			failedReads++
+			// Count the fetch once. Phrase lookup reports its own failed reads.
+			if !ok {
+				failedReads++
+			}
+			readResults = append(readResults, compoundSearchHit(result, ResultContext{}))
 			continue
 		}
 		window, capped, stale := s.searchHitWindow(&result, read.content, before, after)
@@ -96,7 +100,14 @@ func (s *Service) SearchAndRead(ctx context.Context, input SearchAndReadInput) (
 	}
 
 	if failedReads > 0 {
-		warnings.add(warnFileReadFailed, fmt.Sprintf("Failed to read %d result files; results may be incomplete.", failedReads))
+		unit := "file"
+		if failedReads > 1 {
+			unit = "files"
+		}
+		warnings.add(warnFileReadFailed, fmt.Sprintf(
+			"Could not read %d result %s. Hits with empty content and zero window bounds come from the index alone. Verify the current source before citing them.",
+			failedReads, unit,
+		))
 	}
 	if cappedWindows > 0 {
 		warnings.add(warnContextWindowCapped, fmt.Sprintf(
@@ -180,22 +191,22 @@ func (s *Service) FindSymbolAndReferences(ctx context.Context, input FindSymbolA
 		return FindSymbolAndReferencesOutput{}, err
 	}
 
+	warnings := newWarningSet()
 	var definition *SearchAndReadResult
 	staleDefinition := false
 	if len(defOutput.Results) > 0 {
 		defResult := defOutput.Results[0]
-		if defResult.AttributionUncertain || defResult.LineNumber <= 0 {
-			def := compoundSearchHit(defResult, ResultContext{})
-			definition = &def
-		} else {
+		var window ResultContext
+		if !defResult.AttributionUncertain && defResult.LineNumber > 0 {
 			content, err := s.backend.FileContent(ctx, defResult.Project, defResult.FilePath)
-			if err == nil {
-				window, _, stale := s.searchHitWindow(&defResult, content, budget.ContextBefore, budget.ContextAfter)
-				staleDefinition = stale
-				def := compoundSearchHit(defResult, window)
-				definition = &def
+			if err != nil {
+				warnings.add(warnFileReadFailed, "Could not read the definition file. The indexed definition is included without a source window. Verify the current source before citing the line.")
+			} else {
+				window, _, staleDefinition = s.searchHitWindow(&defResult, content, budget.ContextBefore, budget.ContextAfter)
 			}
 		}
+		def := compoundSearchHit(defResult, window)
+		definition = &def
 	}
 
 	refOutput, err := s.SearchSymbolReferences(ctx, referenceInput)
@@ -203,7 +214,6 @@ func (s *Service) FindSymbolAndReferences(ctx context.Context, input FindSymbolA
 		return FindSymbolAndReferencesOutput{}, err
 	}
 
-	warnings := newWarningSet()
 	if definition == nil {
 		warnings.add(warnNoDefinitionFound, fmt.Sprintf("No definition found for symbol %q.", input.Symbol))
 	}
