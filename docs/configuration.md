@@ -32,8 +32,9 @@ opengrok-go-mcp setup https://opengrok.example.com/source --default-project plat
 | `--insecure-skip-tls-verify` | As `OPENGROK_MCP_INSECURE_SKIP_TLS_VERIFY=true`. Last resort |
 
 Each run replaces everything that was saved. To check the connection, `setup` uses only its
-arguments and `OPENGROK_MCP_API_TOKEN`; it ignores the other variables, which a client may not
-have.
+arguments and `OPENGROK_MCP_API_TOKEN`; it ignores the other `OPENGROK_MCP_*` variables, which
+a client may not have. If the connection uses a proxy from `HTTPS_PROXY` or `HTTP_PROXY`,
+`setup` says so: set that variable in each client too, because clients may not pass it on.
 
 **Logins are never saved.** If OpenGrok requires one, set `OPENGROK_MCP_API_TOKEN` in the
 environment of `setup`, and in the configuration of each client. An address that contains an

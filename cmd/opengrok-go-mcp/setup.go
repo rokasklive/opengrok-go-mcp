@@ -3,12 +3,14 @@
 package main
 
 import (
+	"bytes"
 	"cmp"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"log"
+	"net/http"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -138,9 +140,10 @@ func testConnection(server config.SavedServer) (config.Config, error) {
 		return cfg, err
 	}
 
-	// The outcome is reported below; the startup log would bury it.
+	// The startup log would bury the outcome, so it is shown only if needed.
+	var startupLog bytes.Buffer
 	logOutput := log.Writer()
-	log.SetOutput(io.Discard)
+	log.SetOutput(&startupLog)
 	defer log.SetOutput(logOutput)
 
 	client := opengrok.NewClient(cfg.OpenGrokAPIBaseURL, httpClient, opengrokOptions(cfg)...)
@@ -154,6 +157,10 @@ func testConnection(server config.SavedServer) (config.Config, error) {
 		return resolved, err
 	}
 
+	if strings.Contains(problem.Message, detailsInLog) {
+		_, _ = startupLog.WriteTo(logOutput)
+		problem.Message = strings.Replace(problem.Message, detailsInLog, "the lines above have the details", 1)
+	}
 	suggestion := strings.TrimSuffix(problem.Suggestion, retryWithoutRestart)
 	switch problem.Code {
 	case mcpserver.CodeAuthRequired:
@@ -208,6 +215,23 @@ func report(out io.Writer, server config.SavedServer, cfg config.Config, path st
 	if cfg.OpenGrokAuthHeader != "" {
 		fmt.Fprintln(out, "The login was not saved: set OPENGROK_MCP_API_TOKEN in the configuration of each client.")
 	}
+	if variable := proxyVariable(cfg.OpenGrokAPIBaseURL); variable != "" {
+		fmt.Fprintf(out, "This connection uses the proxy in %s. Clients may not pass that variable to the server: "+
+			"set it in the configuration of each client too.\n", variable)
+	}
+}
+
+// proxyVariable names the variable whose proxy is used for address, or returns
+// "" if none is. It does not return the proxy, whose address may hold a login.
+func proxyVariable(address string) string {
+	request, err := http.NewRequest(http.MethodGet, address, nil)
+	if err != nil {
+		return ""
+	}
+	if proxy, err := http.ProxyFromEnvironment(request); err != nil || proxy == nil {
+		return ""
+	}
+	return strings.ToUpper(request.URL.Scheme) + "_PROXY"
 }
 
 func listProjects(projects []string) string {

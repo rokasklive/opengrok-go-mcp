@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
@@ -174,6 +175,40 @@ func TestFailedSetupSaysWhatToChangeAndSavesNothing(t *testing.T) {
 				t.Errorf("a file was written: %v", err)
 			}
 		})
+	}
+}
+
+func TestSetupShowsTheLogItRefersTo(t *testing.T) {
+	setupHome(t)
+	logs := captureLog(t)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, r.URL.Path, http.StatusFound) // as a sign-in page without cookies does
+	}))
+	defer server.Close()
+	err := setup([]string{server.URL + "/source"}, &bytes.Buffer{})
+	if err == nil || !strings.Contains(err.Error(), "the lines above have the details") || !strings.Contains(logs.String(), "stopped after 10 redirects") {
+		t.Errorf("error = %v, log:\n%s", err, logs.String())
+	}
+}
+
+// Go reads the proxy variables once per process, so setup runs in a new one.
+func TestSetupMentionsTheProxy(t *testing.T) {
+	const address = "http://opengrok.invalid/source"
+	if os.Getenv("TEST_SETUP_PROXY") != "" {
+		if err := setup([]string{address}, os.Stdout); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	setupHome(t)
+	proxy := httptest.NewServer(http.HandlerFunc(workingOpenGrok))
+	defer proxy.Close()
+	command := exec.Command(os.Args[0], "-test.run=^TestSetupMentionsTheProxy$")
+	command.Env = append(os.Environ(), "TEST_SETUP_PROXY=1", "NO_PROXY=", "no_proxy=", "http_proxy=",
+		"HTTP_PROXY="+strings.Replace(proxy.URL, "://", "://jane:s3cret@", 1))
+	out, err := command.CombinedOutput()
+	if err != nil || !strings.Contains(string(out), "uses the proxy in HTTP_PROXY") || strings.Contains(string(out), "s3cret") {
+		t.Errorf("error = %v, output:\n%s", err, out)
 	}
 }
 

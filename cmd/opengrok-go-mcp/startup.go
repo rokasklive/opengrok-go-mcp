@@ -151,6 +151,8 @@ func connectionProblem(cfg config.Config, err error) error {
 	}
 }
 
+const detailsInLog = "the log of the MCP server has the details"
+
 // connectionFailure names the network error in err, or returns "" if OpenGrok
 // did answer.
 func connectionFailure(cfg config.Config, err error) string {
@@ -180,6 +182,6 @@ func connectionFailure(cfg config.Config, err error) string {
 	case errors.Is(err, http.ErrSchemeMismatch):
 		return "it answered with HTTP, so the address must start with http://, not https://"
 	default:
-		return "the connection failed; the log of the MCP server has the details"
+		return "the connection failed; " + detailsInLog
 	}
 }
