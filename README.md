@@ -247,10 +247,19 @@ MCP endpoint: `http://127.0.0.1:8765/mcp`
 
 If OpenGrok requires a login and no token is set, the tools return `AUTH_REQUIRED` until you set
 `OPENGROK_MCP_API_TOKEN` and restart the server.
-Add it next to `OPENGROK_MCP_BASE_URL`, with the word `Bearer` or `Basic` in front:
+Add it next to `OPENGROK_MCP_BASE_URL`, with the word `Bearer` or `Basic` in front. The setup
+commands above save that setting in `~/.claude.json` and `~/.codex/config.toml`.
+
+In JSON files, with a comma between the two lines:
 
 ```json
 "OPENGROK_MCP_API_TOKEN": "Bearer your-token"
+```
+
+In Codex's TOML file:
+
+```toml
+OPENGROK_MCP_API_TOKEN = "Bearer your-token"
 ```
 
 Do not commit a file that contains it.
