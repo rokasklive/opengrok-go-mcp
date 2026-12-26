@@ -145,6 +145,9 @@ func mapToolError(err error) ToolErrorBody {
 				"Resource not found at %s. Verify project and file_path from a search result, or narrow the query.",
 				status.Path,
 			)
+			if status.Path == "/list" {
+				message = "No such directory in this project. Pass a path relative to the project root, without the project name, or omit path to list the root."
+			}
 		case http.StatusBadRequest:
 			code = codeQueryParserFailed
 			message = fmt.Sprintf("OpenGrok could not parse the query sent to %s.", status.Path)

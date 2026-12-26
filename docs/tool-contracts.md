@@ -399,7 +399,8 @@ For hits flagged `attribution_uncertain`, `citation.url` is empty, and
 directory; subdirectories are not expanded. Every `path` is relative to the project root,
 such as `src/main.go`: pass it as the `file_path` to read, or as the `path` to list.
 `get_project_overview` uses the same form in `top_dirs` and `top_files`. Slashes around
-the requested `path` are ignored, so `/src/` lists `src`.
+the requested `path` are ignored, so `/src/` lists `src`. A missing directory fails with
+`FILE_NOT_FOUND`; a `path` that is a file gives an empty list.
 
 ## Truncation
 

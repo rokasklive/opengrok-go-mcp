@@ -246,6 +246,48 @@ func TestListFilesPopulatesPagination(t *testing.T) {
 	}
 }
 
+func TestListFilesAcceptsPathSpellings(t *testing.T) {
+	backend := &fakeBackend{fileEntries: []opengrok.FileEntry{{Path: "src/a.go"}, {Path: "src/b.go"}}}
+	service := NewService(testConfig(), backend)
+
+	first, err := service.ListFiles(context.Background(), ListFilesInput{Path: "src", PageSize: 1})
+	if err != nil || first.NextCursor == nil {
+		t.Fatalf("ListFiles(src) = %+v, %v, want a next page", first, err)
+	}
+	for _, spelling := range []string{"src", "src/", "/src/", "./src", "src//"} {
+		page, err := service.ListFiles(context.Background(), ListFilesInput{Path: spelling, Cursor: first.NextCursor})
+		if err != nil {
+			t.Errorf("ListFiles(%q) error = %v", spelling, err)
+			continue
+		}
+		if backend.fileListPath != "src" || page.Path != "src" || len(page.Files) != 1 || page.Files[0].Path != "src/b.go" {
+			t.Errorf("ListFiles(%q) asked for %q and returned %+v", spelling, backend.fileListPath, page)
+		}
+	}
+	for _, root := range []string{"", ".", "/", "./"} {
+		if _, err := service.ListFiles(context.Background(), ListFilesInput{Path: root}); err != nil || backend.fileListPath != "" {
+			t.Errorf("ListFiles(%q) asked for %q, error = %v, want the root", root, backend.fileListPath, err)
+		}
+	}
+	// The client refuses these, so they must reach it as they are.
+	for _, outside := range []string{"../infra", "src/../../infra"} {
+		if _, err := service.ListFiles(context.Background(), ListFilesInput{Path: outside}); err != nil || backend.fileListPath != "../infra" {
+			t.Errorf("ListFiles(%q) asked for %q, error = %v", outside, backend.fileListPath, err)
+		}
+	}
+}
+
+func TestListFilesMissingDirectoryExplainsPath(t *testing.T) {
+	service := NewService(testConfig(), &fakeBackend{
+		fileListErr: &opengrok.StatusError{Code: 404, Status: "404 Not Found", Path: "/list"},
+	})
+	_, err := service.ListFiles(context.Background(), ListFilesInput{Path: "platform/src"})
+	body := mapToolError(err)
+	if body.ErrorCode != codeFileNotFound || !strings.Contains(body.Message, "without the project name") {
+		t.Errorf("error = %+v, want %s that explains the path", body, codeFileNotFound)
+	}
+}
+
 func TestProjectOverviewReportsBackendTruncation(t *testing.T) {
 	backend := &fakeBackend{
 		fileEntries:       []opengrok.FileEntry{{Path: "src/main.go"}},
