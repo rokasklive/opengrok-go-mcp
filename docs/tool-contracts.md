@@ -39,7 +39,7 @@ precedence over `allow_all_projects`. Without an explicit scope or all-projects
 opt-in, search uses the configured default project when available. Without a
 default, search returns `PROJECT_REQUIRED` unless
 `OPENGROK_MCP_PROJECT_REQUIRED=false` permits an unscoped search. The error lists up to 50
-known projects, and if there are more or none, how to list them.
+known projects, and if there are more, how to list them.
 
 When the startup-resolved allowlist is non-empty (`configured`, `api`, or
 `scraped` source), explicitly naming a project outside that list returns

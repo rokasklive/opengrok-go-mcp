@@ -10,7 +10,10 @@ unknown project, the error suggested the default project `""` when none was set.
 ## Requirements
 
 - **FR-001** `PROJECT_REQUIRED` and `UNKNOWN_PROJECT` list up to 50 known projects.
-- **FR-002** If there are more, or none are known, they say how to list projects on the active
-  surface. They name no tool if projects cannot be listed.
+- **FR-002** If there are more, they say how to list projects on the active surface, with a
+  call that works as written. If none are known, listing returns nothing, so they say to ask
+  the user.
 - **FR-003** The default project is mentioned only if it is set.
-- **FR-004** The error codes do not change.
+- **FR-004** `PROJECT_REQUIRED` also names `projects`, because cross-project references do not
+  accept `project`.
+- **FR-005** The error codes do not change.

@@ -228,10 +228,10 @@ Multiple tools return paginated results via a `next_cursor` field.
 { "operation": "code", "project": "platform", "query": "validateEmail", "page_size": 20, "cursor": "eyJvZmZzZXQiOjIwfQ.Kd7..." }
 ```
 
-The same pattern applies to `list_projects`, `list_files`, `read_file` (full
-mode), and all search tools.
+The same pattern applies to all searches and lists, and to reading a long file.
 
-**When `/projects/indexed` is restricted:** call `list_projects` first. By default
+**When `/projects/indexed` is restricted:** call `opengrok_projects` with
+`operation=list` (`list_projects` in full mode) first. By default
 the server scrapes the web UI project picker at startup unless
 `OPENGROK_MCP_DISABLE_PROJECT_SCRAPE=true`. The result is a startup snapshot —
 restart the server after projects change on the OpenGrok instance.
@@ -311,18 +311,19 @@ bare regex like `class.*extends`.
 
 Two-step workflow:
 
-1. **Scope with OpenGrok.** Use `list_symbols(kind="class", path_prefix=...)`,
-   `search_symbol_definitions`, or an exact-phrase text search such as
+1. **Scope with OpenGrok.** Use `opengrok_symbols` with `operation=list`, `kind` and
+   `path_prefix`, or with `operation=definitions` (`list_symbols` and
+   `search_symbol_definitions` in full mode), or an exact-phrase text search such as
    `"extends BaseController"` to locate candidate files. Regex requires
-   slash-delimited Lucene syntax (`/.../`) where supported. Read
-   `has_more` / `total_pages` to know whether you've seen everything; when a
+   slash-delimited Lucene syntax (`/.../`) where supported. Follow
+   `next_cursor` until `has_more` is false to see everything; when a
    `kind` filter is active, remember `total_hits` is the pre-filter count.
 2. **Match precisely with a local AST tool.** Run ast-grep (or similar) scoped to
    the paths from step 1, e.g. `class $NAME extends BaseController`.
 
 This replaces the "search → truncated output → shell grep → cross-reference →
-repeat" loop with two deterministic calls. `search_implementations` remains
-best-effort (textual references, not semantic implementers) for the same reason.
+repeat" loop with two deterministic calls. `operation=implementations`
+(`search_implementations` in full mode) remains best-effort (textual references, not semantic implementers) for the same reason.
 
 ---
 
