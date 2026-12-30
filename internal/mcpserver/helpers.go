@@ -76,7 +76,7 @@ func (s *Service) resolveProjects(project string, projects []string, allowAllPro
 	default:
 		return nil, &Error{
 			Code:    codeProjectRequired,
-			Message: "No project selected. Pass project or call list_projects first.",
+			Message: "No project selected. Pass project." + s.knownProjects(),
 		}
 	}
 }
@@ -94,19 +94,51 @@ func (s *Service) validateConfiguredProjects(projects []string) error {
 		if allowed[project] {
 			continue
 		}
+		defaultHint := ""
+		if s.cfg.DefaultProject != "" {
+			defaultHint = fmt.Sprintf(" Omit project to use the default project %q.", s.cfg.DefaultProject)
+		}
 		return &Error{
 			Code: codeUnknownProject,
 			Message: fmt.Sprintf(
-				"Unknown OpenGrok project %q. Resolved OpenGrok projects (source=%s): %s. Omit project to use the default project %q. The project list is a startup snapshot — restart the server after OpenGrok adds or removes projects.",
+				"Unknown OpenGrok project %q.%s%s The project list is a startup snapshot — restart the server after OpenGrok adds or removes projects.",
 				project,
-				projectSourceLabel(s.cfg.ProjectSource),
-				strings.Join(s.cfg.Projects, ", "),
-				s.cfg.DefaultProject,
+				s.knownProjects(),
+				defaultHint,
 			),
 		}
 	}
 
 	return nil
+}
+
+// maxProjectsInError caps the project names in an error message.
+const maxProjectsInError = 50
+
+// knownProjects lists the projects for an error message, and says how to list
+// them on this tool surface if they are unknown or do not all fit.
+func (s *Service) knownProjects() string {
+	projects := s.cfg.Projects
+	known := ""
+	if len(projects) > 0 {
+		shown := projects[:min(len(projects), maxProjectsInError)]
+		known = fmt.Sprintf(" Known projects (source=%s): %s", projectSourceLabel(s.cfg.ProjectSource), strings.Join(shown, ", "))
+		if len(shown) == len(projects) {
+			return known + "."
+		}
+		known += fmt.Sprintf(" and %d more.", len(projects)-len(shown))
+	}
+	if !s.cfg.Capabilities.ListProjects {
+		return known
+	}
+	switch s.cfg.ToolSurface {
+	case config.ToolSurfaceCompact:
+		return known + " List all projects with opengrok_projects, operation=list."
+	case config.ToolSurfaceGateway:
+		return known + " List all projects with opengrok_call, operation=projects.list."
+	default:
+		return known + " List all projects with list_projects."
+	}
 }
 
 func projectSourceLabel(source string) string {

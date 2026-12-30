@@ -489,3 +489,48 @@ func TestListProjectsForgedPageSizeCursorDoesNotPanic(t *testing.T) {
 		t.Fatal("NextCursor is nil, want a cursor for the remaining projects")
 	}
 }
+
+func TestProjectErrorsFitTheSurface(t *testing.T) {
+	many := make([]string, maxProjectsInError+2)
+	for i := range many {
+		many[i] = fmt.Sprintf("p%d", i)
+	}
+	tools := map[string]string{
+		config.ToolSurfaceFull:    "with list_projects.",
+		config.ToolSurfaceCompact: "with opengrok_projects, operation=list.",
+		config.ToolSurfaceGateway: "with opengrok_call, operation=projects.list.",
+	}
+	for surface, tool := range tools {
+		for name, tt := range map[string]struct {
+			projects       []string
+			def, project   string
+			listing        bool
+			want, unwanted []string
+		}{
+			"none selected":           {[]string{"a", "b"}, "", "", true, []string{"Pass project", "a, b."}, []string{"List all", "default"}},
+			"none selected, many":     {many, "", "", true, []string{"p49 and 2 more.", tool}, []string{"p50"}},
+			"none selected, unknown":  {nil, "", "", true, []string{tool}, []string{"Known projects"}},
+			"no tool to list them":    {many, "", "", false, []string{"and 2 more."}, []string{"List all"}},
+			"unknown project":         {[]string{"a", "b"}, "", "x", true, []string{`"x"`, "a, b."}, []string{"default"}},
+			"unknown, with a default": {[]string{"a", "b"}, "a", "x", true, []string{"a, b.", `default project "a"`}, nil},
+		} {
+			cfg := testConfig()
+			cfg.ToolSurface, cfg.Projects, cfg.DefaultProject = surface, tt.projects, tt.def
+			cfg.Capabilities.ListProjects = tt.listing
+			_, err := NewService(cfg, &fakeBackend{}).resolveProjects(tt.project, nil, false)
+			if err == nil {
+				t.Fatalf("%s, %s: no error", surface, name)
+			}
+			for _, want := range tt.want {
+				if !strings.Contains(err.Error(), want) {
+					t.Errorf("%s, %s: %q lacks %q", surface, name, err, want)
+				}
+			}
+			for _, unwanted := range tt.unwanted {
+				if strings.Contains(err.Error(), unwanted) {
+					t.Errorf("%s, %s: %q contains %q", surface, name, err, unwanted)
+				}
+			}
+		}
+	}
+}

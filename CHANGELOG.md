@@ -39,6 +39,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- Project errors name a tool that exists on the active surface and list up to 50 known
+  projects. They mention a default project only if one is set (#84).
+- The examples in the usage guide work. Before, some were rejected or found nothing (#88).
 - Symbol lists return at most `page_size` symbols. Before, they returned every symbol of up to
   `page_size` files. The rest follow through `next_cursor`, with a `PAGE_SIZE_TRUNCATED`
   warning, so a list without `page_size` can take more calls.
