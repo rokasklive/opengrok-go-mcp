@@ -381,13 +381,15 @@ func detectCapabilities(
 		logCapability(logf, "list_symbols", true, "enabled via search_symbol_definitions")
 	}
 
+	// Rejected credentials on these two must not stop the tools that work.
+	optional := opengrok.BackgroundRead(ctx)
 	probeFile := findProbeFile(ctx, backend, cfg, probeProjects)
 	caps.FileOutline = probeFileEndpoint(logf, "get_file_outline", probeFile, anyAuthedProbeSucceeded, func(project, path string) error {
-		_, err := backend.FileDefinitions(ctx, project, path)
+		_, err := backend.FileDefinitions(optional, project, path)
 		return err
 	})
 	caps.FileHistory = probeFileEndpoint(logf, "get_file_history", probeFile, anyAuthedProbeSucceeded, func(project, path string) error {
-		_, err := backend.History(ctx, project, path, 0, 1)
+		_, err := backend.History(optional, project, path, 0, 1)
 		return err
 	})
 

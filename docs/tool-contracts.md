@@ -529,6 +529,9 @@ Examples:
 - If `OPENGROK_MCP_PROBE_FILE` is not configured, the server uses a configured
   web fallback URL to establish the capability; actual failures surface on the
   first real read.
+- The outline and history operations are checked on their own. Rejected credentials there
+  hide only them. If the checked file no longer exists they are hidden too; set
+  `OPENGROK_MCP_PROBE_FILE` to a file that does.
 - Gateway mode (`OPENGROK_MCP_TOOL_SURFACE=gateway`) is experimental; its
   manifest and operation names may change before 1.0.
 

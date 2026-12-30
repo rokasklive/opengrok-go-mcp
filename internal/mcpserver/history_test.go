@@ -54,6 +54,9 @@ func TestAuthorName(t *testing.T) {
 		"Ada Example <ada@example.com>": "Ada Example",
 		"<ada@example.com>":             "ada",
 		"ada@example.com":               "ada",
+		"Ada Example (ada@example.com)": "Ada Example",
+		"Ada Example ada@example.com":   "Ada Example",
+		"Ada @ Home":                    "Ada @ Home",
 		"ada":                           "ada",
 		"":                              "",
 	} {

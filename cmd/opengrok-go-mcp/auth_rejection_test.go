@@ -105,3 +105,35 @@ func TestStartupKeepsFallbacksForEndpointOnly401(t *testing.T) {
 		t.Fatalf("project source = %s, caps = %+v; want the web-UI fallback and search enabled", cfg.ProjectSource, caps)
 	}
 }
+
+// The checks of optional operations must not stop the tools that work.
+func TestRejectedFileChecksKeepSearch(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/v1/file/defs", "/api/v1/history":
+			w.Header().Set("WWW-Authenticate", `Basic realm="files"`)
+			http.Error(w, "Unauthorized", http.StatusUnauthorized)
+		case "/api/v1/search":
+			_, _ = w.Write([]byte(`{"resultCount":1,"results":{"/platform/a.go":[{"line":"x","lineNumber":"1"}]}}`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer server.Close()
+
+	cfg := authTestConfig(server.URL)
+	cfg.DefaultProject = "platform"
+	cfg.ProbeFile = "platform/a.go"
+	client := opengrok.NewClient(cfg.OpenGrokAPIBaseURL, server.Client(), opengrokOptions(cfg)...)
+
+	caps, err := detectCapabilities(context.Background(), client, cfg, func(string, ...any) {})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if caps.FileOutline || caps.FileHistory || !caps.SearchCode {
+		t.Errorf("caps = %+v, want search without outline and history", caps)
+	}
+	if client.AuthRejection() != nil {
+		t.Errorf("AuthRejection() = %v, want nil", client.AuthRejection())
+	}
+}

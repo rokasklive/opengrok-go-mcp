@@ -25,6 +25,9 @@ change before a stable release.
   cannot page beyond that cap. The entries of a directory with more are only
   partly reachable; list its subdirectories by `path`, or use a path search.
 
+- **`.git` is left out of listings.** OpenGrok lists this directory but does not index it, so
+  `list_files` and `get_project_overview` skip it.
+
 - **Project overviews of large projects are partial.** OpenGrok lists one directory per
   request, so `get_project_overview` reads at most 200 directories below the root, for at
   most 5 seconds. `OPENGROK_MCP_CONTEXT_FETCH_CONCURRENCY` sets how many it reads at once.

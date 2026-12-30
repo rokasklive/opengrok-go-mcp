@@ -28,6 +28,8 @@ var (
 	annotationDate    = regexp.MustCompile(`\ndate: ([^\n]+)\s*$`)
 
 	emailInBrackets = regexp.MustCompile(`\s*<[^<>\s]+@[^<>\s]+>`)
+	// An author field has no other use for a word with an @ inside.
+	emailInAuthor = regexp.MustCompile(`\S+@\S+`)
 )
 
 // annotate adds the revisions that last changed the lines in output. A failure
@@ -97,13 +99,13 @@ func lineAnnotation(line opengrok.AnnotatedLine) LineAnnotation {
 	return a
 }
 
-// authorName returns the author without the email address.
+// authorName returns the author without the email address, or the part before the
+// @ if there is nothing else.
 func authorName(author string) string {
-	name := strings.TrimSpace(withoutEmails(author))
-	if name == "" {
-		name = strings.Trim(author, " <>")
+	if name := strings.TrimSpace(emailInAuthor.ReplaceAllString(author, "")); name != "" {
+		return name
 	}
-	name, _, _ = strings.Cut(name, "@")
+	name, _, _ := strings.Cut(strings.Trim(author, " <>()"), "@")
 	return name
 }
 

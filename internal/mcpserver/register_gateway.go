@@ -242,7 +242,7 @@ func buildGatewayRegistry(service *Service, cfg config.Config) map[string]gatewa
 		registry["compound.find_symbol_and_references"] = gatewayOperation{
 			Manifest: GatewayOperation{
 				Name:        "compound.find_symbol_and_references",
-				Description: joinDescriptionParts("Find a symbol's definition and its paginated references in a single call.", staleCitationHint+".", compactClaimSlot("Nature", natureClaimID), compactClaimSlot("Unsupported and pitfalls", "inheritance", "call-graph")),
+				Description: joinDescriptionParts("Find a symbol's first definition and its paginated references in a single call, and where other definitions are.", staleCitationHint+".", compactClaimSlot("Nature", natureClaimID), compactClaimSlot("Unsupported and pitfalls", "inheritance", "call-graph")),
 			},
 			Call: func(ctx context.Context, raw json.RawMessage) (any, error) {
 				var input FindSymbolAndReferencesInput

@@ -163,13 +163,13 @@ func gatedCapabilities(cfg config.Config) []config.GatedCapability {
 			name:        "FileOutline",
 			enabled:     cfg.Capabilities.FileOutline,
 			reason:      "PROBE_FAILED",
-			remediation: "Verify access to OpenGrok /file/defs. Set OPENGROK_MCP_API_TOKEN if auth is required and restart.",
+			remediation: "Verify access to OpenGrok /file/defs. Set OPENGROK_MCP_API_TOKEN if auth is required, or OPENGROK_MCP_PROBE_FILE to an indexed project/path if the checked file no longer exists, and restart.",
 		},
 		{
 			name:        "FileHistory",
 			enabled:     cfg.Capabilities.FileHistory,
 			reason:      "PROBE_FAILED",
-			remediation: "Verify access to OpenGrok /history. Set OPENGROK_MCP_API_TOKEN if auth is required and restart.",
+			remediation: "Verify access to OpenGrok /history. Set OPENGROK_MCP_API_TOKEN if auth is required, or OPENGROK_MCP_PROBE_FILE to an indexed project/path if the checked file no longer exists, and restart.",
 		},
 		{
 			name:        "ListFiles",

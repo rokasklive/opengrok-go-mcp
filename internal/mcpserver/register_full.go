@@ -91,7 +91,7 @@ func registerFullTools(server *mcp.Server, coercer *scalarCoercer, service *Serv
 		addTool(server, coercer, &mcp.Tool{
 			Name: "find_symbol_and_references",
 			Description: joinDescriptionParts(
-				"Find a symbol's definition and its paginated references in a single call. Pass a bare symbol name such as PaymentProcessor.",
+				"Find a symbol's first definition and its paginated references in a single call, and where other definitions are. Pass a bare symbol name such as PaymentProcessor.",
 				staleCitationHint+".",
 				compactClaimSlot("Nature", natureClaimID),
 				compactClaimSlot("Unsupported and pitfalls", "inheritance", "call-graph"),
