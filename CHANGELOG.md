@@ -106,6 +106,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `top_files`, which were always empty, are filled in. Slashes around the requested path
   are ignored, and one that leaves the project fails with `INVALID_FILE_PATH` (#67).
 
+- Listing symbols returns the `name` of each symbol, and `kind=func` finds functions with
+  parameters, which were listed as `argument`. `func` and `function` match each other, and
+  `method` matches OpenGrok's `method in Engine`. This takes one more request to OpenGrok
+  per file on the page, unless `symbol` is a plain name. If definitions cannot be read, the
+  new warning `SYMBOL_NAMES_UNAVAILABLE` says so (#64).
 - The project overview counts the files, directories and languages of the whole project,
   not only of its root directory. It reads up to 200 directories, for at most 5 seconds,
   which means one request to OpenGrok for each; beyond that the counts are minimums, with

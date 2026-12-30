@@ -125,7 +125,7 @@ they may be minimums: `truncated` is then true and a warning says what was not r
 
 Gives you a bird's-eye view of the API surface. Use `kind=class` for class
 hierarchies, `kind=function` for utility modules, `kind=method` for API
-handlers.
+handlers. Kinds differ by language: Go methods are `function` too.
 
 Set `include_snippets=false` for broad sweeps to reduce token cost.
 

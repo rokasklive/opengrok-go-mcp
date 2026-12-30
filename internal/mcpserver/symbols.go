@@ -5,10 +5,34 @@ package mcpserver
 import (
 	"context"
 	"fmt"
+	"path"
+	"regexp"
+	"slices"
+	"strings"
+	"time"
 
 	"github.com/rokasklive/opengrok-go-mcp/internal/cursor"
 	"github.com/rokasklive/opengrok-go-mcp/internal/opengrok"
 )
+
+// Naming the symbols on a page needs one request per file, so it reads a
+// limited number of them for a limited time.
+const (
+	maxSymbolFiles    = 100
+	symbolNameTimeout = 5 * time.Second
+)
+
+var (
+	plainSymbol    = regexp.MustCompile(`^[\p{L}_$][\p{L}\p{N}_$]*$`)
+	wildcardSymbol = regexp.MustCompile(`^[\p{L}\p{N}_$*?]+$`)
+)
+
+type namedSymbol struct {
+	hit             opengrok.Hit
+	name            string
+	kind            string
+	argumentOfOther bool // an argument on a line that also defines something else
+}
 
 func (s *Service) ListSymbols(ctx context.Context, input ListSymbolsInput) (ListSymbolsOutput, error) {
 	projects, err := s.resolveSearchProjects(input.Project, input.Projects, false)
@@ -58,32 +82,31 @@ func (s *Service) ListSymbols(ctx context.Context, input ListSymbolsInput) (List
 		return ListSymbolsOutput{Symbols: []SymbolItem{}}, fmt.Errorf("list symbols: %w", err)
 	}
 
-	hits := result.Hits
-	if input.Kind != "" {
-		filtered := make([]opengrok.Hit, 0, len(hits))
-		for _, h := range hits {
-			if h.Tag == input.Kind {
-				filtered = append(filtered, h)
-			}
-		}
-		hits = filtered
+	named, unnamed := s.nameSymbols(ctx, query, project, result.Hits)
+	if err := ctx.Err(); err != nil {
+		return ListSymbolsOutput{Symbols: []SymbolItem{}}, fmt.Errorf("list symbols: %w", err)
 	}
 
 	includeSnippets := input.IncludeSnippets == nil || *input.IncludeSnippets
 	includeLinks := s.includeLinks(input.IncludeLinks)
 
-	symbols := make([]SymbolItem, 0, len(hits))
-	for _, h := range hits {
-		hitProject := h.Project
-		if hitProject == "" {
-			hitProject = project
+	symbols := make([]SymbolItem, 0, len(named))
+	for _, symbol := range named {
+		if input.Kind != "" && !sameKind(symbol.kind, input.Kind) {
+			continue
 		}
-		fileLinks := s.links.File(hitProject, h.FilePath, h.LineNumber)
+		// The parameters of a function are definitions on its line too.
+		if input.Kind == "" && symbol.argumentOfOther {
+			continue
+		}
+		h := symbol.hit
+		fileLinks := s.links.File(h.Project, h.FilePath, h.LineNumber)
 
 		item := SymbolItem{
-			Project:     hitProject,
+			Name:        symbol.name,
+			Project:     h.Project,
 			FilePath:    h.FilePath,
-			Kind:        h.Tag,
+			Kind:        symbol.kind,
 			LineNumber:  h.LineNumber,
 			ResourceURI: fileLinks.ResourceURI,
 		}
@@ -122,7 +145,14 @@ func (s *Service) ListSymbols(ctx context.Context, input ListSymbolsInput) (List
 	if input.Kind != "" && nextCursor != nil {
 		warnings.add(warnKindFilterPageLocal, fmt.Sprintf(
 			"total_hits (%d) counts all definitions before the %q kind filter; OpenGrok cannot filter by ctags kind server-side, so the global count of %q definitions across pages is unknown. This page contains %d matching %q definitions. Narrow with path_prefix to enumerate fully.",
-			result.TotalHits, input.Kind, input.Kind, len(hits), input.Kind,
+			result.TotalHits, input.Kind, input.Kind, len(symbols), input.Kind,
+		))
+	}
+
+	if unnamed > 0 {
+		warnings.add(warnSymbolNamesMissing, fmt.Sprintf(
+			"The definitions of some files could not be read, so %d matching lines have no symbol name. Their kind is a guess: a function with parameters may be listed as argument, and a kind filter may miss it. Use a smaller page_size or a narrower path_prefix, or read the file.",
+			unnamed,
 		))
 	}
 
@@ -137,4 +167,96 @@ func (s *Service) ListSymbols(ctx context.Context, input ListSymbolsInput) (List
 		out.TotalHitsScope = "pre_kind_filter"
 	}
 	return out, nil
+}
+
+// nameSymbols returns the symbols that query matches on the lines of hits, and
+// the number of hits whose definitions are unknown. A search result has no
+// symbol name and only one kind per line, which for a function with parameters
+// is that of a parameter. The definitions of the file have both.
+func (s *Service) nameSymbols(ctx context.Context, query string, project string, hits []opengrok.Hit) (symbols []namedSymbol, unnamed int) {
+	hits = slices.Clone(hits)
+	var files []fileKey
+	index := map[fileKey]int{}
+	for i := range hits {
+		if hits[i].Project == "" {
+			hits[i].Project = project
+		}
+		// The project is a guess, and its file may be a different one.
+		if hits[i].AttributionUncertain {
+			continue
+		}
+		key := fileKey{project: hits[i].Project, filePath: hits[i].FilePath}
+		if _, ok := index[key]; !ok {
+			index[key] = len(files)
+			files = append(files, key)
+		}
+	}
+
+	// A search for one name returns the kind of that symbol.
+	if plainSymbol.MatchString(query) {
+		for _, h := range hits {
+			symbols = append(symbols, namedSymbol{hit: h, name: query, kind: h.Tag})
+		}
+		return symbols, 0
+	}
+
+	ctx, cancel := context.WithTimeout(opengrok.BackgroundRead(ctx), symbolNameTimeout)
+	defer cancel()
+	definitions := make([]map[int][]opengrok.Definition, len(files))
+	s.fetchEach(min(len(files), maxSymbolFiles), func(i int) {
+		if ctx.Err() != nil {
+			return
+		}
+		found, err := s.backend.FileDefinitions(ctx, files[i].project, files[i].filePath)
+		if err != nil {
+			return
+		}
+		definitions[i] = map[int][]opengrok.Definition{}
+		for _, d := range found {
+			definitions[i][d.Line] = append(definitions[i][d.Line], d)
+		}
+	})
+
+	for _, h := range hits {
+		var onLine []opengrok.Definition
+		if !h.AttributionUncertain {
+			onLine = definitions[index[fileKey{project: h.Project, filePath: h.FilePath}]][h.LineNumber]
+		}
+		if len(onLine) == 0 {
+			unnamed++
+			symbols = append(symbols, namedSymbol{hit: h, kind: h.Tag})
+			continue
+		}
+		matching := onLine
+		if wildcardSymbol.MatchString(query) {
+			matching = slices.DeleteFunc(slices.Clone(onLine), func(d opengrok.Definition) bool {
+				ok, _ := path.Match(query, d.Symbol)
+				return !ok
+			})
+			if len(matching) == 0 {
+				matching = onLine
+			}
+		}
+		hasOther := slices.ContainsFunc(matching, func(d opengrok.Definition) bool { return d.Type != "argument" })
+		for _, d := range matching {
+			symbols = append(symbols, namedSymbol{
+				hit: h, name: d.Symbol, kind: d.Type,
+				argumentOfOther: hasOther && d.Type == "argument",
+			})
+		}
+	}
+	return symbols, unnamed
+}
+
+// sameKind compares ctags kinds. OpenGrok adds the scope to some, as in
+// "method in Engine", and languages differ in how they spell function.
+func sameKind(kind, want string) bool {
+	normalize := func(kind string) string {
+		kind, _, _ = strings.Cut(kind, " in ")
+		if kind == "function" {
+			return "func"
+		}
+		return kind
+	}
+	return kind == want || normalize(kind) == normalize(want)
 }

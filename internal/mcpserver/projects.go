@@ -9,8 +9,6 @@ import (
 	"slices"
 	"sort"
 	"strings"
-	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/rokasklive/opengrok-go-mcp/internal/cursor"
@@ -378,19 +376,12 @@ func (s *Service) listNested(ctx context.Context, project string, root []opengro
 		left -= take
 
 		listings := make([]listing, take)
-		var next atomic.Int64
-		var wg sync.WaitGroup
-		for range min(s.contextFetchConcurrency(), take) {
-			wg.Go(func() {
-				for i := int(next.Add(1)) - 1; i < take; i = int(next.Add(1)) - 1 {
-					l := &listings[i]
-					if l.err = ctx.Err(); l.err == nil {
-						l.entries, l.truncated, l.err = listFilesWithMetadata(ctx, s.backend, project, dirs[i])
-					}
-				}
-			})
-		}
-		wg.Wait()
+		s.fetchEach(take, func(i int) {
+			l := &listings[i]
+			if l.err = ctx.Err(); l.err == nil {
+				l.entries, l.truncated, l.err = listFilesWithMetadata(ctx, s.backend, project, dirs[i])
+			}
+		})
 
 		level = nil
 		for _, l := range listings {

@@ -1,0 +1,42 @@
+[
+  {
+    "signature": null,
+    "lineEnd": 27,
+    "lineStart": 8,
+    "symbol": "com.example.billing",
+    "type": "package",
+    "text": "package com.example.billing;",
+    "line": 2,
+    "namespace": null
+  },
+  {
+    "signature": null,
+    "lineEnd": 29,
+    "lineStart": 13,
+    "symbol": "PaymentProcessor",
+    "type": "class",
+    "text": "public class PaymentProcessor implements Processor {",
+    "line": 5,
+    "namespace": null
+  },
+  {
+    "signature": "(Order order)",
+    "lineEnd": 23,
+    "lineStart": 16,
+    "symbol": "process",
+    "type": "method in PaymentProcessor",
+    "text": "public void process(Order order) {",
+    "line": 6,
+    "namespace": "PaymentProcessor"
+  },
+  {
+    "signature": "(Order order)",
+    "lineEnd": 35,
+    "lineStart": 24,
+    "symbol": "order",
+    "type": "argument",
+    "text": "process(Order order)",
+    "line": 6,
+    "namespace": null
+  }
+]

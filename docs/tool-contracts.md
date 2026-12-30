@@ -112,6 +112,18 @@ agent-success gate.
   this and `total_hits` are different units and need not agree. OpenGrok reports
   no global line count, so there is no global counterpart to this field.
 
+**Symbols from `list_symbols`** carry the `name`, `kind` and `line_number` of each
+definition. The search result has only one kind per line and no name, so the server reads
+the definitions of each file on the page from `/file/defs`: one request per file, for at
+most 100 files and 5 seconds. A plain `symbol` such as `Engine` needs no extra request.
+Where definitions cannot be read, or the project of a hit is uncertain, `name` is missing, `kind` is a guess, and
+`SYMBOL_NAMES_UNAVAILABLE` says how many lines are affected. A function's parameters are
+listed only with `kind=argument`, or if they are on a line of their own.
+
+`kind` takes the ctags kinds, which differ by language: a Go method is a `func`, a Java
+method is a `method`. `func` and `function` match each other. The scope that OpenGrok adds
+is ignored, so `method` matches `method in Engine`.
+
 When `list_symbols` is called with `kind` set, the response also includes:
 
 - `kind_filter_active` (boolean, `true`) — kind filtering was applied page-locally.
@@ -267,6 +279,7 @@ should be interpreted.
 | `HIGH_HIT_COUNT` | `total_hits` above advisory threshold |
 | `SORT_UNSUPPORTED` | OpenGrok did not sort a test search at startup; sorting needs 1.14.5 or later. With `sort=date` the results are in relevance order. With `sort=path` they are sorted only within each page. |
 | `KIND_FILTER_PAGE_LOCAL` | `list_symbols` kind filter applied page-locally |
+| `SYMBOL_NAMES_UNAVAILABLE` | Definitions of some files could not be read, so their lines in `list_symbols` have no `name` and may have the wrong `kind` |
 | `LARGE_SYMBOL_LIST` | Large definition set; narrowing advised |
 | `FILE_LIST_TRUNCATED` | A listing hit the 5,000-entry `/list` cap, or a project overview did not read every directory or left out top-level entries |
 | `FILE_READ_FAILED` | A compound read keeps the indexed hit without a source window. The warning counts unreadable files once each. If phrase lookup failed, the hit keeps `line_number` 0. |
