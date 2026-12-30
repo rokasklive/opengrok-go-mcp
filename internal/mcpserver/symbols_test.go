@@ -4,9 +4,11 @@ package mcpserver
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/rokasklive/opengrok-go-mcp/internal/cache"
@@ -318,5 +320,44 @@ func TestListSymbolsLimitsDefinitionRequests(t *testing.T) {
 	}
 	if n := backend.defsCallCount.Load(); n != maxSymbolFiles {
 		t.Errorf("requests = %d, want %d for both calls", n, maxSymbolFiles)
+	}
+}
+
+func TestListSymbolsStopsNamingAfterTimeout(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		backend := symbolBackend()
+		backend.defsBlock = true
+		start := time.Now()
+		output, err := NewService(testConfig(), backend).ListSymbols(context.Background(), ListSymbolsInput{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if elapsed := time.Since(start); elapsed != symbolNameTimeout {
+			t.Errorf("took %s, want %s", elapsed, symbolNameTimeout)
+		}
+		if len(output.Symbols) != 3 || len(output.Warnings) != 1 {
+			t.Errorf("symbols = %+v, warnings = %+v, want 3 unnamed symbols and a warning", output.Symbols, output.Warnings)
+		}
+
+		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+		defer cancel()
+		if _, err := NewService(testConfig(), backend).ListSymbols(ctx, ListSymbolsInput{}); !errors.Is(err, context.DeadlineExceeded) {
+			t.Errorf("error = %v, want the caller's deadline", err)
+		}
+	})
+}
+
+func TestListSymbolsDoesNotNameUncertainHits(t *testing.T) {
+	backend := symbolBackend()
+	backend.searchResult.Hits = []opengrok.Hit{
+		{FilePath: "a.go", LineNumber: 1, Tag: "argument", AttributionUncertain: true},
+		{Project: "platform", FilePath: "a.go", LineNumber: 1, Tag: "argument"},
+	}
+	output, err := NewService(testConfig(), backend).ListSymbols(context.Background(), ListSymbolsInput{Projects: []string{"platform", "infra"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(output.Symbols) != 2 || output.Symbols[0].Name != "" || output.Symbols[1].Name != "Parse" || len(output.Warnings) != 1 {
+		t.Errorf("symbols = %+v, warnings = %+v, want only the second named", output.Symbols, output.Warnings)
 	}
 }

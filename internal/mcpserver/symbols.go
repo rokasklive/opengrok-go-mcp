@@ -181,6 +181,10 @@ func (s *Service) nameSymbols(ctx context.Context, query string, project string,
 		if hits[i].Project == "" {
 			hits[i].Project = project
 		}
+		// The project is a guess, and its file may be a different one.
+		if hits[i].AttributionUncertain {
+			continue
+		}
 		key := fileKey{project: hits[i].Project, filePath: hits[i].FilePath}
 		if _, ok := index[key]; !ok {
 			index[key] = len(files)
@@ -214,7 +218,10 @@ func (s *Service) nameSymbols(ctx context.Context, query string, project string,
 	})
 
 	for _, h := range hits {
-		onLine := definitions[index[fileKey{project: h.Project, filePath: h.FilePath}]][h.LineNumber]
+		var onLine []opengrok.Definition
+		if !h.AttributionUncertain {
+			onLine = definitions[index[fileKey{project: h.Project, filePath: h.FilePath}]][h.LineNumber]
+		}
 		if len(onLine) == 0 {
 			unnamed++
 			symbols = append(symbols, namedSymbol{hit: h, kind: h.Tag})

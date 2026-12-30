@@ -33,6 +33,7 @@ type fakeBackend struct {
 
 	definitions   map[string][]opengrok.Definition // key: "project:filePath"; a file without an entry fails
 	defsCallCount atomic.Int64
+	defsBlock     bool // wait for the deadline
 
 	fileEntries       []opengrok.FileEntry
 	fileListProject   string
@@ -82,8 +83,12 @@ func (b *fakeBackend) FileContent(_ context.Context, project string, filePath st
 	return b.fileContent, nil
 }
 
-func (b *fakeBackend) FileDefinitions(_ context.Context, project string, filePath string) ([]opengrok.Definition, error) {
+func (b *fakeBackend) FileDefinitions(ctx context.Context, project string, filePath string) ([]opengrok.Definition, error) {
 	b.defsCallCount.Add(1)
+	if b.defsBlock {
+		<-ctx.Done()
+		return nil, ctx.Err()
+	}
 	definitions, ok := b.definitions[project+":"+filePath]
 	if !ok {
 		return nil, &opengrok.StatusError{Code: 404, Path: "/file/defs"}

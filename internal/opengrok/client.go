@@ -4,6 +4,7 @@ package opengrok
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -223,9 +224,11 @@ type Definition struct {
 	Symbol string `json:"symbol"`
 	Type   string `json:"type"`
 	Line   int    `json:"line"`
+	Column int    `json:"lineStart"`
 }
 
-// FileDefinitions returns the definitions of one file, in OpenGrok's order.
+// FileDefinitions returns the definitions of one file in source order.
+// OpenGrok's own order changes when it indexes the file again.
 func (c *Client) FileDefinitions(ctx context.Context, project string, filePath string) ([]Definition, error) {
 	if slices.Contains(strings.Split(filePath, "/"), "..") {
 		return nil, fmt.Errorf("file definitions: %w", ErrInvalidFilePath)
@@ -239,6 +242,9 @@ func (c *Client) FileDefinitions(ctx context.Context, project string, filePath s
 	if err := json.Unmarshal(body, &definitions); err != nil {
 		return nil, fmt.Errorf("file definitions: decode response: %w", err)
 	}
+	slices.SortStableFunc(definitions, func(a, b Definition) int {
+		return cmp.Or(cmp.Compare(a.Line, b.Line), cmp.Compare(a.Column, b.Column), cmp.Compare(a.Symbol, b.Symbol))
+	})
 	return definitions, nil
 }
 

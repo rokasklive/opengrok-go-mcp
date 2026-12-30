@@ -35,7 +35,7 @@ var compactOperationBlurbs = map[string]map[string]string{
 		"find":            "operation=find returns a definition with surrounding context plus references in one call; symbol required. " + staleCitationHint,
 		"implementations": "operation=implementations finds candidate implementations (best-effort — OpenGrok has no semantic implementation map); symbol required",
 		"cross_project":   "operation=cross_project finds references across projects, grouped by project; symbol required",
-		"list":            "operation=list lists the name, kind and line of definitions in a path; optional path_prefix, kind (page-local — heed warning), file_type; set include_snippets=false for broad sweeps",
+		"list":            "operation=list lists the name, kind and line of definitions in a path; optional path_prefix, kind (page-local — heed warning; differs by language: a Go method is a func), file_type; set include_snippets=false for broad sweeps",
 	},
 	"opengrok_read": {
 		"file":    "operation=file returns full file content (paginated via next_cursor when truncated; total_lines always returned); file_path required",

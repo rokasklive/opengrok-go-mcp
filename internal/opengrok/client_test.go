@@ -1394,14 +1394,17 @@ func TestFileDefinitions(t *testing.T) {
 		if r.URL.Path != "/file/defs" || r.URL.Query().Get("path") != "platform/src/a b.go" {
 			t.Errorf("request = %s", r.URL)
 		}
-		fmt.Fprint(w, `[{"symbol":"Parse","type":"func","line":17,"namespace":null}]`)
+		fmt.Fprint(w, `[{"symbol":"text","type":"argument","line":17,"lineStart":11},
+			{"symbol":"Parse","type":"func","line":17,"lineStart":5,"namespace":null},
+			{"symbol":"query","type":"package","line":3,"lineStart":8}]`)
 	}))
 	defer server.Close()
 	client := NewClient(server.URL, server.Client())
 
 	got, err := client.FileDefinitions(context.Background(), "platform", "src/a b.go")
-	if err != nil || len(got) != 1 || got[0] != (Definition{Symbol: "Parse", Type: "func", Line: 17}) {
-		t.Errorf("FileDefinitions() = %+v, %v", got, err)
+	want := []Definition{{"query", "package", 3, 8}, {"Parse", "func", 17, 5}, {"text", "argument", 17, 11}}
+	if err != nil || !slices.Equal(got, want) {
+		t.Errorf("FileDefinitions() = %+v, %v, want %+v", got, err, want)
 	}
 	if _, err := client.FileDefinitions(context.Background(), "platform", "../secret"); !errors.Is(err, ErrInvalidFilePath) {
 		t.Errorf("error = %v, want ErrInvalidFilePath", err)

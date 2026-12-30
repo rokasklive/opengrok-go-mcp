@@ -88,7 +88,7 @@ func buildGatewayRegistry(service *Service, cfg config.Config) map[string]gatewa
 		registry["symbols.list"] = gatewayOperation{
 			Manifest: GatewayOperation{
 				Name:        "symbols.list",
-				Description: joinDescriptionParts("List symbol definitions in OpenGrok, optionally filtered by kind and path.", compactClaimSlot("Nature", natureClaimID)),
+				Description: joinDescriptionParts("List symbol definitions in OpenGrok, optionally filtered by kind and path. Kinds differ by language: a Go method is a func.", compactClaimSlot("Nature", natureClaimID)),
 			},
 			Call: func(ctx context.Context, raw json.RawMessage) (any, error) {
 				var input ListSymbolsInput

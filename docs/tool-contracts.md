@@ -116,7 +116,7 @@ agent-success gate.
 definition. The search result has only one kind per line and no name, so the server reads
 the definitions of each file on the page from `/file/defs`: one request per file, for at
 most 100 files and 5 seconds. A plain `symbol` such as `Engine` needs no extra request.
-Where definitions cannot be read, `name` is missing, `kind` is a guess, and
+Where definitions cannot be read, or the project of a hit is uncertain, `name` is missing, `kind` is a guess, and
 `SYMBOL_NAMES_UNAVAILABLE` says how many lines are affected. A function's parameters are
 listed only with `kind=argument`, or if they are on a line of their own.
 
