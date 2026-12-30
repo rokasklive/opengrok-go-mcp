@@ -54,7 +54,7 @@ func (s *Service) warnNoMatches(ctx context.Context, warnings *warningSet, mode,
 		}
 	case opengrok.ModePath:
 		found = "No file paths match."
-		advice = " Each part of a name must match completely: try a wildcard such as client*. A wildcard does not reach past a dot: use *_test, not *_test.go."
+		advice = " Each part of a name must match completely: try a wildcard such as client*. A wildcard does not reach past a dot: use *_test, not *_test.go, and go, not *.go."
 	case opengrok.ModeHistory:
 		found = "No commits match."
 	default:
@@ -96,6 +96,9 @@ func (s *Service) warnNoMatches(ctx context.Context, warnings *warningSet, mode,
 	}
 	if len(filters) > 0 {
 		message += fmt.Sprintf(" %s also limited the search.", strings.Join(filters, " and "))
+	}
+	if slices.Contains(filters, "path_prefix") {
+		message += " path_prefix matches whole directory or file names, so src/api does not match src/api_v2."
 	}
 	warnings.add(warnNoResults, message)
 }

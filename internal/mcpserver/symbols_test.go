@@ -417,6 +417,28 @@ func TestListSymbolsKeepsToPageSize(t *testing.T) {
 	}
 }
 
+func TestPageSizeAdviceStopsAtLimit(t *testing.T) {
+	backend := &fakeBackend{searchResult: opengrok.SearchResult{TotalHits: 1}}
+	for line := 1; line <= 9; line++ {
+		backend.searchResult.Hits = append(backend.searchResult.Hits, opengrok.Hit{Project: "platform", FilePath: "a.go", LineNumber: line})
+	}
+	cfg := testConfig()
+	cfg.PageSizeMax = 5
+	service := NewService(cfg, backend)
+	for size, want := range map[int]bool{4: true, 5: false, 6: false} {
+		search, err1 := service.SearchCode(context.Background(), SearchCodeInput{Query: "foo", PageSize: size})
+		symbols, err2 := service.ListSymbols(context.Background(), ListSymbolsInput{Symbol: "foo", PageSize: size})
+		if err := errors.Join(err1, err2); err != nil {
+			t.Fatal(err)
+		}
+		for name, warning := range map[string]*string{"search": search.Warning, "symbols": symbols.Warning} {
+			if warning == nil || !strings.Contains(*warning, "NOT lost") || strings.Contains(*warning, "Raise page_size") != want {
+				t.Errorf("%s with page_size %d: warning = %v, want advice to raise it: %t", name, size, warning, want)
+			}
+		}
+	}
+}
+
 func TestPageSizeAboveLimitWarns(t *testing.T) {
 	backend := &fakeBackend{searchResult: opengrok.SearchResult{TotalHits: 1}}
 	service := NewService(testConfig(), backend)

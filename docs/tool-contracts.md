@@ -68,6 +68,10 @@ process lifetime.
   Pass it verbatim to retrieve the next page. Do not construct or modify cursors
   manually.
 
+**`path_prefix`** (string) limits results to a path. It matches whole directory or file
+names anywhere in the path: `src/`, `internal/opengrok` or `client_test.go`, but not
+`_test.go`.
+
 **`path_exclude`** (string) takes one or more values separated by spaces, on
 search and search-and-read. It works in every mode, together with `path_prefix`, which
 also limits `path` searches:

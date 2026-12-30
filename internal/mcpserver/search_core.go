@@ -189,10 +189,9 @@ func (s *Service) search(ctx context.Context, req searchRequest) (SearchOutput, 
 		windowExhausted = false
 		warnings.add(warnPageSizeTruncated, fmt.Sprintf(
 			"The files on this page hold %d more matching lines than %s (%d) allows. "+
-				"They are NOT lost — pass next_cursor to continue through them before the search moves on to further files. "+
-				"Raise %s to see more per call.",
-			remaining, lineCapField, lineCap, lineCapField,
-		))
+				"They are NOT lost — pass next_cursor to continue through them before the search moves on to further files.",
+			remaining, lineCapField, lineCap,
+		)+s.raiseHint(lineCapField, lineCap))
 	}
 
 	// Advance within the window while lines remain; otherwise move to the next

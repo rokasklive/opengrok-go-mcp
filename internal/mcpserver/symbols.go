@@ -168,10 +168,9 @@ func (s *Service) ListSymbols(ctx context.Context, input ListSymbolsInput) (List
 	if len(remaining) > 0 {
 		warnings.add(warnPageSizeTruncated, fmt.Sprintf(
 			"The files on this page define %d more symbols than page_size (%d) allows. "+
-				"They are NOT lost — pass next_cursor to continue through them before the list moves on to further files. "+
-				"Raise page_size to see more per call.",
+				"They are NOT lost — pass next_cursor to continue through them before the list moves on to further files.",
 			len(remaining), pageSize,
-		))
+		)+s.raiseHint("page_size", pageSize))
 	}
 	if result.TotalHits > listSymbolsWarnThreshold {
 		warnings.add(warnLargeSymbolList, fmt.Sprintf(

@@ -45,7 +45,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - A `page_size` above the maximum returns a `PAGE_SIZE_CAPPED` warning. Before, it was lowered
   without one.
 - `path_prefix` limits searches with `mode=path`. Before, it was ignored without a warning,
-  so files outside it were returned.
+  so files outside it were returned. Descriptions no longer call it a substring: it matches
+  whole directory or file names.
 - Empty searches no longer look like proof that the code does not exist. `NO_RESULTS` says
   when the index was last updated and what may be too strict: a whole word, a case-sensitive
   symbol name, a phrase or a filter. `FILE_TYPE_NO_MATCH` is only sent for unknown file
