@@ -169,6 +169,9 @@ func (s *Service) search(ctx context.Context, req searchRequest) (SearchOutput, 
 		windowHits = applyMaxHitsPerFile(windowHits, maxHitsPerFile)
 	}
 	warnings := newWarningSet()
+	if req.cursor == "" {
+		s.warnPageSizeCapped(warnings, req.pageSize)
+	}
 	if lineOffset > len(windowHits) {
 		// The window shrank (reindex, or a changed corpus) — the saved position
 		// no longer exists, and silently returning page 1 would look like a loop.

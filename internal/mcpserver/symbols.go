@@ -29,6 +29,7 @@ var (
 
 type namedSymbol struct {
 	hit             opengrok.Hit
+	line            int // index of the hit
 	name            string
 	kind            string
 	argumentOfOther bool // an argument on a line that also defines something else
@@ -42,14 +43,15 @@ func (s *Service) ListSymbols(ctx context.Context, input ListSymbolsInput) (List
 	project := firstProject(projects)
 
 	pageSize := s.pageSize(input.PageSize)
-	offset := 0
+	offset, lineOffset := 0, 0
+	hasCursor := input.Cursor != nil && *input.Cursor != ""
 
 	query := input.Symbol
 	if query == "" {
 		query = "*"
 	}
 
-	if input.Cursor != nil && *input.Cursor != "" {
+	if hasCursor {
 		state, err := cursor.Decode(*input.Cursor)
 		if err != nil {
 			return ListSymbolsOutput{Symbols: []SymbolItem{}}, invalidCursorError()
@@ -66,6 +68,7 @@ func (s *Service) ListSymbols(ctx context.Context, input ListSymbolsInput) (List
 			return ListSymbolsOutput{Symbols: []SymbolItem{}}, invalidCursorError()
 		}
 		offset = state.Offset
+		lineOffset = state.LineOffset
 		pageSize = s.pageSize(state.PageSize)
 	}
 
@@ -82,7 +85,11 @@ func (s *Service) ListSymbols(ctx context.Context, input ListSymbolsInput) (List
 		return ListSymbolsOutput{Symbols: []SymbolItem{}}, fmt.Errorf("list symbols: %w", err)
 	}
 
-	named, unnamed := s.nameSymbols(ctx, query, project, result.Hits)
+	if lineOffset > len(result.Hits) {
+		return ListSymbolsOutput{Symbols: []SymbolItem{}}, invalidCursorError() // the index changed
+	}
+
+	named, unnamed := s.nameSymbols(ctx, query, project, result.Hits[lineOffset:])
 	if err := ctx.Err(); err != nil {
 		return ListSymbolsOutput{Symbols: []SymbolItem{}}, fmt.Errorf("list symbols: %w", err)
 	}
@@ -90,15 +97,32 @@ func (s *Service) ListSymbols(ctx context.Context, input ListSymbolsInput) (List
 	includeSnippets := input.IncludeSnippets == nil || *input.IncludeSnippets
 	includeLinks := s.includeLinks(input.IncludeLinks)
 
-	symbols := make([]SymbolItem, 0, len(named))
-	for _, symbol := range named {
-		if input.Kind != "" && !sameKind(symbol.kind, input.Kind) {
-			continue
+	// The parameters of a function are definitions on its line too.
+	named = slices.DeleteFunc(named, func(symbol namedSymbol) bool {
+		if input.Kind != "" {
+			return !sameKind(symbol.kind, input.Kind)
 		}
-		// The parameters of a function are definitions on its line too.
-		if input.Kind == "" && symbol.argumentOfOther {
-			continue
+		return symbol.argumentOfOther
+	})
+	// The next page starts at a line, because the number of symbols on a line
+	// depends on whether its file could be read. A line is not split, so one that
+	// defines more symbols than page_size gets a page of its own.
+	onPage := len(named)
+	if onPage > pageSize {
+		onPage = pageSize
+		for onPage > 0 && named[onPage-1].line == named[pageSize].line {
+			onPage--
 		}
+		if onPage == 0 {
+			for onPage < len(named) && named[onPage].line == named[0].line {
+				onPage++
+			}
+		}
+	}
+	remaining := named[onPage:]
+
+	symbols := make([]SymbolItem, 0, onPage)
+	for _, symbol := range named[:onPage] {
 		h := symbol.hit
 		fileLinks := s.links.File(h.Project, h.FilePath, h.LineNumber)
 
@@ -119,7 +143,7 @@ func (s *Service) ListSymbols(ctx context.Context, input ListSymbolsInput) (List
 		symbols = append(symbols, item)
 	}
 
-	nextCursor, err := s.nextCursor(cursor.State{
+	nextState := cursor.State{
 		Project:    project,
 		Projects:   projects,
 		Query:      query,
@@ -128,17 +152,30 @@ func (s *Service) ListSymbols(ctx context.Context, input ListSymbolsInput) (List
 		PageSize:   pageSize,
 		PathPrefix: input.PathPrefix,
 		FileType:   input.FileType,
-		// list_symbols returns every line hit in the fetched file window
-		// (no page_size truncation), so the window is always exhausted.
-	}, result.TotalHits, true)
+	}
+	if len(remaining) > 0 {
+		nextState.Offset, nextState.LineOffset = offset, lineOffset+remaining[0].line
+	}
+	nextCursor, err := s.nextCursor(nextState, result.TotalHits, len(remaining) == 0)
 	if err != nil {
 		return ListSymbolsOutput{Symbols: []SymbolItem{}}, fmt.Errorf("list symbols cursor: %w", err)
 	}
 
 	warnings := newWarningSet()
+	if !hasCursor {
+		s.warnPageSizeCapped(warnings, input.PageSize)
+	}
+	if len(remaining) > 0 {
+		warnings.add(warnPageSizeTruncated, fmt.Sprintf(
+			"The files on this page define %d more symbols than page_size (%d) allows. "+
+				"They are NOT lost — pass next_cursor to continue through them before the list moves on to further files. "+
+				"Raise page_size to see more per call.",
+			len(remaining), pageSize,
+		))
+	}
 	if result.TotalHits > listSymbolsWarnThreshold {
 		warnings.add(warnLargeSymbolList, fmt.Sprintf(
-			"Query matched definitions in %d files. At page_size %d, full enumeration would require ~%d more calls. Provide path_prefix or kind to narrow.",
+			"Query matched definitions in %d files. At page_size %d, full enumeration would require at least %d more calls. Provide path_prefix or kind to narrow.",
 			result.TotalHits, pageSize, (result.TotalHits-1)/pageSize,
 		))
 	}
@@ -167,6 +204,8 @@ func (s *Service) ListSymbols(ctx context.Context, input ListSymbolsInput) (List
 		WarningFields: warnings.fields(),
 	}
 	out.TotalHitsUnit = totalHitsFiles
+	// See search: a file with many symbols can fill several pages.
+	out.TotalPagesIsMinimum = out.HasMore || hasCursor
 	if input.Kind != "" {
 		out.KindFilterActive = true
 		out.KindMatchesOnPage = len(symbols)
@@ -222,22 +261,22 @@ func (s *Service) nameSymbols(ctx context.Context, query string, project string,
 
 	// A search for one name returns the kind of that symbol.
 	if plainSymbol.MatchString(query) {
-		for _, h := range hits {
-			symbols = append(symbols, namedSymbol{hit: h, name: query, kind: h.Tag})
+		for i, h := range hits {
+			symbols = append(symbols, namedSymbol{hit: h, line: i, name: query, kind: h.Tag})
 		}
 		return symbols, 0
 	}
 
 	definitions := s.definitionsByLine(ctx, files)
 
-	for _, h := range hits {
+	for i, h := range hits {
 		var onLine []opengrok.Definition
 		if !h.AttributionUncertain {
 			onLine = definitions[index[fileKey{project: h.Project, filePath: h.FilePath}]][h.LineNumber]
 		}
 		if len(onLine) == 0 {
 			unnamed++
-			symbols = append(symbols, namedSymbol{hit: h, kind: h.Tag})
+			symbols = append(symbols, namedSymbol{hit: h, line: i, kind: h.Tag})
 			continue
 		}
 		matching := onLine
@@ -253,7 +292,7 @@ func (s *Service) nameSymbols(ctx context.Context, query string, project string,
 		hasOther := slices.ContainsFunc(matching, func(d opengrok.Definition) bool { return d.Type != "argument" })
 		for _, d := range matching {
 			symbols = append(symbols, namedSymbol{
-				hit: h, name: d.Symbol, kind: d.Type,
+				hit: h, line: i, name: d.Symbol, kind: d.Type,
 				argumentOfOther: hasOther && d.Type == "argument",
 			})
 		}

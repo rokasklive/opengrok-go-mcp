@@ -39,6 +39,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- Symbol lists return at most `page_size` symbols. Before, they returned every symbol of up to
+  `page_size` files. The rest follow through `next_cursor`, with a `PAGE_SIZE_TRUNCATED`
+  warning, so a list without `page_size` can take more calls.
+- A `page_size` above the maximum returns a `PAGE_SIZE_CAPPED` warning. Before, it was lowered
+  without one.
 - `path_prefix` limits searches with `mode=path`. Before, it was ignored without a warning,
   so files outside it were returned.
 - Empty searches no longer look like proof that the code does not exist. `NO_RESULTS` says

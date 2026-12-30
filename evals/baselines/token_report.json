@@ -1,7 +1,7 @@
 {
   "benchmark_name": "token-economy-hermetic",
   "mode": "deterministic-replay",
-  "timestamp": "2026-12-30T22:28:30.665212+02:00",
+  "timestamp": "2026-12-30T22:32:48.127193+02:00",
   "surfaces": [
     "full",
     "compact",

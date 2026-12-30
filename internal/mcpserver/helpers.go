@@ -139,6 +139,14 @@ func (s *Service) pageSize(requested int) int {
 	return size
 }
 
+// warnPageSizeCapped says that pageSize lowered the requested size.
+func (s *Service) warnPageSizeCapped(warnings *warningSet, requested int) {
+	if limit := s.cfg.PageSizeMax; limit > 0 && requested > limit {
+		warnings.add(warnPageSizeCapped, fmt.Sprintf(
+			"page_size %d is above the limit of %d, so %d was used. If has_more is true, next_cursor continues.", requested, limit, limit))
+	}
+}
+
 func (s *Service) includeLinks(value *bool) bool {
 	if value != nil {
 		return *value

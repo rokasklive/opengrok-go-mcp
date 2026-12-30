@@ -211,6 +211,9 @@ func (s *Service) ListFiles(ctx context.Context, input ListFilesInput) (ListFile
 	}
 
 	warnings := newWarningSet()
+	if input.Cursor == nil || *input.Cursor == "" {
+		s.warnPageSizeCapped(warnings, input.PageSize)
+	}
 	if truncated {
 		warnings.add(warnFileListTruncated, "OpenGrok file listing was truncated at 5,000 entries; total_hits and available pages are incomplete.")
 	}

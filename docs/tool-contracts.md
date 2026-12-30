@@ -58,10 +58,12 @@ process lifetime.
 **Pagination inputs:**
 
 - `page_size` (integer) — controls how many results are returned per page.
-  Servers apply a capped maximum; passing a value above the cap silently clamps
-  to the cap. The `results` array length never exceeds the effective
-  `page_size` (if OpenGrok over-delivers, results are truncated and a
-  `warning` is emitted).
+  A value above the maximum (`OPENGROK_MCP_PAGE_SIZE_MAX`, 100 by default) is lowered to
+  it, with a `PAGE_SIZE_CAPPED` warning. File outlines and histories have their own
+  maximum, which their schemas name. The `results` array length never exceeds the
+  effective `page_size`: if the files on a page hold more, the rest follow on the next
+  page, with a `PAGE_SIZE_TRUNCATED` warning. The one exception is a symbol list where a
+  single line defines more symbols than that, because a line is not split.
 - `cursor` (string) — opaque token from a previous response's `next_cursor`.
   Pass it verbatim to retrieve the next page. Do not construct or modify cursors
   manually.
@@ -111,8 +113,8 @@ agent-success gate.
 - `total_hits_unit` (`"files"`) — in searches, which count files and return lines or
   symbols. Left out where `total_hits` counts the results themselves: file listings
   and file outlines, and commits in the history of a path.
-- `total_pages_is_minimum` (boolean) — `true` in a line search that does not fit on
-  one page, because a file with many matching lines can fill several. Left out if
+- `total_pages_is_minimum` (boolean) — `true` in a search or symbol list that does not
+  fit on one page, because a file with many matching lines can fill several. Left out if
   `total_pages` is exact.
 - `results_on_page` (integer) — the number of results in this response, always
   equal to `len(results)`. Code-search results are one per matching **line**, so
@@ -317,7 +319,8 @@ should be interpreted.
 
 | Code | Meaning |
 |---|---|
-| `PAGE_SIZE_TRUNCATED` | The page's files hold more matching lines than `page_size` (or search-and-read `max_results`); the rest follow via `next_cursor` |
+| `PAGE_SIZE_TRUNCATED` | The page's files hold more matching lines or symbols than `page_size` (or search-and-read `max_results`); the rest follow via `next_cursor` |
+| `PAGE_SIZE_CAPPED` | The requested `page_size` is above the maximum, which was used instead |
 | `AUTO_QUOTED_QUERY` | Bare multi-word query, or text that looks like code, auto-wrapped in quotes |
 | `LOOSE_WORD_SEARCH` | Query sent as written, with words or parts of a name that match separately |
 | `PATH_EXCLUDE_MATCHES_PROJECT` | A `path_exclude` value matches the names of searched projects, so nothing from them is returned, or the names satisfy its wildcard, so only the rest of the value counts |

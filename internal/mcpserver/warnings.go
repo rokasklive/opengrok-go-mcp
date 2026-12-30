@@ -18,6 +18,7 @@ type WarningFields struct {
 
 const (
 	warnPageSizeTruncated    = "PAGE_SIZE_TRUNCATED"
+	warnPageSizeCapped       = "PAGE_SIZE_CAPPED"
 	warnAutoQuotedQuery      = "AUTO_QUOTED_QUERY"
 	warnLooseWordSearch      = "LOOSE_WORD_SEARCH"
 	warnPathExcludeProject   = "PATH_EXCLUDE_MATCHES_PROJECT"
