@@ -12,6 +12,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/rokasklive/opengrok-go-mcp/internal/cache"
 	"github.com/rokasklive/opengrok-go-mcp/internal/opengrok"
 )
 
@@ -80,5 +81,55 @@ func TestFileAnnotationsUnavailable(t *testing.T) {
 				}
 			})
 		})
+	}
+}
+
+func TestFileAnnotationsPartial(t *testing.T) {
+	backend := annotatedBackend()
+	backend.annotation = backend.annotation[:4]
+	output, err := NewService(testConfig(), backend).GetFileContext(context.Background(), FileContextInput{FilePath: "a.go", IncludeAnnotations: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !output.AnnotationsAvailable || len(output.Annotations) != 2 || len(output.Warnings) != 1 || !strings.Contains(output.Warnings[0].Message, "up to line 4") {
+		t.Errorf("annotations = %+v, warnings = %+v", output.Annotations, output.Warnings)
+	}
+}
+
+// Blame is matched by line number, so it needs the current content.
+func TestFileAnnotationsSkipCachedContent(t *testing.T) {
+	fake := annotatedBackend()
+	service := NewService(testConfig(), NewCachingBackend(fake, cache.New(time.Minute), 10))
+	read := func(annotations bool) string {
+		t.Helper()
+		output, err := service.GetFileContext(context.Background(), FileContextInput{FilePath: "a.go", IncludeAnnotations: annotations})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return output.Content
+	}
+	read(false)
+	fake.fileContent = "new\n" + fake.fileContent
+	if got := read(false); strings.HasPrefix(got, "new") {
+		t.Fatal("content was not cached")
+	}
+	if got := read(true); !strings.HasPrefix(got, "new") {
+		t.Errorf("content with annotations = %q, want the current one", got)
+	}
+	if got := read(false); !strings.HasPrefix(got, "new") {
+		t.Errorf("content after it = %q, want the refreshed one", got)
+	}
+}
+
+func TestWithoutEmails(t *testing.T) {
+	for text, want := range map[string]string{
+		"Fix\n\nCo-Authored-By: Ada <ada@example.com>\nReviewed-by: Bo bo@example.com": "Fix\n\nCo-Authored-By: Ada\nReviewed-by: Bo",
+		"Signed-off-by: ada@example.com":                                               "Signed-off-by:",
+		"Clone git@example.com:a/b.git":                                                "Clone git@example.com:a/b.git",
+		"Use lodash@4.17.21, fixed by me":                                              "Use lodash@4.17.21, fixed by me",
+	} {
+		if got := withoutEmails(text); got != want {
+			t.Errorf("withoutEmails(%q) = %q, want %q", text, got, want)
+		}
 	}
 }

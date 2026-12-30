@@ -39,7 +39,7 @@ var compactOperationBlurbs = map[string]map[string]string{
 	},
 	"opengrok_read": {
 		"file":    "operation=file returns full file content (paginated via next_cursor when truncated; total_lines always returned); file_path required",
-		"outline": "operation=outline lists what a file defines (name, kind, signature, line) — use it before reading a long file, then operation=context; optional kind; file_path required",
+		"outline": "operation=outline lists what a file defines (name, kind, signature, line) — use it before reading a long file, to read only the lines you need; optional kind; file_path required",
 		"history": "operation=history lists the commits that changed a file or directory, newest first (paginated; pass next_cursor); to search commit messages use opengrok_search with mode=history; file_path required",
 		"context": "operation=context returns a line window around line_number (tune with before/after); file_path and line_number required",
 	},
@@ -91,6 +91,15 @@ func compactSymbolsDescription(cfg config.Config) string {
 }
 
 func compactReadDescription(cfg config.Config) string {
+	content := ""
+	if cfg.Capabilities.GetFileContext {
+		content = joinDescriptionParts(
+			"Use project + file_path (and line_number for context) from a prior search/symbol result",
+			"No offset/limit params: page a truncated file (truncated=true) with cursor from next_cursor; for a slice use operation=context with line_number + before/after",
+			"Do not WebFetch display_url/raw_url — this tool sends configured auth and falls back to /raw",
+			"Surface citation.markdown (a ready [path:line](url) link) as a clickable citation when you answer about the file",
+		)
+	}
 	return joinDescriptionParts(
 		compactReadLead(cfg),
 		compactClaimSlot("Nature", natureClaimID),
@@ -99,10 +108,7 @@ func compactReadDescription(cfg config.Config) string {
 		compactReadExample(cfg),
 		compactDefaultProjectSlot(cfg),
 		compactEconomyHint,
-		"Use project + file_path (and line_number for context) from a prior search/symbol result",
-		"No offset/limit params: page a truncated file (truncated=true) with cursor from next_cursor; for a slice use operation=context with line_number + before/after",
-		"Do not WebFetch display_url/raw_url — this tool sends configured auth and falls back to /raw",
-		"Surface citation.markdown (a ready [path:line](url) link) as a clickable citation when you answer about the file",
+		content,
 		compactCapabilitiesSlot(),
 	)
 }

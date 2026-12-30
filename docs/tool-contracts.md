@@ -130,19 +130,21 @@ operation is hidden if `/file/defs` failed a check at startup. The check uses
 gateway) lists the commits that changed a file or directory, newest first: `revision`,
 `date`, `author` and `message`. A page has 10 commits by default and 100 at most; pass
 `next_cursor` for more. Here `total_hits` counts commits. Messages are cut at 500
-characters with `COMMIT_MESSAGES_SHORTENED`. Email addresses in angle brackets are removed
-from authors and messages. `NO_HISTORY` means that OpenGrok has none for this path. The
+characters with `COMMIT_MESSAGES_SHORTENED`. The email addresses of authors are
+removed, also from trailers such as `Co-Authored-By`; others in a message stay. `NO_HISTORY` means that OpenGrok has none for this path. The
 operation is hidden if `/history` failed the same check at startup.
 
 **File reads with `include_annotations=true`** also return `annotations`: for each revision
 its `lines` (such as `1-12,20`), `author`, `date` and the first line of the message as
-`summary`. They cover only the returned lines. Email addresses are removed.
+`summary`. They cover only the returned lines. The email addresses of authors
+are removed.
 `annotations_available` is true only if there are any. Blame takes one more request, for
-at most 5 seconds; if it fails, the read succeeds with `ANNOTATIONS_UNAVAILABLE`.
+at most 5 seconds; if it fails or covers only some of the lines, the read succeeds with
+`ANNOTATIONS_UNAVAILABLE`. The content is then read again, not taken from the cache.
 
 **`find_symbol_and_references`** returns the first `definition` with its source.
 `definition_count` says how many there are, and `other_definitions` has the project, file,
-line, kind and snippet of up to 10 more. Only the first 100 definitions are looked at.
+line, kind and snippet of up to 10 more. Only the first 100 matches are looked at; if OpenGrok has more, a warning says so.
 Lines that OpenGrok tags as `argument` (parameters) do not count as definitions.
 
 **Symbols from `list_symbols`** carry the `name`, `kind` and `line_number` of each
@@ -315,7 +317,7 @@ should be interpreted.
 | `NO_HISTORY` | OpenGrok has no history for the path of a history request |
 | `COMMIT_MESSAGES_SHORTENED` | Commit messages longer than 500 characters were cut |
 | `OUTLINE_TRUNCATED` | A file outline has more definitions than the page; the rest follow via `next_cursor` |
-| `ANNOTATIONS_UNAVAILABLE` | A file read has no blame data, because OpenGrok has none, failed, or took longer than 5 seconds. The content is complete. |
+| `ANNOTATIONS_UNAVAILABLE` | A file read has no blame data, or only for some lines, because OpenGrok has no more, failed, or took longer than 5 seconds. The content is complete. |
 | `AMBIGUOUS_SYMBOL` | `find_symbol_and_references` found several definitions and returned the first; the others are in `other_definitions` |
 | `SYMBOL_NAMES_UNAVAILABLE` | Definitions of some files could not be read, so their lines in `list_symbols` have no `name` and may have the wrong `kind` |
 | `LARGE_SYMBOL_LIST` | Large definition set; narrowing advised |
@@ -530,7 +532,8 @@ Examples:
   web fallback URL to establish the capability; actual failures surface on the
   first real read.
 - The outline and history operations are checked on their own. Rejected credentials there
-  hide only them. If the checked file no longer exists they are hidden too; set
+  do not stop search. They do stop the other optional requests until a restart (blame, the
+  index time and symbol names), because each rejection can count as a failed login. If the checked file no longer exists they are hidden too; set
   `OPENGROK_MCP_PROBE_FILE` to a file that does.
 - Gateway mode (`OPENGROK_MCP_TOOL_SURFACE=gateway`) is experimental; its
   manifest and operation names may change before 1.0.

@@ -91,10 +91,17 @@ func (c *CachingBackend) Search(ctx context.Context, req opengrok.SearchRequest)
 	return c.backend.Search(ctx, req)
 }
 
+type freshContentKey struct{}
+
+// withFreshContent makes FileContent skip the cached content and replace it.
+func withFreshContent(ctx context.Context) context.Context {
+	return context.WithValue(ctx, freshContentKey{}, true)
+}
+
 // FileContent returns file content, caching the result.
 func (c *CachingBackend) FileContent(ctx context.Context, project string, filePath string) (string, error) {
 	key := "content:" + project + "\x00" + filePath
-	if val, ok := c.cache.Get(key); ok {
+	if val, ok := c.cache.Get(key); ok && ctx.Value(freshContentKey{}) == nil {
 		if content, ok := val.(string); ok {
 			return content, nil
 		}

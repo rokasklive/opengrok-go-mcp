@@ -27,7 +27,12 @@ func (s *Service) GetFileContext(ctx context.Context, input FileContextInput) (F
 		input.After = budget.ContextAfter
 	}
 
-	content, err := s.backend.FileContent(ctx, projects[0], input.FilePath)
+	contentCtx := ctx
+	if input.IncludeAnnotations {
+		// Blame is matched by line number, so older content would get wrong authors.
+		contentCtx = withFreshContent(ctx)
+	}
+	content, err := s.backend.FileContent(contentCtx, projects[0], input.FilePath)
 	if err != nil {
 		return FileContextOutput{}, mapFileContentError(err)
 	}

@@ -28,6 +28,8 @@ var (
 	annotationDate    = regexp.MustCompile(`\ndate: ([^\n]+)\s*$`)
 
 	emailInBrackets = regexp.MustCompile(`\s*<[^<>\s]+@[^<>\s]+>`)
+	// Trailers such as "Co-Authored-By: Ada ada@example.com" name authors too.
+	emailInTrailer = regexp.MustCompile(`(?mi)^([a-z-]+-by:.*?)[ \t]*[(<]?[^\s()<>]+@[^\s()<>]+[)>]?[ \t]*$`)
 	// An author field has no other use for a word with an @ inside.
 	emailInAuthor = regexp.MustCompile(`\S+@\S+`)
 )
@@ -83,6 +85,10 @@ func (s *Service) annotate(ctx context.Context, output *FileContextOutput) {
 	}
 	addRun()
 	output.AnnotationsAvailable = true
+	if len(lines) < output.EndLine {
+		warnings.add(warnNoAnnotations, fmt.Sprintf(
+			"OpenGrok has blame data only up to line %d, so annotations for the lines after it are missing. The content is complete.", len(lines)))
+	}
 }
 
 func lineAnnotation(line opengrok.AnnotatedLine) LineAnnotation {
@@ -109,9 +115,10 @@ func authorName(author string) string {
 	return name
 }
 
-// withoutEmails removes addresses such as in "Ada <ada@example.com>".
+// withoutEmails removes the addresses of authors, as in "Ada <ada@example.com>"
+// or a Co-Authored-By trailer. Other addresses are part of what the text says.
 func withoutEmails(text string) string {
-	return emailInBrackets.ReplaceAllString(text, "")
+	return emailInTrailer.ReplaceAllString(emailInBrackets.ReplaceAllString(text, ""), "$1")
 }
 
 // shorten cuts text to limit characters and reports whether it did.

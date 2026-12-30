@@ -108,32 +108,42 @@ func TestStartupKeepsFallbacksForEndpointOnly401(t *testing.T) {
 
 // The checks of optional operations must not stop the tools that work.
 func TestRejectedFileChecksKeepSearch(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch r.URL.Path {
-		case "/api/v1/file/defs", "/api/v1/history":
-			w.Header().Set("WWW-Authenticate", `Basic realm="files"`)
-			http.Error(w, "Unauthorized", http.StatusUnauthorized)
-		case "/api/v1/search":
-			_, _ = w.Write([]byte(`{"resultCount":1,"results":{"/platform/a.go":[{"line":"x","lineNumber":"1"}]}}`))
-		default:
-			http.NotFound(w, r)
-		}
-	}))
-	defer server.Close()
+	for name, probeFile := range map[string]string{"configured file": "platform/a.go", "searched file": ""} {
+		t.Run(name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path == "/api/v1/search" && r.URL.Query().Get("def") != "*" {
+					_, _ = w.Write([]byte(`{"resultCount":1,"results":{"/platform/a.go":[{"line":"x","lineNumber":"1"}]}}`))
+					return
+				}
+				if r.URL.Path == "/api/v1/list" {
+					http.NotFound(w, r)
+					return
+				}
+				w.Header().Set("WWW-Authenticate", `Basic realm="files"`)
+				http.Error(w, "Unauthorized", http.StatusUnauthorized)
+			}))
+			defer server.Close()
 
-	cfg := authTestConfig(server.URL)
-	cfg.DefaultProject = "platform"
-	cfg.ProbeFile = "platform/a.go"
-	client := opengrok.NewClient(cfg.OpenGrokAPIBaseURL, server.Client(), opengrokOptions(cfg)...)
+			cfg := authTestConfig(server.URL)
+			cfg.DefaultProject = "platform"
+			client := opengrok.NewClient(cfg.OpenGrokAPIBaseURL, server.Client(), opengrokOptions(cfg)...)
+			cfg.ProbeFile = probeFile
 
-	caps, err := detectCapabilities(context.Background(), client, cfg, func(string, ...any) {})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if caps.FileOutline || caps.FileHistory || !caps.SearchCode {
-		t.Errorf("caps = %+v, want search without outline and history", caps)
-	}
-	if client.AuthRejection() != nil {
-		t.Errorf("AuthRejection() = %v, want nil", client.AuthRejection())
+			caps, err := detectCapabilities(context.Background(), checksOnly{client}, cfg, func(string, ...any) {})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !caps.SearchCode || probeFile != "" && (caps.FileOutline || caps.FileHistory) {
+				t.Errorf("caps = %+v, want search without rejected operations", caps)
+			}
+			if client.AuthRejection() != nil {
+				t.Errorf("AuthRejection() = %v, want nil", client.AuthRejection())
+			}
+		})
 	}
 }
+
+// checksOnly is a client whose file content is readable.
+type checksOnly struct{ *opengrok.Client }
+
+func (checksOnly) FileContent(context.Context, string, string) (string, error) { return "x", nil }

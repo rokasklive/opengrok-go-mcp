@@ -56,3 +56,20 @@ func TestFindSymbolReportsOtherDefinitions(t *testing.T) {
 		})
 	}
 }
+
+// OpenGrok has more matches than find looks at.
+func TestFindSymbolWithMoreDefinitionPages(t *testing.T) {
+	for kind, want := range map[string]string{"func": warnAmbiguousSymbol, "argument": warnNoDefinitionFound} {
+		hits := []opengrok.Hit{{Project: "platform", FilePath: "a.go", LineNumber: 1, Snippet: strPtr("x"), Tag: kind}}
+		backend := &fakeBackend{searchResult: opengrok.SearchResult{TotalHits: definitionPageSize + 1, Hits: hits}, fileContent: "x\n"}
+		output, err := NewService(testConfig(), backend).FindSymbolAndReferences(context.Background(), FindSymbolAndReferencesInput{Symbol: "Error"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !slices.ContainsFunc(output.Warnings, func(w Warning) bool {
+			return w.Code == want && strings.Contains(w.Message, "definition search")
+		}) {
+			t.Errorf("%s: warnings = %+v, want %s", kind, output.Warnings, want)
+		}
+	}
+}

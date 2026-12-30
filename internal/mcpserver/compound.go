@@ -228,7 +228,11 @@ func (s *Service) FindSymbolAndReferences(ctx context.Context, input FindSymbolA
 	}
 
 	if definition == nil {
-		warnings.add(warnNoDefinitionFound, fmt.Sprintf("No definition found for symbol %q.", input.Symbol))
+		message := fmt.Sprintf("No definition found for symbol %q.", input.Symbol)
+		if defOutput.NextCursor != nil {
+			message = fmt.Sprintf("No definition of %q among the first %d matches, which are all parameters. A definition search can page through the rest.", input.Symbol, len(defOutput.Results))
+		}
+		warnings.add(warnNoDefinitionFound, message)
 	}
 	var others []DefinitionLocation
 	if len(candidates) > 1 {
@@ -242,13 +246,16 @@ func (s *Service) FindSymbolAndReferences(ctx context.Context, input FindSymbolA
 				AttributionUncertain: r.AttributionUncertain,
 			})
 		}
-		atLeast := ""
-		if defOutput.NextCursor != nil {
-			atLeast = "at least "
-		}
+	}
+	switch {
+	case len(candidates) > 0 && defOutput.NextCursor != nil:
 		warnings.add(warnAmbiguousSymbol, fmt.Sprintf(
-			"%q has %s%d definitions, and definition is only the first. Check in other_definitions, which holds %d more, that it is the one you mean. A definition search returns all of them.",
-			input.Symbol, atLeast, len(candidates), len(others)))
+			"%q has at least %d definitions, and definition is only the first. OpenGrok has more matches than find looks at. Check that it is the one you mean: other_definitions holds %d more, and a definition search pages through all of them.",
+			input.Symbol, len(candidates), len(others)))
+	case len(candidates) > 1:
+		warnings.add(warnAmbiguousSymbol, fmt.Sprintf(
+			"%q has %d definitions, and definition is only the first. Check in other_definitions, which holds %d more, that it is the one you mean. A definition search returns all of them.",
+			input.Symbol, len(candidates), len(others)))
 	}
 	warnings.merge(refOutput.WarningFields)
 	if staleDefinition {

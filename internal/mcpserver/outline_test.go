@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/rokasklive/opengrok-go-mcp/internal/config"
 	"github.com/rokasklive/opengrok-go-mcp/internal/opengrok"
 )
 
@@ -76,5 +77,13 @@ func TestFileOutline(t *testing.T) {
 	}
 	if _, err := service.GetFileOutline(context.Background(), FileOutlineInput{FilePath: "nope.go"}); !IsCode(err, codeFileNotFound) {
 		t.Errorf("error = %v, want %s", err, codeFileNotFound)
+	}
+}
+
+func TestCompactReadDescriptionWithoutFileContent(t *testing.T) {
+	cfg := testConfig()
+	cfg.Capabilities = config.Capabilities{FileOutline: true, FileHistory: true}
+	if got := compactReadDescription(cfg); strings.Contains(got, "operation=context") || strings.Contains(got, "operation=file") || !strings.Contains(got, "operation=outline") {
+		t.Errorf("description names an operation that is off: %s", got)
 	}
 }
