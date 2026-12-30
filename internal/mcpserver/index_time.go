@@ -23,12 +23,11 @@ func (s *Service) indexTime(ctx context.Context) string {
 		return s.indexTimeValue
 	}
 
-	request, cancel := context.WithTimeout(opengrok.BackgroundRead(ctx), indexTimeTimeout)
+	// The lookup goes on if the caller gives up. Whoever waits for the lock then
+	// finds an answer, instead of starting over and waiting longer.
+	request, cancel := context.WithTimeout(opengrok.BackgroundRead(context.WithoutCancel(ctx)), indexTimeTimeout)
 	defer cancel()
 	indexed, err := s.backend.IndexTime(request)
-	if ctx.Err() != nil {
-		return "" // the caller gave up, which says nothing about OpenGrok
-	}
 	s.indexTimeValue = ""
 	if err == nil && indexed.Unix() > 0 { // 1970 means never
 		s.indexTimeValue = indexed.UTC().Format(time.RFC3339)

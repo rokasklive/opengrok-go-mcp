@@ -58,16 +58,23 @@ process lifetime.
 **Pagination inputs:**
 
 - `page_size` (integer) — controls how many results are returned per page.
-  Servers apply a capped maximum; passing a value above the cap silently clamps
-  to the cap. The `results` array length never exceeds the effective
-  `page_size` (if OpenGrok over-delivers, results are truncated and a
-  `warning` is emitted).
+  A value above the maximum (`OPENGROK_MCP_PAGE_SIZE_MAX`, 100 by default) is lowered to
+  it, with a `PAGE_SIZE_CAPPED` warning. File outlines and histories have their own
+  maximum, which their schemas name. The `results` array length never exceeds the
+  effective `page_size`: if the files on a page hold more, the rest follow on the next
+  page, with a `PAGE_SIZE_TRUNCATED` warning. The one exception is a symbol list where a
+  single line defines more symbols than that, because a line is not split.
 - `cursor` (string) — opaque token from a previous response's `next_cursor`.
   Pass it verbatim to retrieve the next page. Do not construct or modify cursors
   manually.
 
+**`path_prefix`** (string) limits results to a path. It matches whole directory or file
+names anywhere in the path: `src/`, `internal/opengrok` or `client_test.go`, but not
+`_test.go`.
+
 **`path_exclude`** (string) takes one or more values separated by spaces, on
-search and search-and-read. It works in every mode, together with `path_prefix`:
+search and search-and-read. It works in every mode, together with `path_prefix`, which
+also limits `path` searches:
 
 | Value | Leaves out |
 |---|---|
@@ -107,6 +114,12 @@ agent-success gate.
   bound on the pages a full walk takes; stop on a null `next_cursor`. Use this before deciding
   to paginate. It reflects the pre-kind-filter count for tools like
   `list_symbols` where kind filtering is page-local.
+- `total_hits_unit` (`"files"`) — in searches, which count files and return lines or
+  symbols. Left out where `total_hits` counts the results themselves: file listings
+  and file outlines, and commits in the history of a path.
+- `total_pages_is_minimum` (boolean) — `true` in a search or symbol list that does not
+  fit on one page, because a file with many matching lines can fill several. Left out if
+  `total_pages` is exact.
 - `results_on_page` (integer) — the number of results in this response, always
   equal to `len(results)`. Code-search results are one per matching **line**, so
   this and `total_hits` are different units and need not agree. OpenGrok reports
@@ -114,8 +127,8 @@ agent-success gate.
 
 **`list_projects`** and `opengrok://capabilities` carry `index_updated_at` (RFC 3339, UTC):
 when OpenGrok last updated its index, for the whole server. It is fetched at most once a
-minute, never by a search, and left out if OpenGrok does not report it. Compare it with
-the date of a change to tell whether results can include it.
+minute, and left out if OpenGrok does not report it. Results cannot include a later
+change. A project can be older than that: its history shows the newest indexed commit.
 
 **`get_file_outline`** (`opengrok_read` with `operation=outline`, `file.outline` in the
 gateway) lists what one file defines, in source order: `name`, `kind`, `signature` and
@@ -167,8 +180,8 @@ When `list_symbols` is called with `kind` set, the response also includes:
 
 - `kind_filter_active` (boolean, `true`) — kind filtering was applied page-locally.
 - `kind_matches_on_page` (integer) — count of symbols on this page after the kind filter.
-- `total_hits_scope` (`"pre_kind_filter"`) — `total_hits` counts all definition
-  matches before the kind filter.
+- `total_hits_scope` (`"pre_kind_filter"`) — `total_hits` counts the files with
+  definitions before the kind filter.
 
 **Individual result items** carry:
 
@@ -310,11 +323,14 @@ should be interpreted.
 
 | Code | Meaning |
 |---|---|
-| `PAGE_SIZE_TRUNCATED` | The page's files hold more matching lines than `page_size` (or search-and-read `max_results`); the rest follow via `next_cursor` |
+| `PAGE_SIZE_TRUNCATED` | The page's files hold more matching lines or symbols than `page_size` (or search-and-read `max_results`); the rest follow via `next_cursor` |
+| `PAGE_SIZE_CAPPED` | The requested `page_size` is above the maximum, which was used instead |
 | `AUTO_QUOTED_QUERY` | Bare multi-word query, or text that looks like code, auto-wrapped in quotes |
 | `LOOSE_WORD_SEARCH` | Query sent as written, with words or parts of a name that match separately |
 | `PATH_EXCLUDE_MATCHES_PROJECT` | A `path_exclude` value matches the names of searched projects, so nothing from them is returned, or the names satisfy its wildcard, so only the rest of the value counts |
-| `DATE_IGNORED_OUTSIDE_HISTORY` | `date:` ignored outside history mode |
+| `INLINE_FIELDS_SEARCHED_AS_TEXT` | Fields such as `date:` or `-path:` outside `full_text` mode, where OpenGrok searches them as text |
+| `NO_RESULTS` | Nothing matched. Says when the index was last updated, if known, and what may be too strict: whole words, case-sensitive symbol names, a phrase, a date format, or a filter |
+| `FILE_TYPE_NO_MATCH` | Nothing matched, and `file_type` is not a known analyzer name |
 | `HIGH_HIT_COUNT` | `total_hits` above advisory threshold |
 | `SORT_UNSUPPORTED` | OpenGrok did not sort a test search at startup; sorting needs 1.14.5 or later. With `sort=date` the results are in relevance order. With `sort=path` they are sorted only within each page. |
 | `KIND_FILTER_PAGE_LOCAL` | `list_symbols` kind filter applied page-locally |
@@ -349,8 +365,7 @@ Live warning triggers:
   - when the rest of the query is also valid Lucene: a word with a leading `+` or
     `-`, a quoted phrase, `/regex/`, wildcard within one word (`foo*`), fuzzy term
     (`foo~`), backslash escape, or a space between a field and its value. After
-    `type:`, `date:` and `project:` the space is only accepted before a range, or
-    before a date in `history` mode
+    `type:`, `date:` and `project:` the space is only accepted before a range
 
   A lone `*` is sent as written too and matches every file. In `history` mode it
   shows only one commit per file. To list the commits of a file, set `path_prefix`
@@ -378,9 +393,13 @@ Live warning triggers:
   to search for the literal text instead, or, in `definition` and `reference`
   mode, for the last part of the name. It is not emitted in `path` mode, or for
   `tokenized=true`, which asks for this.
-- **`date:` misuse outside history mode.** `date:` constraints are only
-  meaningful in OpenGrok history mode. In other modes they are ignored and a
-  warning is emitted.
+- **Inline fields outside `full_text` mode.** `full:`, `defs:`, `refs:`, `path:`,
+  `hist:`, `type:`, `date:` and `project:` only work in `full_text` mode. `date:` is
+  the time of the file on the OpenGrok server, which can be later than its last commit, and
+  needs dates without dashes, as in
+  `date:[20260101 TO 20261231]`. In `definition`, `reference`, `path` and `history` mode
+  OpenGrok searches them as text, and `INLINE_FIELDS_SEARCHED_AS_TEXT` says so. To find
+  commits by date, list the history of the project or a path.
 - **`total_hits > 500`.** High result counts trigger a warning advising the
   agent to narrow with `path_prefix`, `file_type`, or a more specific query.
   Treat this as a signal to iterate rather than paginate through hundreds of
@@ -410,7 +429,8 @@ Paginated tools use a `next_cursor` / `cursor` round-trip.
   there are no more results. Pass the value verbatim as `cursor` on the next
   call.
 - `page` (integer) — current page number (1-based).
-- `total_pages` (integer) — total number of pages for the current query.
+- `total_pages` (integer) — total number of pages for the current query, or the least
+  number if `total_pages_is_minimum` is `true`.
 - `has_more` (boolean) — `true` when `next_cursor` is present.
 
 **Cursor internals:** the cursor encodes the original query context — query,

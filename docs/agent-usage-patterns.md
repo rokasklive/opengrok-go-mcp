@@ -325,7 +325,7 @@ best-effort (textual references, not semantic implementers) for the same reason.
   gateway operation `read.file`. With `ATTRIBUTION_UNCERTAIN`, retry in one
   verified project before citing the hit.
 - **The `total_hits` field** is returned on every search response. It counts
-  matching **files**, not results — code-search results are one per matching
+  matching **files** (`total_hits_unit: "files"`), not results — code-search results are one per matching
   **line**, so `len(results)` can exceed `total_hits`. Use `results_on_page` to
   reconcile what you actually received, and `total_hits` to gauge volume before
   paginating.

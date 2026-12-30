@@ -1,0 +1,104 @@
+// SPDX-License-Identifier: Apache-2.0
+
+package mcpserver
+
+import (
+	"context"
+	"fmt"
+	"regexp"
+	"slices"
+	"strings"
+
+	"github.com/rokasklive/opengrok-go-mcp/internal/opengrok"
+)
+
+// analyzerNames are the file types that OpenGrok 1.3 and later know: the class
+// names of its analyzers in lowercase, without "Analyzer".
+var analyzerNames = strings.Fields(`
+	ada asm bzip2 c clojure cobol csharp cxx eiffel elf erlang fortran golang gzip
+	haskell hcl ignorant image jar java javaclass javascript json kotlin lisp lua
+	mandoc ocaml pascal perl php plain plsql powershell python r ruby rust scala sh
+	sql swift tar tcl terraform troff typescript uuencode vb verilog xml yaml zip`)
+
+// proximity is a phrase such as "opengrok help"~10, whose words may be apart.
+var proximity = regexp.MustCompile(`"[^"]*"~\d+`)
+
+const symbolNameAdvice = " Symbol names are case-sensitive and must be complete: try another capitalization, a wildcard such as Client*, or a full_text search, which ignores case."
+
+func knownFileType(fileType string) bool {
+	return slices.Contains(analyzerNames, strings.ToLower(strings.TrimSpace(fileType)))
+}
+
+// warnNoMatches explains an empty search: how old the index is, and what in the
+// request may be too strict.
+func (s *Service) warnNoMatches(ctx context.Context, warnings *warningSet, mode, query, pathPrefix, pathExclude, fileType string) {
+	// OpenGrok does not reject an unknown analyzer name. It just finds nothing.
+	if fileType != "" && !knownFileType(fileType) {
+		warnings.add(warnFileTypeNoMatch, fmt.Sprintf(
+			"No hits with file_type %q. file_type is an OpenGrok analyzer name, not a file extension — "+
+				"common mistakes are \"go\" (use \"golang\"), \"cs\" (use \"csharp\"), \"py\" (use \"python\"). "+
+				"Retry without file_type to confirm the query itself matches.",
+			fileType,
+		))
+	}
+
+	found, advice := "No files match.", ""
+	switch opengrok.Mode(mode) {
+	case opengrok.ModeDefinition, opengrok.ModeReference:
+		found = "No definitions match."
+		if mode == string(opengrok.ModeReference) {
+			found = "No references match."
+		}
+		if query != "*" {
+			advice = symbolNameAdvice
+		}
+	case opengrok.ModePath:
+		found = "No file paths match."
+		advice = " Each part of a name must match completely: try a wildcard such as client*. A wildcard does not reach past a dot: use *_test, not *_test.go, and go, not *.go."
+	case opengrok.ModeHistory:
+		found = "No commits match."
+	default:
+		if plainWord.MatchString(query) {
+			advice = " Words must match completely, so timeout does not find WithTimeout: try a wildcard such as *timeout*."
+		}
+		fields := inlineFields(query, false)
+		if slices.Contains(fields, "defs:") || slices.Contains(fields, "refs:") {
+			advice = symbolNameAdvice
+		}
+		if slices.Contains(fields, "date:") {
+			advice += " date: is the time of the file on the OpenGrok server, which can be later than its last commit, and needs dates without dashes, as in date:[20260101 TO 20261231]."
+		}
+	}
+	phrases := queryPhrase.FindAllString(proximity.ReplaceAllString(query, " "), -1)
+	if mode != string(opengrok.ModePath) && slices.ContainsFunc(phrases, isMultiWord) {
+		advice += " The words in quotes must follow each other exactly: try fewer of them, or remove the quotes and set tokenized:true where available."
+	}
+
+	message := found
+	if indexed := s.indexTime(ctx); indexed != "" {
+		message += fmt.Sprintf(" OpenGrok last updated its index at %s, but the copy of a project in it can be older.", indexed)
+	} else {
+		message += " The index may be older than the code."
+	}
+	if s.cfg.Capabilities.FileHistory {
+		message += " The newest commit in the history of the project shows how old."
+	}
+	message += advice
+	var filters []string
+	if strings.TrimSpace(pathPrefix) != "" {
+		filters = append(filters, "path_prefix")
+	}
+	if strings.TrimSpace(pathExclude) != "" {
+		filters = append(filters, "path_exclude")
+	}
+	if fileType != "" {
+		filters = append(filters, "file_type")
+	}
+	if len(filters) > 0 {
+		message += fmt.Sprintf(" %s also limited the search.", strings.Join(filters, " and "))
+	}
+	if slices.Contains(filters, "path_prefix") {
+		message += " path_prefix matches whole directory or file names, so src/api does not match src/api_v2."
+	}
+	warnings.add(warnNoResults, message)
+}

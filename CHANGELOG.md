@@ -39,6 +39,26 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- Symbol lists return at most `page_size` symbols. Before, they returned every symbol of up to
+  `page_size` files. The rest follow through `next_cursor`, with a `PAGE_SIZE_TRUNCATED`
+  warning, so a list without `page_size` can take more calls.
+- A `page_size` above the maximum returns a `PAGE_SIZE_CAPPED` warning. Before, it was lowered
+  without one.
+- `path_prefix` limits searches with `mode=path`. Before, it was ignored without a warning,
+  so files outside it were returned. Descriptions no longer call it a substring: it matches
+  whole directory or file names.
+- Empty searches no longer look like proof that the code does not exist. `NO_RESULTS` says
+  when the index was last updated and what may be too strict: a whole word, a case-sensitive
+  symbol name, a phrase or a filter. `FILE_TYPE_NO_MATCH` is only sent for unknown file
+  types (#85).
+- Searches say what they count: `total_hits_unit: "files"`, and `total_pages_is_minimum: true`
+  when lines that match in the same file can make the walk longer than `total_pages`. The
+  warnings for many hits and for `kind` filters no longer call files hits or definitions (#94).
+- **Breaking:** the warning `DATE_IGNORED_OUTSIDE_HISTORY` is gone. It was wrong: `date:`
+  filters full-text searches, by the time of the file on the server, which can be later
+  than its last commit. Inline fields (`date:`, `-path:`, `hist:`, `defs:` and so on) are searched as text in every other mode, history included,
+  and the new warning `INLINE_FIELDS_SEARCHED_AS_TEXT` says so and how to search commits by
+  date. Descriptions and docs no longer claim the opposite (#97).
 - `read` and `find` keep indexed hits when the file cannot be read.
   `FILE_READ_FAILED` counts each unreadable file once, and `find` no longer
   reports an indexed definition as missing (#66).
@@ -69,7 +89,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   sent as written, except that `!word`, boosts (`word^2`), unknown field names and
   wildcards across a dot or hyphen (`strings.Trim*`, which never matched) now
   count as code, as does a space after `type:`, `date:` or `project:` unless a
-  range or, in history mode, a date follows. A leading `*` next to another word is
+  range follows. A leading `*` next to another word is
   a pointer (`return *param`): write `cursor AND *Service` for a wildcard. Write
   `-"10"` to exclude a number of one or two digits. New warning:
   `LOOSE_WORD_SEARCH` when a query is sent as written and its words, or the parts

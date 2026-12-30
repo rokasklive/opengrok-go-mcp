@@ -40,7 +40,7 @@ func buildGatewayRegistry(service *Service, cfg config.Config) map[string]gatewa
 		registry["search.code"] = gatewayOperation{
 			Manifest: GatewayOperation{
 				Name:        "search.code",
-				Description: joinDescriptionParts("Search code in OpenGrok (full-text, path, history, definition, or reference).", compactClaimSlot("Nature", natureClaimID), compactClaimSlot("Unsupported and pitfalls", "bare-regex", "wildcard-in-phrase", "inheritance", "call-graph")),
+				Description: joinDescriptionParts("Search code in OpenGrok (full-text, path, history, definition, or reference).", "Inline fields such as -path:legacy, defs:ClassName or date:[20260101 TO 20261231] (file time on the server, not the commit date) work in full_text mode only.", compactClaimSlot("Nature", natureClaimID), compactClaimSlot("Unsupported and pitfalls", "bare-regex", "wildcard-in-phrase", "inheritance", "call-graph")),
 			},
 			Call: func(ctx context.Context, raw json.RawMessage) (any, error) {
 				var input SearchCodeInput
@@ -226,7 +226,7 @@ func buildGatewayRegistry(service *Service, cfg config.Config) map[string]gatewa
 		registry["compound.search_and_read"] = gatewayOperation{
 			Manifest: GatewayOperation{
 				Name:        "compound.search_and_read",
-				Description: joinDescriptionParts("Search OpenGrok and read the file content around each match in a single call.", staleCitationHint+".", compactClaimSlot("Nature", natureClaimID), compactClaimSlot("Unsupported and pitfalls", "bare-regex", "wildcard-in-phrase", "inheritance", "call-graph")),
+				Description: joinDescriptionParts("Search OpenGrok and read the file content around each match in a single call.", "Inline fields such as -path:legacy, defs:ClassName or date:[20260101 TO 20261231] (file time on the server, not the commit date) work in full_text mode only.", staleCitationHint+".", compactClaimSlot("Nature", natureClaimID), compactClaimSlot("Unsupported and pitfalls", "bare-regex", "wildcard-in-phrase", "inheritance", "call-graph")),
 			},
 			Call: func(ctx context.Context, raw json.RawMessage) (any, error) {
 				var input SearchAndReadInput

@@ -54,3 +54,33 @@ func TestIndexTimeInProjectsAndCapabilities(t *testing.T) {
 		check("", 3)
 	})
 }
+
+// slowIndexTime answers after a second, and stops early if it is canceled.
+type slowIndexTime struct{ *fakeBackend }
+
+func (b slowIndexTime) IndexTime(ctx context.Context) (time.Time, error) {
+	b.indexTimeCalls++
+	select {
+	case <-ctx.Done():
+		return time.Time{}, ctx.Err()
+	case <-time.After(time.Second):
+		return b.indexTime, nil
+	}
+}
+
+func TestIndexTimeSurvivesACanceledCaller(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		backend := &fakeBackend{indexTime: time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)}
+		service := NewService(testConfig(), slowIndexTime{backend})
+		ctx, cancel := context.WithTimeout(context.Background(), time.Second/2)
+		defer cancel()
+		service.indexTime(ctx)
+		if ctx.Err() == nil {
+			t.Fatal("the caller did not give up during the request")
+		}
+		// Whoever waited for the first request uses its answer.
+		if got := service.indexTime(context.Background()); got != "2026-01-01T12:00:00Z" || backend.indexTimeCalls != 1 {
+			t.Errorf("got %q after %d requests, want the answer of the first request", got, backend.indexTimeCalls)
+		}
+	})
+}

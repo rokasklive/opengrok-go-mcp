@@ -196,8 +196,7 @@ func TestNormalizeCodeQueryEscapesAndModes(t *testing.T) {
 		{`Errorf("a\n", err)`, "full_text", false, `"Errorf(\"a\\n\", err)"`},
 		{"NewClient(", "reference", false, `"NewClient("`},
 		{"fix(search): crash", "history", false, `"fix(search): crash"`},
-		{"date: 2026", "history", false, "date: 2026"},
-		{"cursor date: 2026*", "history", false, "cursor date: 2026*"},
+		{"date: 2026", "history", false, `"date: 2026"`},
 		{"fix date: parse zones", "history", false, `"fix date: parse zones"`},
 		// Definitions are indexed as bare names, and paths as components.
 		{"Service.Search", "definition", false, "Service.Search"},
@@ -239,7 +238,7 @@ func TestSearchReportsHowTheQueryWasRead(t *testing.T) {
 		{"defs:Foo", "defs:Foo", ""},
 	}
 	for _, tt := range tests {
-		backend := &fakeBackend{}
+		backend := &fakeBackend{searchResult: opengrok.SearchResult{TotalHits: 1}}
 		service := NewService(testConfig(), backend)
 		code, err := service.SearchCode(context.Background(), SearchCodeInput{Project: "platform", Query: tt.query})
 		if err != nil {
@@ -272,7 +271,7 @@ func TestLooseWarningAdviceFitsMode(t *testing.T) {
 		"definition": "search for the last part alone",
 		"reference":  "search for the last part alone",
 	} {
-		service := NewService(testConfig(), &fakeBackend{})
+		service := NewService(testConfig(), &fakeBackend{searchResult: opengrok.SearchResult{TotalHits: 1}})
 		out, err := service.SearchCode(context.Background(), SearchCodeInput{Project: "platform", Query: "http.Client -test", Mode: mode})
 		if err != nil {
 			t.Fatalf("SearchCode returned error: %v", err)
@@ -295,26 +294,19 @@ func TestIsMultiWord(t *testing.T) {
 	}
 }
 
-func TestQueryHasDateField(t *testing.T) {
-	tests := []struct {
-		query string
-		want  bool
-	}{
-		{"date:[20230101 TO 20261231]", true},
-		{"foo date:20230101", true},
-		{"Engine", false},
-		{"candidate:Foo", false},
-		{"update:bar", false},
-		{"invalidate:x", false},
-		{"", false},
-		{"defs:Foo", false},
-	}
-	for _, tt := range tests {
-		t.Run(tt.query, func(t *testing.T) {
-			if got := queryHasDateField(tt.query); got != tt.want {
-				t.Errorf("queryHasDateField(%q) = %v, want %v", tt.query, got, tt.want)
-			}
-		})
+func TestInlineFields(t *testing.T) {
+	for query, want := range map[string][]string{
+		"date:[20230101 TO 20261231]": {"date:"},
+		"foo date: 2026":              {"date:"},
+		"foo -path:a +path:b (defs:C": {"path:", "defs:"},
+		"candidate:Foo update:bar":    nil,
+		`"see date:2026" foo`:         nil,
+		"fix date: parse zones":       nil,
+		"path::join":                  nil,
+	} {
+		if got := inlineFields(query, false); !slices.Equal(got, want) {
+			t.Errorf("inlineFields(%q) = %q, want %q", query, got, want)
+		}
 	}
 }
 
@@ -446,7 +438,7 @@ func TestApplyPathExclude(t *testing.T) {
 func TestPathExcludeReachesOpenGrokInEveryMode(t *testing.T) {
 	for _, tt := range []struct{ mode, query, path string }{
 		{"full_text", `foo -path:*test* -path:(+"internal/x" -"internal/x.")`, "src/"},
-		{"path", `foo -*test* -(+"internal/x" -"internal/x.")`, "src/"},
+		{"path", `+(foo) +(src/) -*test* -(+"internal/x" -"internal/x.")`, "src/"},
 		{"definition", "foo", `src/ -*test* -(+"internal/x" -"internal/x.")`},
 		{"reference", "foo", `src/ -*test* -(+"internal/x" -"internal/x.")`},
 		{"history", "foo", `src/ -*test* -(+"internal/x" -"internal/x.")`},
@@ -545,7 +537,7 @@ func TestPathExcludeWorksWithoutLeadingWildcards(t *testing.T) {
 	for _, tt := range []struct{ mode, exclude, query, path string }{
 		{"full_text", "test", "foo -path:/.*test.*/", "src/"},
 		{"full_text", "_a-b?.go", `foo -path:(+/.*_a\-b./ +". go" -". go.")`, "src/"},
-		{"path", "test", "/.*/ foo -/.*test.*/ -//", "src/"},
+		{"path", "test", `/.*/ +(foo) +(src\/) -/.*test.*/ -//`, "src/"},
 		{"reference", "test vendor/", "foo", `/.*/ src\/ -/.*test.*/ -((+"vendor" -"vendor.") OR "vendor vendor"~99) -//`},
 	} {
 		backend := &fakeBackend{searchResult: opengrok.SearchResult{TotalHits: 100, Hits: []opengrok.Hit{{Project: "platform", FilePath: "a.go", LineNumber: 1}}}}
@@ -592,7 +584,7 @@ func TestPathExcludeRetriesOnlyForWildcards(t *testing.T) {
 func TestPathExcludeWarningNamesEveryProject(t *testing.T) {
 	cfg := testConfig()
 	cfg.Projects = []string{"app-test", "web", "web-test"}
-	service := NewService(cfg, &fakeBackend{})
+	service := NewService(cfg, &fakeBackend{searchResult: opengrok.SearchResult{TotalHits: 1}})
 	all := true
 	for _, input := range []SearchCodeInput{
 		{Query: "foo", PathExclude: "test", AllowAllProjects: &all},
@@ -662,7 +654,7 @@ func TestPathExcludeWarnsWhenItMatchesTheProject(t *testing.T) {
 }
 
 func TestPathExcludeWarnsWhenTheProjectNameSatisfiesAWildcard(t *testing.T) {
-	service := NewService(testConfig(), &fakeBackend{})
+	service := NewService(testConfig(), &fakeBackend{searchResult: opengrok.SearchResult{TotalHits: 1}})
 	out, err := service.SearchCode(context.Background(), SearchCodeInput{Project: "platform", Query: "foo", PathExclude: "plat*.go plat*"})
 	if err != nil {
 		t.Fatal(err)
@@ -696,6 +688,19 @@ func TestPathExcludeRejectsWhatItCannotDo(t *testing.T) {
 		}
 		if len(backend.searchRequests) != 0 {
 			t.Errorf("%q: sent %d searches", exclude, len(backend.searchRequests))
+		}
+	}
+}
+
+func TestLimitPath(t *testing.T) {
+	for _, test := range []struct{ query, prefix, want string }{
+		{"*_test", "", "*_test"},
+		{"*_test", "internal/", "+(*_test) +(internal/)"},
+		{"a OR b", "src", "+(a OR b) +(src)"},
+		{"/.*test/", "internal/", `/.*/ +(/.*test/) +(internal\/) -//`},
+	} {
+		if got := limitPath(test.query, test.prefix); got != test.want {
+			t.Errorf("limitPath(%q, %q) = %q, want %q", test.query, test.prefix, got, test.want)
 		}
 	}
 }

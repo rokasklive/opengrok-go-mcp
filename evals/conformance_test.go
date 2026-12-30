@@ -101,7 +101,7 @@ func conformanceCases() []conformanceCase {
 		searchCase("field-defs", "defs:PaymentProcessor", "PaymentProcessor", nil),
 		searchCase("field-refs", "refs:processPayment", "defs:processPayment", nil),
 		searchCase("field-path", "path:src", "path:no_such_path", nil),
-		searchCase("field-hist", `hist:"null check"`, `"null check"`, map[string]any{"mode": "history"}),
+		searchCase("field-hist", `hist:"null check"`, `"null check"`, nil),
 		searchCase("field-type", "type:java", "type:no_such_type", nil),
 		searchCase("boolean", "foo AND bar -baz", "foo OR bar", nil),
 		searchCase("fuzzy", "paymet~", "paymet", nil),

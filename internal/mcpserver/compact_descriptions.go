@@ -24,7 +24,8 @@ var compactOperationBlurbs = map[string]map[string]string{
 		"overview": "operation=overview returns language breakdown, file/directory counts, and top-level entries — use for \"what languages does project X use?\"",
 	},
 	"opengrok_search": {
-		"code": "operation=code searches text, file paths (mode=path), or history (mode=history). " +
+		"code": "operation=code searches text, file paths (mode=path), or commit messages (mode=history). " +
+			"Fields such as defs:, path: or date:[20260101 TO 20261231] (file time on the server, not the commit date) work only without mode, or with mode=full_text. " +
 			"Provide query and use page_size to limit results per page",
 		"read": "operation=read searches and returns file context around matches in one call. " +
 			"Provide query and optionally use max_results to cap matches below page_size. " + staleCitationHint,
@@ -79,12 +80,10 @@ func compactSymbolsDescription(cfg config.Config) string {
 		compactSymbolsLead(cfg),
 		compactClaimSlot("Nature", natureClaimID),
 		strings.Join(operationBlurbsForTool("opengrok_symbols", compactSymbolsOperations(cfg)), ". "),
-		compactClaimSlot("Supported syntax", "field-defs", "field-refs"),
 		compactClaimSlot("Unsupported and pitfalls", "inheritance", "call-graph"),
-		compactExamplesSlot("field-defs"),
 		compactDefaultProjectSlot(cfg),
 		compactEconomyHint,
-		`Pass a bare symbol name (PaymentProcessor), not quoted`,
+		`Pass a bare symbol name, not quoted and without defs: or refs:. Example: PaymentProcessor`,
 		`Surface citation.markdown (a ready [path:line](url) link) when citing a definition or reference`,
 		compactCapabilitiesSlot(),
 	)

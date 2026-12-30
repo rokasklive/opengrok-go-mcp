@@ -139,6 +139,23 @@ func (s *Service) pageSize(requested int) int {
 	return size
 }
 
+// raiseHint suggests a higher value for field, unless it is a page_size that is
+// already at the maximum.
+func (s *Service) raiseHint(field string, value int) string {
+	if field == "page_size" && s.cfg.PageSizeMax > 0 && value >= s.cfg.PageSizeMax {
+		return ""
+	}
+	return " Raise " + field + " to see more per call."
+}
+
+// warnPageSizeCapped says that pageSize lowered the requested size.
+func (s *Service) warnPageSizeCapped(warnings *warningSet, requested int) {
+	if limit := s.cfg.PageSizeMax; limit > 0 && requested > limit {
+		warnings.add(warnPageSizeCapped, fmt.Sprintf(
+			"page_size %d is above the limit of %d, so %d was used. If has_more is true, next_cursor continues.", requested, limit, limit))
+	}
+}
+
 func (s *Service) includeLinks(value *bool) bool {
 	if value != nil {
 		return *value

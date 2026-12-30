@@ -7,9 +7,9 @@ import "encoding/json"
 type SearchCodeInput struct {
 	Project          string   `json:"project,omitempty" jsonschema:"optional OpenGrok project override; omit unless the user explicitly names an OpenGrok project"`
 	Projects         []string `json:"projects,omitempty" jsonschema:"optional OpenGrok project overrides; omit unless the user explicitly names OpenGrok projects"`
-	Query            string   `json:"query" jsonschema:"REQUIRED. The search query. Multi-word queries and text copied from code, such as fmt.Errorf(, are auto-quoted as an exact phrase by default — usually the most precise match for code; set tokenized=true only to match the words as independent terms. Inline Lucene syntax is supported, e.g. -path:legacy or defs:ClassName."`
+	Query            string   `json:"query" jsonschema:"REQUIRED. The search query. Multi-word queries and text copied from code, such as fmt.Errorf(, are auto-quoted as an exact phrase by default — usually the most precise match for code; set tokenized=true only to match the words as independent terms. In full_text mode, inline Lucene fields are supported, e.g. -path:legacy or defs:ClassName."`
 	Mode             string   `json:"mode,omitempty" jsonschema:"optional search field: full_text (default), path, history, definition, or reference. Use path for file-name searches."`
-	PathPrefix       string   `json:"path_prefix,omitempty" jsonschema:"optional path substring to restrict results TO (e.g. \"src/\"); results must contain this in their path"`
+	PathPrefix       string   `json:"path_prefix,omitempty" jsonschema:"optional path to restrict results TO: whole directory or file names, such as \"src/\" or \"api/client_test.go\", not part of a name"`
 	FileType         string   `json:"file_type,omitempty" jsonschema:"optional OpenGrok analyzer name, NOT a file extension (e.g. \"golang\" not \"go\", \"csharp\" not \"cs\"); a wrong value silently matches nothing; omit to search all file types"`
 	Tokenized        *bool    `json:"tokenized,omitempty" jsonschema:"optional. By default a multi-word query with no operators is auto-quoted as an exact phrase (\"extends Foo\"), which returns far fewer, more relevant results. Set true to instead search the words as independent terms (bag-of-words)."`
 	PathExclude      string   `json:"path_exclude,omitempty" jsonschema:"optional paths to leave OUT of the results, separated by spaces. A plain word drops every path with a file or directory name that contains it (test drops query_test.go); with a slash or dot, whole names must match (internal/mcpserver, server.go, .go); * and ? are wildcards within a name (*_test.go, mock*), and {a,b} lists alternatives (*.{js,ts}). A leading ! is an error. A name with a wildcard may match anywhere in the path, so mock*.go also drops Go files in a mocks directory. /regex/ matches one name. Distinct from path_prefix, which restricts results TO a path."`
@@ -18,7 +18,7 @@ type SearchCodeInput struct {
 	IncludeLinks     *bool    `json:"include_links,omitempty" jsonschema:"optional; set false to omit display/raw URLs from results"`
 	IncludeSnippets  *bool    `json:"include_snippets,omitempty" jsonschema:"optional; set false to omit match snippets from results"`
 	MaxHitsPerFile   int      `json:"max_hits_per_file,omitempty" jsonschema:"optional maximum results per file; 0 means no limit"`
-	Sort             string   `json:"sort,omitempty" jsonschema:"optional sort order: relevance (default), path, or date (last modified, newest first); repeat it with cursor"`
+	Sort             string   `json:"sort,omitempty" jsonschema:"optional sort order: relevance (default), path, or date (file time on the server, newest first); repeat it with cursor"`
 	ExpandContext    *bool    `json:"expand_context,omitempty" jsonschema:"optional; set true to include extra lines of file context around each match"`
 	AllowAllProjects *bool    `json:"allow_all_projects,omitempty" jsonschema:"explicitly allow searching across all projects, bypassing the configured project list"`
 	ResponseMode     string   `json:"response_mode,omitempty" jsonschema:"optional; compact skips context expansion and omits redundant URL/title fields (citation is kept); default full"`
@@ -28,13 +28,13 @@ type SearchCodeInput struct {
 type SymbolSearchInput struct {
 	Project          string   `json:"project,omitempty" jsonschema:"optional OpenGrok project override; omit unless the user explicitly names an OpenGrok project"`
 	Projects         []string `json:"projects,omitempty" jsonschema:"optional OpenGrok project overrides; omit unless the user explicitly names OpenGrok projects"`
-	Symbol           string   `json:"symbol" jsonschema:"REQUIRED. The symbol name to search for, matched as a Lucene term in OpenGrok's symbol index (e.g. PaymentProcessor or processPayment). Pass a bare name; do not wrap it in quotes."`
+	Symbol           string   `json:"symbol" jsonschema:"REQUIRED. The symbol name to search for, case-sensitive, matched as a Lucene term in OpenGrok's symbol index (e.g. PaymentProcessor or processPayment). Pass a bare name; do not wrap it in quotes."`
 	PageSize         int      `json:"page_size,omitempty" jsonschema:"optional maximum results per page; omit for the server default. OpenGrok pages by FILE while this caps returned lines; matching lines beyond page_size are not dropped — they arrive on later pages, so follow next_cursor until it is null"`
 	Cursor           *string  `json:"cursor,omitempty" jsonschema:"optional pagination cursor from a previous response's next_cursor; pass the same symbol to fetch the next page"`
 	IncludeLinks     *bool    `json:"include_links,omitempty" jsonschema:"optional; set false to omit display/raw URLs from results"`
 	IncludeSnippets  *bool    `json:"include_snippets,omitempty" jsonschema:"optional; set false to omit match snippets from results"`
 	MaxHitsPerFile   int      `json:"max_hits_per_file,omitempty" jsonschema:"optional maximum results per file; 0 means no limit"`
-	Sort             string   `json:"sort,omitempty" jsonschema:"optional sort order: relevance (default), path, or date (last modified, newest first); repeat it with cursor"`
+	Sort             string   `json:"sort,omitempty" jsonschema:"optional sort order: relevance (default), path, or date (file time on the server, newest first); repeat it with cursor"`
 	ExpandContext    *bool    `json:"expand_context,omitempty" jsonschema:"optional; set true to include extra lines of file context around each match"`
 	AllowAllProjects *bool    `json:"allow_all_projects,omitempty" jsonschema:"explicitly allow searching across all projects, bypassing the configured project list"`
 	ResponseMode     string   `json:"response_mode,omitempty" jsonschema:"optional; compact skips context expansion and omits redundant URL/title fields (citation is kept); default full"`
@@ -58,7 +58,15 @@ type Pagination struct {
 	ResultsOnPage int     `json:"results_on_page"` // len(results) in this response
 	HasMore       bool    `json:"has_more"`        // true when more pages exist (next_cursor != nil)
 	NextCursor    *string `json:"next_cursor"`     // always present (null when no further pages)
+
+	// Only set for searches. Elsewhere total_hits counts the same items as the
+	// results, and total_pages is exact.
+	TotalHitsUnit       string `json:"total_hits_unit,omitempty"`
+	TotalPagesIsMinimum bool   `json:"total_pages_is_minimum,omitempty"`
 }
+
+// totalHitsFiles is the unit of total_hits in searches.
+const totalHitsFiles = "files"
 
 type SearchOutput struct {
 	Project    string   `json:"project"`
@@ -215,9 +223,9 @@ type LineAnnotation struct {
 type ListSymbolsInput struct {
 	Project         string   `json:"project,omitempty" jsonschema:"optional OpenGrok project override; omit unless the user explicitly names an OpenGrok project"`
 	Projects        []string `json:"projects,omitempty" jsonschema:"optional OpenGrok project overrides; omit unless the user explicitly names OpenGrok projects"`
-	PathPrefix      string   `json:"path_prefix,omitempty" jsonschema:"optional path substring to scope the listing to (e.g. \"src/api/\")"`
+	PathPrefix      string   `json:"path_prefix,omitempty" jsonschema:"optional path to scope the listing to: whole directory or file names, such as \"src/api/\" or \"client_test.go\", not part of a name"`
 	Kind            string   `json:"kind,omitempty" jsonschema:"optional ctags kind filter, e.g. class, interface, struct, function, method, field; kinds differ by language (a Go method is a func); func and function match each other; omit for all kinds"`
-	Symbol          string   `json:"symbol,omitempty" jsonschema:"optional symbol-name filter, matched as a Lucene term; omit to list all symbols in scope"`
+	Symbol          string   `json:"symbol,omitempty" jsonschema:"optional symbol-name filter, case-sensitive, matched as a Lucene term; omit to list all symbols in scope"`
 	FileType        string   `json:"file_type,omitempty" jsonschema:"optional OpenGrok analyzer name, NOT a file extension (e.g. \"golang\" not \"go\", \"csharp\" not \"cs\"); a wrong value silently matches nothing; omit to search all file types"`
 	PageSize        int      `json:"page_size,omitempty" jsonschema:"optional maximum results per page; omit for the server default. OpenGrok pages by FILE while this caps returned lines; matching lines beyond page_size are not dropped — they arrive on later pages, so follow next_cursor until it is null"`
 	IncludeLinks    *bool    `json:"include_links,omitempty" jsonschema:"optional; set false to omit display/raw URLs from results"`
@@ -304,27 +312,27 @@ type ProjectOverviewOutput struct {
 type ImplementationSearchInput struct {
 	Project          string   `json:"project,omitempty" jsonschema:"optional OpenGrok project override; omit unless the user explicitly names an OpenGrok project"`
 	Projects         []string `json:"projects,omitempty" jsonschema:"optional OpenGrok project overrides; omit unless the user explicitly names OpenGrok projects"`
-	Symbol           string   `json:"symbol" jsonschema:"REQUIRED. The symbol name whose implementations/usages to find, matched as a Lucene term (e.g. PaymentProcessor). Pass a bare name; do not wrap it in quotes."`
+	Symbol           string   `json:"symbol" jsonschema:"REQUIRED. The symbol name whose implementations/usages to find, case-sensitive, matched as a Lucene term (e.g. PaymentProcessor). Pass a bare name; do not wrap it in quotes."`
 	PageSize         int      `json:"page_size,omitempty" jsonschema:"optional maximum results per page; omit for the server default. OpenGrok pages by FILE while this caps returned lines; matching lines beyond page_size are not dropped — they arrive on later pages, so follow next_cursor until it is null"`
 	Cursor           *string  `json:"cursor,omitempty" jsonschema:"optional pagination cursor from a previous response's next_cursor; pass the same symbol to fetch the next page"`
 	IncludeLinks     *bool    `json:"include_links,omitempty" jsonschema:"optional; set false to omit display/raw URLs from results"`
 	ExpandContext    *bool    `json:"expand_context,omitempty" jsonschema:"optional; set true to include extra lines of file context around each match"`
 	MaxHitsPerFile   int      `json:"max_hits_per_file,omitempty" jsonschema:"optional maximum results per file; 0 means no limit"`
-	Sort             string   `json:"sort,omitempty" jsonschema:"optional sort order: relevance (default), path, or date (last modified, newest first); repeat it with cursor"`
+	Sort             string   `json:"sort,omitempty" jsonschema:"optional sort order: relevance (default), path, or date (file time on the server, newest first); repeat it with cursor"`
 	AllowAllProjects *bool    `json:"allow_all_projects,omitempty" jsonschema:"explicitly allow searching across all projects, bypassing the configured project list"`
 	ResponseMode     string   `json:"response_mode,omitempty" jsonschema:"optional; compact skips context expansion and omits redundant URL/title fields (citation is kept); default full"`
 	ContextBudget    string   `json:"context_budget,omitempty" jsonschema:"optional context expansion budget tier: minimal (few lines, few results), default (balanced), or maximal (many lines, many results)"`
 }
 
 type CrossProjectReferencesInput struct {
-	Symbol           string   `json:"symbol" jsonschema:"REQUIRED. The symbol name to find references to across projects, matched as a Lucene term (e.g. PaymentProcessor). Pass a bare name; do not wrap it in quotes."`
+	Symbol           string   `json:"symbol" jsonschema:"REQUIRED. The symbol name to find references to across projects, case-sensitive, matched as a Lucene term (e.g. PaymentProcessor). Pass a bare name; do not wrap it in quotes."`
 	Projects         []string `json:"projects,omitempty" jsonschema:"optional OpenGrok project overrides; omit unless the user explicitly names OpenGrok projects"`
 	PageSize         int      `json:"page_size,omitempty" jsonschema:"optional maximum results per page; omit for the server default. OpenGrok pages by FILE while this caps returned lines; matching lines beyond page_size are not dropped — they arrive on later pages, so follow next_cursor until it is null"`
 	Cursor           *string  `json:"cursor,omitempty" jsonschema:"optional pagination cursor from a previous response's next_cursor; pass the same symbol to fetch the next page"`
 	IncludeLinks     *bool    `json:"include_links,omitempty" jsonschema:"optional; set false to omit display/raw URLs from results"`
 	ExpandContext    *bool    `json:"expand_context,omitempty" jsonschema:"optional; set true to include extra lines of file context around each match"`
 	MaxHitsPerFile   int      `json:"max_hits_per_file,omitempty" jsonschema:"optional maximum results per file; 0 means no limit"`
-	Sort             string   `json:"sort,omitempty" jsonschema:"optional sort order: relevance (default), path, or date (last modified, newest first); repeat it with cursor"`
+	Sort             string   `json:"sort,omitempty" jsonschema:"optional sort order: relevance (default), path, or date (file time on the server, newest first); repeat it with cursor"`
 	AllowAllProjects *bool    `json:"allow_all_projects,omitempty" jsonschema:"explicitly allow searching across all projects, bypassing the configured project list"`
 	ResponseMode     string   `json:"response_mode,omitempty" jsonschema:"optional; compact skips context expansion and omits redundant URL/title fields (citation is kept); default full"`
 	ContextBudget    string   `json:"context_budget,omitempty" jsonschema:"optional context expansion budget tier: minimal (few lines, few results), default (balanced), or maximal (many lines, many results)"`
@@ -361,7 +369,8 @@ type GatewayCallOutput struct {
 type CrossProjectReferencesOutput struct {
 	Symbol        string                  `json:"symbol"`
 	Projects      []ProjectReferenceGroup `json:"projects"`
-	TotalHits     int                     `json:"total_hits"`      // matching documents
+	TotalHits     int                     `json:"total_hits"` // matching documents
+	TotalHitsUnit string                  `json:"total_hits_unit"`
 	ResultsOnPage int                     `json:"results_on_page"` // results in this response
 	PageSize      int                     `json:"page_size"`
 	NextCursor    *string                 `json:"next_cursor,omitempty"`
@@ -416,9 +425,9 @@ type CompactMemoryInput struct {
 type SearchAndReadInput struct {
 	Project          string   `json:"project,omitempty" jsonschema:"optional OpenGrok project override; omit unless the user explicitly names an OpenGrok project"`
 	Projects         []string `json:"projects,omitempty" jsonschema:"optional OpenGrok project overrides; omit unless the user explicitly names OpenGrok projects"`
-	Query            string   `json:"query" jsonschema:"REQUIRED. The search query. Multi-word queries and text copied from code, such as fmt.Errorf(, are auto-quoted as an exact phrase by default — usually the most precise match for code; set tokenized=true only to match the words as independent terms. Inline Lucene syntax is supported."`
+	Query            string   `json:"query" jsonschema:"REQUIRED. The search query. Multi-word queries and text copied from code, such as fmt.Errorf(, are auto-quoted as an exact phrase by default — usually the most precise match for code; set tokenized=true only to match the words as independent terms. In full_text mode, inline Lucene fields are supported, e.g. -path:legacy or defs:ClassName."`
 	Mode             string   `json:"mode,omitempty" jsonschema:"optional search field: full_text (default), path, history, definition, or reference. Use path for file-name searches."`
-	PathPrefix       string   `json:"path_prefix,omitempty" jsonschema:"optional path substring to restrict results TO"`
+	PathPrefix       string   `json:"path_prefix,omitempty" jsonschema:"optional path to restrict results TO: whole directory or file names, such as \"src/\", not part of a name"`
 	FileType         string   `json:"file_type,omitempty" jsonschema:"optional OpenGrok analyzer name, NOT a file extension (e.g. \"golang\" not \"go\", \"csharp\" not \"cs\"); a wrong value silently matches nothing; omit to search all file types"`
 	Tokenized        *bool    `json:"tokenized,omitempty" jsonschema:"optional. By default a multi-word query with no operators is auto-quoted as an exact phrase; set true to search the words as independent terms."`
 	PathExclude      string   `json:"path_exclude,omitempty" jsonschema:"optional paths to leave OUT of the results, separated by spaces. A plain word drops every path with a file or directory name that contains it (test drops query_test.go); with a slash or dot, whole names must match (internal/mcpserver, server.go, .go); * and ? are wildcards within a name (*_test.go, mock*), and {a,b} lists alternatives (*.{js,ts}). A leading ! is an error. A name with a wildcard may match anywhere in the path, so mock*.go also drops Go files in a mocks directory. /regex/ matches one name. Distinct from path_prefix, which restricts results TO a path."`
@@ -439,6 +448,7 @@ type SearchAndReadOutput struct {
 	Mode          string                `json:"mode"`
 	Query         string                `json:"query"`
 	TotalHits     int                   `json:"total_hits"` // matching documents
+	TotalHitsUnit string                `json:"total_hits_unit"`
 	Results       []SearchAndReadResult `json:"results"`
 	ResultsOnPage int                   `json:"results_on_page"` // results in this response
 	PageSize      int                   `json:"page_size"`
@@ -468,7 +478,7 @@ type SearchAndReadResult struct {
 type FindSymbolAndReferencesInput struct {
 	Project          string   `json:"project,omitempty" jsonschema:"optional OpenGrok project override; omit unless the user explicitly names an OpenGrok project"`
 	Projects         []string `json:"projects,omitempty" jsonschema:"optional OpenGrok project overrides; omit unless the user explicitly names OpenGrok projects"`
-	Symbol           string   `json:"symbol" jsonschema:"REQUIRED. The symbol name to look up (its definition plus references), matched as a Lucene term (e.g. PaymentProcessor). Pass a bare name; do not wrap it in quotes."`
+	Symbol           string   `json:"symbol" jsonschema:"REQUIRED. The symbol name to look up (its definition plus references), case-sensitive, matched as a Lucene term (e.g. PaymentProcessor). Pass a bare name; do not wrap it in quotes."`
 	PageSize         int      `json:"page_size,omitempty" jsonschema:"optional results per page for the references list; omit for the server default"`
 	Cursor           *string  `json:"cursor,omitempty" jsonschema:"optional pagination cursor from a previous response's next_cursor; pass the same symbol to fetch the next page of references"`
 	IncludeLinks     *bool    `json:"include_links,omitempty" jsonschema:"optional; set false to omit display/raw URLs from results"`
@@ -495,7 +505,8 @@ type FindSymbolAndReferencesOutput struct {
 	DefinitionCount  int                  `json:"definition_count"`
 	OtherDefinitions []DefinitionLocation `json:"other_definitions,omitempty"`
 	References       []Result             `json:"references"`
-	TotalHits        int                  `json:"total_hits"`       // matching documents
+	TotalHits        int                  `json:"total_hits"` // matching documents
+	TotalHitsUnit    string               `json:"total_hits_unit"`
 	ResultsOnPage    int                  `json:"results_on_page"`  // references in this response
 	TotalRefs        int                  `json:"total_references"` // same as total_hits; kept for compatibility
 	PageSize         int                  `json:"page_size"`

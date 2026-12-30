@@ -38,8 +38,8 @@ change before a stable release.
 
 - **`list_symbols` kind filtering is page-local.** OpenGrok supplies a page of
   definition matches and the MCP filters that page by ctags `kind`; OpenGrok has
-  no server-side ctags-kind filter. `total_hits` therefore counts all definitions
-  *before* the kind filter, and a global kind-filtered inventory is not available
+  no server-side ctags-kind filter. `total_hits` therefore counts the files with
+  definitions *before* the kind filter, and a global kind-filtered inventory is not available
   in one call. The response counts the kind matches on the current page and warns
   when a `kind` filter is active with more pages. Continue with `next_cursor` or
   narrow `path_prefix`.
@@ -71,7 +71,7 @@ change before a stable release.
   precise matching — see [agent-usage-patterns.md](agent-usage-patterns.md).
 
 - **Sorting needs OpenGrok 1.14.5 or later.** There, `sort=path` and `sort=date`
-  (last modified, newest first) apply to the whole result set. Older versions ignore
+  (time of the file on the OpenGrok server, newest first) apply to the whole result set. Older versions ignore
   the parameter, so the server checks at startup whether sorting changes the order of
   a search for `test`. If it does not, `sort=path` sorts only within each page,
   `sort=date` keeps relevance order, and both return `SORT_UNSUPPORTED` when that
@@ -192,9 +192,11 @@ change before a stable release.
   authenticated probe succeeded) is labeled separately from credential failure;
   unsupported search modes (`400`) are distinguished from unauthorized responses.
 
-- **Some Lucene syntax is mode-sensitive.** `date:` constraints only work in
-  OpenGrok history mode; in other modes they are ignored and surfaced through a
-  warning. Wildcards (`*` and `?`) cannot be used inside quoted phrases and only
+- **Some Lucene syntax is mode-sensitive.** Inline fields such as `date:`,
+  `-path:` or `hist:` only work in `full_text` mode; in other modes OpenGrok searches
+  them as text, which a warning says. `date:` is the time of the file on the
+  OpenGrok server, which can be later than its last commit.
+  Wildcards (`*` and `?`) cannot be used inside quoted phrases and only
   work within one word: `Trim*` matches, but `strings.Trim*` cannot, so it is
   searched as an exact phrase instead. Use tokenized queries or unquoted Lucene
   syntax when wildcard matching is required.
@@ -280,22 +282,29 @@ change before a stable release.
   to OpenGrok's `type` parameter, which expects the analyzer name (`golang`,
   `csharp`, `python`) rather than the extension (`go`, `cs`, `py`). An
   unrecognized value is not an upstream error — the search returns zero hits.
-  A `FILE_TYPE_NO_MATCH` warning fires when a `file_type` filter yields nothing.
+  A `FILE_TYPE_NO_MATCH` warning fires when an unknown name yields nothing.
+
+- **An empty search is not proof of absence.** The index may be older than the code,
+  and a project in it older than the last index update. Words must match completely,
+  symbol names are case-sensitive, and phrases must match exactly. `NO_RESULTS` says
+  when the index was last updated, if OpenGrok tells. A search looks that
+  up only when it is empty, at most once a minute and for at most 2 seconds, retries included.
 
 - **`total_hits` counts matching files; `results[]` contains matching lines.**
   OpenGrok reports a file count, which the server flattens into one result per
   matching line. Compare `len(results)` against `results_on_page`, and
   `total_hits` against `total_pages`/`page_size` — they are different units by
   design. There is **no global line count**: OpenGrok's `resultCount` does not
-  change with how many results are fetched.
+  change with how many results are fetched. Searches say so in
+  `total_hits_unit: "files"`.
 
 - **A page can hold fewer results than `page_size` suggests is available.**
   OpenGrok pages by file while `page_size` caps returned *lines*, so a
   line-dense file spans several pages. The surplus is not lost — `next_cursor`
   resumes inside the same file window (`PAGE_SIZE_TRUNCATED` says so) — but
   `total_pages` counts *file* pages and is therefore a **lower bound** on the
-  pages a full walk takes. Use `has_more`/`next_cursor`, not `total_pages`, to
-  decide when to stop. Search-and-read's `max_results` caps the lines per call
+  pages a full walk takes, which `total_pages_is_minimum: true` marks.
+  Use `has_more`/`next_cursor`, not `total_pages`, to decide when to stop. Search-and-read's `max_results` caps the lines per call
   the same way; the results beyond it stay reachable through `next_cursor`.
 
 - **Cursor integrity depends on transport.** Pagination cursors encode query

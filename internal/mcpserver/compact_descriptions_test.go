@@ -45,7 +45,7 @@ func TestCompactToolDescriptionsAreRegistryGrounded(t *testing.T) {
 		"bare-regex", "wildcard-in-phrase", "inheritance", "call-graph",
 	)
 	assertDescriptionReferencesClaims(t, "opengrok_symbols", byName["opengrok_symbols"],
-		"field-defs", "field-refs", "inheritance", "call-graph",
+		"inheritance", "call-graph",
 	)
 }
 

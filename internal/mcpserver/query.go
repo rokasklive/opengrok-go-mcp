@@ -29,10 +29,9 @@ var (
 	queryBoolean = regexp.MustCompile(`(?:^|[\s(])(?:AND|OR|NOT)(?:[\s(]|$)`)
 	// Lucene also accepts a space after the colon. For type and date that is
 	// more often code, as in "type: string", unless a range follows.
-	fieldSpace = regexp.MustCompile(`((?:^|\s)[+\-!(]*(?:full|defs|refs|path|hist):)\s+`)
-	rangeSpace = regexp.MustCompile(`((?:^|\s)[+\-!(]*(?:type|date|project):)\s+([\[{])`)
-	// In history mode date: is a real filter, so a date may follow too.
-	dateSpace = regexp.MustCompile(`((?:^|\s)[+\-!(]*date:)\s+(\d)`)
+	fieldSpace  = regexp.MustCompile(`((?:^|\s)[+\-!(]*(?:full|defs|refs|path|hist):)\s+`)
+	rangeSpace  = regexp.MustCompile(`((?:^|\s)[+\-!(]*(?:type|date|project):)\s+([\[{])`)
+	inlineField = regexp.MustCompile(`(?:^|[\s(])[+\-!(]*((?:full|defs|refs|path|hist|type|date|project):)(?:[^\s:=]|\s+[\d\[{])`)
 
 	// querySign is a word that a leading + requires or a leading - excludes. A
 	// shorter number is more often code, as in "return -1".
@@ -81,9 +80,6 @@ func normalizeCodeQuery(query, mode string, tokenized bool) (normalized string, 
 	shape := queryEscape.ReplaceAllString(trimmed, "\x01")
 	shape = queryPhrase.ReplaceAllString(shape, "\x00")
 	shape = maskRegexes(shape)
-	if mode == string(opengrok.ModeHistory) {
-		shape = dateSpace.ReplaceAllString(shape, "${1}${2}")
-	}
 
 	var lucene bool
 	switch {
@@ -208,17 +204,40 @@ func isMultiWord(query string) bool {
 	return len(strings.Fields(query)) > 1
 }
 
-// queryHasDateField reports whether the query references the Lucene date: field
-// as a whitespace-delimited token (e.g. "date:[...]" or "foo date:X"). It uses a
-// token-prefix check so substrings inside other words (e.g. "candidate:") do not
-// match.
-func queryHasDateField(query string) bool {
-	for _, token := range strings.Fields(query) {
-		if strings.HasPrefix(token, "date:") {
-			return true
+// inlineFields returns the fields that a query uses, such as "date:", outside
+// quotes and regexes. A space may follow the colon as in normalizeCodeQuery, but
+// in text copied from code only before a number or a range.
+func inlineFields(query string, isCode bool) []string {
+	shape := maskRegexes(queryPhrase.ReplaceAllString(queryEscape.ReplaceAllString(query, "\x01"), "\x00"))
+	if !isCode {
+		shape = joinFields(shape)
+	}
+	var fields []string
+	for _, match := range inlineField.FindAllStringSubmatch(shape, -1) {
+		if !slices.Contains(fields, match[1]) {
+			fields = append(fields, match[1])
 		}
 	}
-	return false
+	return fields
+}
+
+// fieldsAsTextWarning explains inline fields in a mode where OpenGrok escapes
+// the colon and searches them as text. It is empty when there are none.
+func fieldsAsTextWarning(query string, isCode bool, mode string, canListHistory bool) string {
+	fields := inlineFields(query, isCode)
+	if mode == string(opengrok.ModeFullText) || len(fields) == 0 {
+		return ""
+	}
+	message := fmt.Sprintf("Only full_text mode has inline fields. In %s mode OpenGrok searched %s as text, not as a filter. ",
+		mode, strings.Join(fields, ", "))
+	if mode == string(opengrok.ModeHistory) && slices.Contains(fields, "date:") {
+		message += "To find commits by date, search for words of the date, such as May AND 2026. That repeats a commit for every file."
+		if canListHistory {
+			message += " Better, list the history of the project or a path, which shows the date of each commit, newest first."
+		}
+		return message
+	}
+	return message + "Remove them and use path_prefix, path_exclude or file_type where available, or search in full_text mode."
 }
 
 var (
@@ -316,6 +335,26 @@ func applyPathExclude(query, pathPrefix string, excludes []string, mode string, 
 	default:
 		return query, excludeFromPath(pathPrefix, terms, hasRegex)
 	}
+}
+
+// limitPath requires a second path in a query for the path field, which holds
+// both the query and path_prefix in path mode. See excludeFromPath for regexes.
+func limitPath(query, pathPrefix string) string {
+	if strings.TrimSpace(pathPrefix) == "" {
+		return query
+	}
+	parts := []string{query, pathPrefix}
+	hasRegex := slices.ContainsFunc(parts, regexPath.MatchString)
+	for i, part := range parts {
+		if hasRegex && !regexPath.MatchString(part) {
+			part = strings.ReplaceAll(part, "/", `\/`)
+		}
+		parts[i] = "+(" + part + ")"
+	}
+	if hasRegex {
+		return "/.*/ " + strings.Join(parts, " ") + " -//"
+	}
+	return strings.Join(parts, " ")
 }
 
 // excludeFromPath adds exclusions to a query for the path field. OpenGrok only

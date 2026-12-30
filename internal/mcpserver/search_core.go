@@ -3,6 +3,7 @@
 package mcpserver
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"strconv"
@@ -53,7 +54,11 @@ func (s *Service) search(ctx context.Context, req searchRequest) (SearchOutput, 
 	if err != nil {
 		return emptySearchOutput(req.mode, req.query), err
 	}
-	req.query, req.pathPrefix = applyPathExclude(query, pathPrefix, excludes, req.mode, false)
+	scoped := query
+	if req.mode == string(opengrok.ModePath) {
+		scoped = limitPath(query, pathPrefix)
+	}
+	req.query, req.pathPrefix = applyPathExclude(scoped, pathPrefix, excludes, req.mode, false)
 
 	if err := validateResponseMode(req.responseMode); err != nil {
 		return emptySearchOutput(req.mode, req.query), err
@@ -120,7 +125,7 @@ func (s *Service) search(ctx context.Context, req searchRequest) (SearchOutput, 
 	// same exclusion as a regex. That form is not the default because it needs
 	// a much longer query in the path field.
 	regexRequest := backendRequest
-	regexRequest.Query, regexRequest.PathPrefix = applyPathExclude(query, pathPrefix, excludes, req.mode, true)
+	regexRequest.Query, regexRequest.PathPrefix = applyPathExclude(scoped, pathPrefix, excludes, req.mode, true)
 	hasWildcards := regexRequest.Query != backendRequest.Query || regexRequest.PathPrefix != backendRequest.PathPrefix
 	if hasWildcards && s.wildcardsRejected.Load() {
 		backendRequest, hasWildcards = regexRequest, false
@@ -164,6 +169,9 @@ func (s *Service) search(ctx context.Context, req searchRequest) (SearchOutput, 
 		windowHits = applyMaxHitsPerFile(windowHits, maxHitsPerFile)
 	}
 	warnings := newWarningSet()
+	if req.cursor == "" {
+		s.warnPageSizeCapped(warnings, req.pageSize)
+	}
 	if lineOffset > len(windowHits) {
 		// The window shrank (reindex, or a changed corpus) — the saved position
 		// no longer exists, and silently returning page 1 would look like a loop.
@@ -181,10 +189,9 @@ func (s *Service) search(ctx context.Context, req searchRequest) (SearchOutput, 
 		windowExhausted = false
 		warnings.add(warnPageSizeTruncated, fmt.Sprintf(
 			"The files on this page hold %d more matching lines than %s (%d) allows. "+
-				"They are NOT lost — pass next_cursor to continue through them before the search moves on to further files. "+
-				"Raise %s to see more per call.",
-			remaining, lineCapField, lineCap, lineCapField,
-		))
+				"They are NOT lost — pass next_cursor to continue through them before the search moves on to further files.",
+			remaining, lineCapField, lineCap,
+		)+s.raiseHint(lineCapField, lineCap))
 	}
 
 	// Advance within the window while lines remain; otherwise move to the next
@@ -216,7 +223,7 @@ func (s *Service) search(ctx context.Context, req searchRequest) (SearchOutput, 
 	if req.autoQuoted {
 		msg := "Matched the query as an exact phrase, punctuation included — the default, and usually the most precise result for code. Review these hits before changing; set tokenized:true only if you specifically need broader independent-term (bag-of-words) matching."
 		if result.TotalHits == 0 {
-			msg = "Nothing contains the query as an exact phrase, punctuation included. Try a shorter part of it, such as one identifier. If you meant Lucene syntax, join the parts with AND; the wildcards * and ? only work within one word, as in Trim* or main AND *Service. Set tokenized:true only if you specifically need broader independent-term (bag-of-words) matching."
+			msg = "Nothing contains the query as an exact phrase, punctuation included. Try a shorter part of it, such as one identifier, or set tokenized:true to match its words separately. If you meant Lucene syntax, join the parts with AND; the wildcards * and ? only work within one word, as in Trim* or main AND *Service."
 		}
 		warnings.add(warnAutoQuotedQuery, msg)
 	}
@@ -233,19 +240,13 @@ func (s *Service) search(ctx context.Context, req searchRequest) (SearchOutput, 
 		searched = s.cfg.Projects // every project; empty if they are unknown
 	}
 	warnings.add(warnPathExcludeProject, projectMatchWarning(excludes, searched))
-	if req.userQuery != "" && req.mode != string(opengrok.ModeHistory) && queryHasDateField(req.userQuery) {
-		warnings.add(warnDateIgnored, "date: is only valid in history mode and was ignored in this search.")
-	}
-	// An unrecognized analyzer name is not an error to OpenGrok — it just
-	// matches nothing. Without this the caller sees an empty result set and
-	// concludes the code does not exist.
-	if req.fileType != "" && result.TotalHits == 0 {
-		warnings.add(warnFileTypeNoMatch, fmt.Sprintf(
-			"No hits with file_type %q. file_type is an OpenGrok analyzer name, not a file extension — "+
-				"common mistakes are \"go\" (use \"golang\"), \"cs\" (use \"csharp\"), \"py\" (use \"python\"). "+
-				"Retry without file_type to confirm the query itself matches.",
-			req.fileType,
-		))
+	warnings.add(warnFieldsAsText, fieldsAsTextWarning(cmp.Or(req.userQuery, query), req.autoQuoted, req.mode, s.cfg.Capabilities.FileHistory))
+	if result.TotalHits == 0 {
+		phrase := query
+		if req.autoQuoted {
+			phrase = "" // AUTO_QUOTED_QUERY explains it
+		}
+		s.warnNoMatches(ctx, warnings, req.mode, phrase, pathPrefix, req.pathExclude, req.fileType)
 	}
 	if !s.cfg.Capabilities.ServerSideSort {
 		const reason = "At startup this OpenGrok server did not change the order of a test search when asked to sort; sorting needs OpenGrok 1.14.5 or later. "
@@ -257,7 +258,7 @@ func (s *Service) search(ctx context.Context, req searchRequest) (SearchOutput, 
 		}
 	}
 	if result.TotalHits > searchWarnThreshold {
-		msg := fmt.Sprintf("Query returned %d hits. Consider narrowing with path_prefix, file_type, or a more specific query.", result.TotalHits)
+		msg := fmt.Sprintf("Query matched %d files. Consider narrowing with path_prefix, file_type, or a more specific query.", result.TotalHits)
 		if req.userQuery != "" && !req.autoQuoted && !req.loose && isMultiWord(req.userQuery) {
 			msg += fmt.Sprintf(" For an exact phrase, wrap it in quotes: %q.", req.userQuery)
 		}
@@ -298,11 +299,17 @@ func (s *Service) search(ctx context.Context, req searchRequest) (SearchOutput, 
 		}
 	}
 
+	pagination := newPagination(offset, pageSize, totalHits, len(results), nextCursor)
+	pagination.TotalHitsUnit = totalHitsFiles
+	// A file with many matching lines can fill several pages. Only a search that
+	// fits on its first page has an exact total.
+	pagination.TotalPagesIsMinimum = pagination.HasMore || req.cursor != ""
+
 	return SearchOutput{
 		Project:       project,
 		Mode:          req.mode,
 		Query:         req.query,
-		Pagination:    newPagination(offset, pageSize, totalHits, len(results), nextCursor),
+		Pagination:    pagination,
 		Results:       results,
 		WarningFields: warnings.fields(),
 		Diagnostics:   s.searchDiagnostics(offset, result.Start, pageSize),

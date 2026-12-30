@@ -1127,7 +1127,7 @@ func TestSearchSymbolDefinitionsDoesNotAutoQuote(t *testing.T) {
 }
 
 func TestSearchCodeAutoQuoteWarning(t *testing.T) {
-	backend := &fakeBackend{searchResult: opengrok.SearchResult{Hits: []opengrok.Hit{}}}
+	backend := &fakeBackend{searchResult: opengrok.SearchResult{TotalHits: 1, Hits: []opengrok.Hit{}}}
 	service := NewService(testConfig(), backend)
 
 	out, err := service.SearchCode(context.Background(), SearchCodeInput{Query: "extends PaymentProcessor"})
@@ -1152,68 +1152,32 @@ func TestSearchCodeAutoQuoteWarning(t *testing.T) {
 	}
 }
 
-func TestSearchCodeDateWarningInFullText(t *testing.T) {
-	backend := &fakeBackend{searchResult: opengrok.SearchResult{Hits: []opengrok.Hit{}}}
-	service := NewService(testConfig(), backend)
-
-	out, err := service.SearchCode(context.Background(), SearchCodeInput{
-		Query: "date:[20230101 TO 20261231]",
-		Mode:  string(opengrok.ModeFullText),
-	})
-	if err != nil {
-		t.Fatalf("SearchCode error: %v", err)
+func TestInlineFieldsOutsideFullText(t *testing.T) {
+	service := NewService(testConfig(), &fakeBackend{})
+	for _, tt := range []struct {
+		mode, query, exclude, want string // want is empty for no warning
+	}{
+		{"full_text", "cursor date:[20230101 TO 20261231]", "", ""},
+		{"history", "date:[20230101 TO 20261231]", "", "May AND 2026"},
+		{"history", "date: 2026", "", "May AND 2026"},
+		{"history", "fix -path:legacy", "", "path_exclude"},
+		{"history", "fix -path: legacy", "", "path_exclude"},
+		{"history", "/fix date:2026/", "", ""},
+		{"history", "path: string, name: string", "", ""},
+		{"definition", "defs:Foo", "", "defs:"},
+		{"history", "Engine", "date:weird", ""},
+	} {
+		out, err := service.SearchCode(context.Background(), SearchCodeInput{Query: tt.query, Mode: tt.mode, PathExclude: tt.exclude})
+		if err != nil {
+			t.Fatalf("SearchCode(%+v) error: %v", tt, err)
+		}
+		if got := hasWarning(out.WarningFields, warnFieldsAsText); got != (tt.want != "") || got && !strings.Contains(*out.Warning, tt.want) {
+			t.Errorf("%+v: warnings = %+v", tt, out.Warnings)
+		}
 	}
-	if out.Warning == nil || !strings.Contains(*out.Warning, "history mode") {
-		t.Fatalf("warning = %v, want date:-in-full_text note", out.Warning)
-	}
-}
-
-func TestSearchCodeNoDateWarningInHistory(t *testing.T) {
-	backend := &fakeBackend{searchResult: opengrok.SearchResult{Hits: []opengrok.Hit{}}}
-	service := NewService(testConfig(), backend)
-
-	out, err := service.SearchCode(context.Background(), SearchCodeInput{
-		Query: "date:[20230101 TO 20261231]",
-		Mode:  string(opengrok.ModeHistory),
-	})
-	if err != nil {
-		t.Fatalf("SearchCode error: %v", err)
-	}
-	if out.Warning != nil && strings.Contains(*out.Warning, "history mode") {
-		t.Fatalf("warning = %q, want no date: note in history mode", *out.Warning)
-	}
-}
-
-func TestSearchCodeDateWarningIgnoresPathExclude(t *testing.T) {
-	backend := &fakeBackend{searchResult: opengrok.SearchResult{Hits: []opengrok.Hit{}}}
-	service := NewService(testConfig(), backend)
-
-	out, err := service.SearchCode(context.Background(), SearchCodeInput{
-		Query:       "Engine",
-		Mode:        string(opengrok.ModeFullText),
-		PathExclude: "date:weird",
-	})
-	if err != nil {
-		t.Fatalf("SearchCode error: %v", err)
-	}
-	if out.Warning != nil && strings.Contains(*out.Warning, "history mode") {
-		t.Fatalf("warning = %q, want no date: note from path_exclude value", *out.Warning)
-	}
-}
-
-func TestSearchCodeNoDateWarningForCandidateField(t *testing.T) {
-	backend := &fakeBackend{searchResult: opengrok.SearchResult{Hits: []opengrok.Hit{}}}
-	service := NewService(testConfig(), backend)
-
-	out, err := service.SearchCode(context.Background(), SearchCodeInput{
-		Query: "candidate:Foo",
-		Mode:  string(opengrok.ModeFullText),
-	})
-	if err != nil {
-		t.Fatalf("SearchCode error: %v", err)
-	}
-	if out.Warning != nil && strings.Contains(*out.Warning, "history mode") {
-		t.Fatalf("warning = %q, want no date: note for candidate: field", *out.Warning)
+	out, err := service.SearchSymbolDefinitions(context.Background(), SymbolSearchInput{Symbol: "defs:Foo"})
+	if err != nil || !hasWarning(out.WarningFields, warnFieldsAsText) {
+		t.Errorf("definitions: warnings = %+v, err = %v", out.Warnings, err)
 	}
 }
 
@@ -1461,6 +1425,14 @@ func TestFileTypeNoMatchWarning(t *testing.T) {
 		}
 	})
 
+	t.Run("no warning for a known file type", func(t *testing.T) {
+		service := NewService(cfg, &fakeBackend{})
+		out, err := service.SearchCode(context.Background(), SearchCodeInput{Query: "func", FileType: "Golang"})
+		if err != nil || hasWarning(out.WarningFields, warnFileTypeNoMatch) || !strings.Contains(*out.Warning, "file_type also limited") {
+			t.Fatalf("warnings = %+v, err = %v, want only a hint at the filter", out.Warnings, err)
+		}
+	})
+
 	t.Run("no warning without a file_type filter", func(t *testing.T) {
 		service := NewService(cfg, &fakeBackend{
 			searchResult: opengrok.SearchResult{TotalHits: 0, Hits: []opengrok.Hit{}},
@@ -1590,6 +1562,13 @@ func TestPageArithmeticUsesDocumentUnits(t *testing.T) {
 	// being dropped.
 	if out.TotalPages != 1 {
 		t.Errorf("total_pages = %d, want 1 (3 documents / page_size 3)", out.TotalPages)
+	}
+	if out.TotalHitsUnit != "files" || !out.TotalPagesIsMinimum {
+		t.Errorf("unit = %q, minimum = %v, want files and a minimum", out.TotalHitsUnit, out.TotalPagesIsMinimum)
+	}
+	next, err := service.SearchCode(context.Background(), SearchCodeInput{Query: "func main", Cursor: out.NextCursor})
+	if err != nil || next.HasMore || !next.TotalPagesIsMinimum {
+		t.Errorf("last page: has_more = %v, minimum = %v, err = %v, want a minimum, because this walk took more pages than total_pages", next.HasMore, next.TotalPagesIsMinimum, err)
 	}
 	if !out.HasMore {
 		t.Error("has_more = false, want true; a 4th line hit remains in this file window")
