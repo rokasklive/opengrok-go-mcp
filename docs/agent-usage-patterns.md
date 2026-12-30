@@ -8,7 +8,8 @@ as authoritative.
 This document describes effective patterns for AI agents using the
 opengrok-go-mcp server. **Compact is the default surface**; set
 `OPENGROK_MCP_TOOL_SURFACE=full` for fine-grained tools. Patterns below show
-compact first, then full equivalents.
+compact first, then full equivalents. The full tools take the same fields without
+`operation`.
 
 **Capability ground truth:** before planning multi-step workflows, read the
 `opengrok://capabilities` MCP resource (JSON manifest with `interface_version`,
@@ -84,7 +85,8 @@ For interfaces and abstract types, search for candidate implementations:
 ```json
 {
   "operation": "implementations",
-  "symbol": "Notifier"
+  "symbol": "Notifier",
+  "project": "platform"
 }
 ```
 
@@ -123,9 +125,11 @@ they may be minimums: `truncated` is then true and a warning says what was not r
 }
 ```
 
-Gives you a bird's-eye view of the API surface. Use `kind=class` for class
-hierarchies, `kind=function` for utility modules, `kind=method` for API
-handlers. Kinds differ by language: Go methods are `function` too.
+Gives you a bird's-eye view of the API surface. Kinds come from ctags and differ by
+language: Java has `class` and `method`, while Go has `struct`, and its methods are
+`function` too. If a kind finds nothing, list without `kind` to see which ones the code
+has. The filter applies to one page at a time, so an empty page with a `next_cursor` does
+not mean that there are none.
 
 Set `include_snippets=false` for broad sweeps to reduce token cost.
 
@@ -163,29 +167,32 @@ string) at `total_hits > 500` for search tools.
 
 **Example warning message:**
 
-> `Query returned 873 hits. Consider narrowing with path_prefix, file_type, or a more specific query.`
+> `Query matched 873 files. Consider narrowing with path_prefix, file_type, or a more specific query.`
 
 **Narrowing strategies (in order of effectiveness):**
 
 1. **Add `path_prefix`.** Restrict to a specific directory tree:
    `path_prefix: "src/auth/"` or `path_prefix: "internal/middleware/"`.
 
-2. **Add `file_type`.** Filter by file extension:
-   `file_type: ".go"`, `file_type: ".js"`, `file_type: ".tsx"`.
+2. **Add `file_type`.** Filter by OpenGrok's analyzer name, not the file extension:
+   `file_type: "golang"`, `file_type: "java"`, `file_type: "python"`.
 
-3. **Use a more specific `query`.** If you searched for `"error"`, try
-   `"error handling middleware"` or `"ErrNotFound"` or
-   `"func.*[Ee]rror"`.
+3. **Use a more specific `query`.** If you searched for `error`, try a phrase such
+   as `error handling`, or a name such as `ErrNotFound`. A regex needs slashes and
+   matches a single word, as in `/err.*/`.
 
-4. **Use `mode=path` for path-based search.** When you know part of a file
-   path, searching by path mode narrows results to matching paths:
+4. **Use `mode=path` to find files by name.** Names must match completely, so use a
+   wildcard if you know only a part (`opengrok_search`):
    ```json
    {
-     "query": "auth",
+     "operation": "code",
+     "project": "platform",
+     "query": "auth*",
      "mode": "path",
      "path_prefix": "src/"
    }
    ```
+   A wildcard does not reach past a dot: use `*_test`, not `*_test.go`.
 
 5. **Limit by project.** When searching across multiple projects, pass an
    explicit `project` to scope to a single project. Use `projects` (array) for
@@ -210,15 +217,15 @@ Multiple tools return paginated results via a `next_cursor` field.
   HMAC-signed to prevent tampering.
 - When `next_cursor` is absent or empty, there are no more pages.
 
-**Example — paginating through search results:**
+**Example — paginating through search results** (`opengrok_search`):
 
 ```json
 // First page
-{ "query": "validateEmail", "page_size": 20 }
+{ "operation": "code", "project": "platform", "query": "validateEmail", "page_size": 20 }
 // → response includes "next_cursor": "eyJvZmZzZXQiOjIwfQ.Kd7..."
 
 // Second page
-{ "query": "validateEmail", "page_size": 20, "cursor": "eyJvZmZzZXQiOjIwfQ.Kd7..." }
+{ "operation": "code", "project": "platform", "query": "validateEmail", "page_size": 20, "cursor": "eyJvZmZzZXQiOjIwfQ.Kd7..." }
 ```
 
 The same pattern applies to `list_projects`, `list_files`, `read_file` (full
@@ -243,10 +250,11 @@ restart the server after projects change on the OpenGrok instance.
 When the server has multiple configured projects, you can search across all of
 them or target specific subsets.
 
-**Search across all projects:**
+**Search across all projects** (`opengrok_search`):
 
 ```json
 {
+  "operation": "code",
   "query": "func Handler",
   "allow_all_projects": true
 }
@@ -256,10 +264,11 @@ Results include a `project` field to identify the source project. Cross-project
 attribution is heuristic — when paths don't match any queried project, the
 server falls back to the default project.
 
-**Search references across projects:**
+**Search references across projects** (`opengrok_symbols`):
 
 ```json
 {
+  "operation": "cross_project",
   "symbol": "Config",
   "projects": ["platform", "api-gateway"]
 }
