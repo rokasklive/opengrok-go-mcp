@@ -1,10 +1,20 @@
 [
   {
+    "path": "/platform/.git",
+    "numLines": null,
+    "loc": null,
+    "date": null,
+    "description": "-",
+    "pathDescription": "",
+    "isDirectory": true,
+    "size": null
+  },
+  {
     "path": "/platform/docs",
     "numLines": 4,
     "loc": 2,
-    "date": 1767225600000,
-    "description": null,
+    "date": null,
+    "description": "-",
     "pathDescription": "",
     "isDirectory": true,
     "size": null
@@ -13,8 +23,8 @@
     "path": "/platform/src",
     "numLines": 113,
     "loc": 76,
-    "date": 1767225600000,
-    "description": null,
+    "date": null,
+    "description": "-",
     "pathDescription": "",
     "isDirectory": true,
     "size": null
@@ -23,8 +33,8 @@
     "path": "/platform/README.md",
     "numLines": 4,
     "loc": 2,
-    "date": 1767225600000,
-    "description": null,
+    "date": 1767261600000,
+    "description": "changeset: 34b16ea90be2e4492ddef4f7470d1ea48a9f2cc5\nsummary: Add the billing platform\nuser: Ada Example <ada@example.com>\ndate: Thu Jan 01 10:00:00 UTC 2026",
     "pathDescription": "",
     "isDirectory": false,
     "size": 85

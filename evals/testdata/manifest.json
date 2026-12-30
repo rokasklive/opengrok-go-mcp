@@ -9,6 +9,7 @@
   ],
   "routes": [
     { "path": "/api/v1/projects/indexed", "fixture": "opengrok/projects_indexed.json" },
+    { "path": "/api/v1/system/indextime", "fixture": "opengrok/indextime.json" },
 
     { "path": "/api/v1/search", "match": { "full": "Engine", "projects": "infra" }, "fixture": "opengrok/search_empty.json" },
     { "path": "/api/v1/search", "match": { "full": "Engine" }, "fixture": "opengrok/search_full_engine.json" },
@@ -31,6 +32,10 @@
     { "path": "/api/v1/file/defs", "match": { "path": "platform/src/query.go" }, "fixture": "opengrok/file_defs_query.json" },
     { "path": "/api/v1/file/defs", "match": { "path": "platform/src/Engine.java" }, "fixture": "opengrok/file_defs_engine.json" },
     { "path": "/api/v1/file/defs", "match": { "path": "platform/src/PaymentProcessor.java" }, "fixture": "opengrok/file_defs_paymentprocessor.json" },
+
+    { "path": "/api/v1/annotation", "match": { "path": "platform/src/query.go" }, "fixture": "opengrok/annotation_query.json" },
+    { "path": "/api/v1/history", "match": { "path": "platform/src/query.go", "start": "0", "max": "10", "withFiles": "false" }, "fixture": "opengrok/history_query.json" },
+    { "path": "/api/v1/history", "match": { "path": "platform/src/Engine.java", "start": "0", "max": "1", "withFiles": "false" }, "fixture": "opengrok/history_engine.json" },
 
     { "path": "/api/v1/list", "match": { "path": "platform" }, "fixture": "opengrok/list_platform_root.json" },
     { "path": "/api/v1/list", "match": { "path": "platform/docs" }, "fixture": "opengrok/list_platform_docs.json" },

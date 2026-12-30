@@ -127,6 +127,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `method` matches OpenGrok's `method in Engine`. This takes one more request to OpenGrok
   per file on the page, unless `symbol` is a plain name. If definitions cannot be read, the
   new warning `SYMBOL_NAMES_UNAVAILABLE` says so (#64).
+- File listings and the project overview leave out the `.git` directory, which OpenGrok lists
+  but does not index. The overview of a git project spent its requests on it and called
+  itself incomplete.
 - The project overview counts the files, directories and languages of the whole project,
   not only of its root directory. It reads up to 200 directories, for at most 5 seconds,
   which means one request to OpenGrok for each; beyond that the counts are minimums, with

@@ -76,6 +76,40 @@ func TestRealOpenGrokResponses(t *testing.T) {
 			},
 		},
 		{
+			name: "project list has the index time",
+			tool: "list_projects",
+			args: map[string]any{"project": nil},
+			check: func(out map[string]any) error {
+				return equal("index_updated_at", []string{fmt.Sprint(out["index_updated_at"])}, "2026-01-03T10:00:00Z")
+			},
+		},
+		{
+			name: "history has the commits of a file",
+			tool: "get_file_history",
+			args: map[string]any{"file_path": "src/query.go"},
+			check: func(out map[string]any) error {
+				if err := equal("messages", column(out, "commits", "message"),
+					"Limit query results\n\nCo-Authored-By: Ada Example", "Add the billing platform"); err != nil {
+					return err
+				}
+				return equal("authors", column(out, "commits", "author"), "Bo Example", "Ada Example")
+			},
+		},
+		{
+			name: "annotations are grouped by revision",
+			tool: "get_file_context",
+			args: map[string]any{"file_path": "src/query.go", "line_number": 20, "before": 5, "after": 5, "include_annotations": true},
+			check: func(out map[string]any) error {
+				if err := equal("lines", column(out, "annotations", "lines"), "15-21", "22-25"); err != nil {
+					return err
+				}
+				if err := equal("dates", column(out, "annotations", "date"), "2026-01-01", "2026-01-02"); err != nil {
+					return err
+				}
+				return equal("summaries", column(out, "annotations", "summary"), "Add the billing platform", "Limit query results")
+			},
+		},
+		{
 			name: "outline lists what a file defines",
 			tool: "get_file_outline",
 			args: map[string]any{"file_path": "src/Engine.java"},
@@ -149,6 +183,9 @@ func TestRealOpenGrokResponses(t *testing.T) {
 			args := map[string]any{"project": "platform"}
 			for name, value := range tt.args {
 				args[name] = value
+				if value == nil {
+					delete(args, name)
+				}
 			}
 			result, err := h.Session().CallTool(ctx, &mcp.CallToolParams{Name: tt.tool, Arguments: args})
 			if err != nil {

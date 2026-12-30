@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 #
 # Replace the fixtures in evals/testdata/opengrok/ with the responses of a real
-# OpenGrok that indexes evals/testdata/sample/. Needs Docker and jq.
+# OpenGrok that indexes evals/testdata/sample/. Needs Docker, git and jq.
 #
 # Every route in evals/testdata/manifest.json is requested, except those with
 # an "edited" reason. The server runs without a network and is removed at the end.
@@ -19,8 +19,26 @@ cleanup() {
 }
 trap cleanup EXIT
 
-# OpenGrok reports file dates, so give every file the same one.
 cp -R sample "$work/src"
+
+# Give platform a history of two commits, for blame and history. The first one
+# has the start of query.go only.
+commit() {
+  GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 \
+    GIT_AUTHOR_NAME="$1" GIT_AUTHOR_EMAIL="$2" GIT_AUTHOR_DATE="$3" \
+    GIT_COMMITTER_NAME="$1" GIT_COMMITTER_EMAIL="$2" GIT_COMMITTER_DATE="$3" \
+    git -C "$work/src/platform" commit -q -a -m "$4"
+}
+git init -q -b main "$work/src/platform"
+head -n 21 sample/platform/src/query.go >"$work/src/platform/src/query.go"
+git -C "$work/src/platform" add .
+commit "Ada Example" ada@example.com 2026-01-01T10:00:00Z "Add the billing platform"
+cp sample/platform/src/query.go "$work/src/platform/src/query.go"
+commit "Bo Example" bo@example.com 2026-01-02T10:00:00Z "Limit query results
+
+Co-Authored-By: Ada Example <ada@example.com>"
+
+# OpenGrok reports file dates, so give every file the same one.
 find "$work/src" -exec env TZ=UTC touch -t 202601010000 {} +
 
 container="$(docker create --platform linux/amd64 --network none \
@@ -60,8 +78,9 @@ jq -r '.routes[] | select(.edited | not)
 mkdir "$work/opengrok"
 while IFS=$'\t' read -r fixture request; do
   echo "$request"
-  # "time" is how long the search took.
-  get "$request" </dev/null | jq 'if type == "object" and has("time") then .time = 1 else . end' >"$work/$fixture"
+  # "time" is how long the search took. The only string is the index time.
+  get "$request" </dev/null | jq 'if type == "object" and has("time") then .time = 1
+    elif type == "string" then "2026-01-03T10:00:00.000+00:00" else . end' >"$work/$fixture"
 done <"$work/routes"
 
 # The fake backend serves file content straight from the sample.

@@ -866,13 +866,13 @@ func TestListFilesSendsRequestAndDecodesEntries(t *testing.T) {
 		t.Fatalf("ListFiles() error = %v, want nil", err)
 	}
 	if len(root) != 3 {
-		t.Fatalf("len(root) = %d, want 3", len(root))
+		t.Fatalf("len(root) = %d, want 3 without .git", len(root))
 	}
 	if dir := root[1]; dir.Path != "src" || !dir.IsDirectory || dir.Size != nil {
 		t.Errorf("directory = %+v", dir)
 	}
 	size := int64(85)
-	readme := FileEntry{Path: "README.md", NumLines: 4, Loc: 2, Date: 1767225600000, Size: &size}
+	readme := FileEntry{Path: "README.md", NumLines: 4, Loc: 2, Date: 1767261600000, Size: &size, Description: root[2].Description}
 	if !reflect.DeepEqual(root[2], readme) {
 		t.Errorf("file = %+v, want %+v", root[2], readme)
 	}

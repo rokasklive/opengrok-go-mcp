@@ -183,7 +183,8 @@ func (c *Client) ListFiles(ctx context.Context, project string, path string) ([]
 
 // ListFilesWithMetadata returns the entries of one directory and whether the
 // server-side safety cap omitted additional entries. OpenGrok reports paths as
-// /<project>/<path>; the entries have them relative to the project.
+// /<project>/<path>; the entries have them relative to the project. A .git
+// directory is left out.
 func (c *Client) ListFilesWithMetadata(ctx context.Context, project string, path string) ([]FileEntry, bool, error) {
 	if slices.Contains(strings.Split(path, "/"), "..") {
 		return nil, false, fmt.Errorf("list files: %w", ErrInvalidFilePath)
@@ -215,6 +216,11 @@ func (c *Client) ListFilesWithMetadata(ctx context.Context, project string, path
 	for i := range entries {
 		entries[i].Path = strings.TrimPrefix(entries[i].Path, "/"+project+"/")
 	}
+	// OpenGrok lists the repository's own data, but does not index it. An
+	// overview would spend its requests on the directories in .git/objects.
+	entries = slices.DeleteFunc(entries, func(e FileEntry) bool {
+		return e.IsDirectory && (e.Path == ".git" || strings.HasSuffix(e.Path, "/.git"))
+	})
 
 	return entries, truncated, nil
 }

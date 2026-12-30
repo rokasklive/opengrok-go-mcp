@@ -3,8 +3,8 @@
     "path": "/platform/docs/guide.md",
     "numLines": 4,
     "loc": 2,
-    "date": 1767225600000,
-    "description": null,
+    "date": 1767261600000,
+    "description": "changeset: 34b16ea90be2e4492ddef4f7470d1ea48a9f2cc5\nsummary: Add the billing platform\nuser: Ada Example <ada@example.com>\ndate: Thu Jan 01 10:00:00 UTC 2026",
     "pathDescription": "",
     "isDirectory": false,
     "size": 63
