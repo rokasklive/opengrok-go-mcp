@@ -54,7 +54,7 @@ func (s *Service) warnNoMatches(ctx context.Context, warnings *warningSet, mode,
 		}
 	case opengrok.ModePath:
 		found = "No file paths match."
-		advice = " Each part of a name must match completely: try a wildcard such as client*."
+		advice = " Each part of a name must match completely: try a wildcard such as client*. A wildcard does not reach past a dot: use *_test, not *_test.go."
 	case opengrok.ModeHistory:
 		found = "No commits match."
 	default:
@@ -66,7 +66,7 @@ func (s *Service) warnNoMatches(ctx context.Context, warnings *warningSet, mode,
 			advice = symbolNameAdvice
 		}
 		if slices.Contains(fields, "date:") {
-			advice += " date: is when the file was last changed, and needs dates without dashes, as in date:[20260101 TO 20261231]."
+			advice += " date: is the time of the file on the OpenGrok server, which can be later than its last commit, and needs dates without dashes, as in date:[20260101 TO 20261231]."
 		}
 	}
 	phrases := queryPhrase.FindAllString(proximity.ReplaceAllString(query, " "), -1)
@@ -85,7 +85,7 @@ func (s *Service) warnNoMatches(ctx context.Context, warnings *warningSet, mode,
 	}
 	message += advice
 	var filters []string
-	if pathPrefix != "" && mode != string(opengrok.ModePath) { // not sent in path mode
+	if strings.TrimSpace(pathPrefix) != "" {
 		filters = append(filters, "path_prefix")
 	}
 	if strings.TrimSpace(pathExclude) != "" {

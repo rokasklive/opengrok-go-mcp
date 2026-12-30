@@ -438,7 +438,7 @@ func TestApplyPathExclude(t *testing.T) {
 func TestPathExcludeReachesOpenGrokInEveryMode(t *testing.T) {
 	for _, tt := range []struct{ mode, query, path string }{
 		{"full_text", `foo -path:*test* -path:(+"internal/x" -"internal/x.")`, "src/"},
-		{"path", `foo -*test* -(+"internal/x" -"internal/x.")`, "src/"},
+		{"path", `+(foo) +(src/) -*test* -(+"internal/x" -"internal/x.")`, "src/"},
 		{"definition", "foo", `src/ -*test* -(+"internal/x" -"internal/x.")`},
 		{"reference", "foo", `src/ -*test* -(+"internal/x" -"internal/x.")`},
 		{"history", "foo", `src/ -*test* -(+"internal/x" -"internal/x.")`},
@@ -537,7 +537,7 @@ func TestPathExcludeWorksWithoutLeadingWildcards(t *testing.T) {
 	for _, tt := range []struct{ mode, exclude, query, path string }{
 		{"full_text", "test", "foo -path:/.*test.*/", "src/"},
 		{"full_text", "_a-b?.go", `foo -path:(+/.*_a\-b./ +". go" -". go.")`, "src/"},
-		{"path", "test", "/.*/ foo -/.*test.*/ -//", "src/"},
+		{"path", "test", `/.*/ +(foo) +(src\/) -/.*test.*/ -//`, "src/"},
 		{"reference", "test vendor/", "foo", `/.*/ src\/ -/.*test.*/ -((+"vendor" -"vendor.") OR "vendor vendor"~99) -//`},
 	} {
 		backend := &fakeBackend{searchResult: opengrok.SearchResult{TotalHits: 100, Hits: []opengrok.Hit{{Project: "platform", FilePath: "a.go", LineNumber: 1}}}}
@@ -688,6 +688,19 @@ func TestPathExcludeRejectsWhatItCannotDo(t *testing.T) {
 		}
 		if len(backend.searchRequests) != 0 {
 			t.Errorf("%q: sent %d searches", exclude, len(backend.searchRequests))
+		}
+	}
+}
+
+func TestLimitPath(t *testing.T) {
+	for _, test := range []struct{ query, prefix, want string }{
+		{"*_test", "", "*_test"},
+		{"*_test", "internal/", "+(*_test) +(internal/)"},
+		{"a OR b", "src", "+(a OR b) +(src)"},
+		{"/.*test/", "internal/", `/.*/ +(/.*test/) +(internal\/) -//`},
+	} {
+		if got := limitPath(test.query, test.prefix); got != test.want {
+			t.Errorf("limitPath(%q, %q) = %q, want %q", test.query, test.prefix, got, test.want)
 		}
 	}
 }

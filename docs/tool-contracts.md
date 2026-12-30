@@ -67,7 +67,8 @@ process lifetime.
   manually.
 
 **`path_exclude`** (string) takes one or more values separated by spaces, on
-search and search-and-read. It works in every mode, together with `path_prefix`:
+search and search-and-read. It works in every mode, together with `path_prefix`, which
+also limits `path` searches:
 
 | Value | Leaves out |
 |---|---|
@@ -386,8 +387,9 @@ Live warning triggers:
   mode, for the last part of the name. It is not emitted in `path` mode, or for
   `tokenized=true`, which asks for this.
 - **Inline fields outside `full_text` mode.** `full:`, `defs:`, `refs:`, `path:`,
-  `hist:`, `type:`, `date:` and `project:` only work in `full_text` mode. `date:` is when
-  the file was last changed, and needs dates without dashes, as in
+  `hist:`, `type:`, `date:` and `project:` only work in `full_text` mode. `date:` is
+  the time of the file on the OpenGrok server, which can be later than its last commit, and
+  needs dates without dashes, as in
   `date:[20260101 TO 20261231]`. In `definition`, `reference`, `path` and `history` mode
   OpenGrok searches them as text, and `INLINE_FIELDS_SEARCHED_AS_TEXT` says so. To find
   commits by date, list the history of the project or a path.

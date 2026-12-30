@@ -39,6 +39,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- `path_prefix` limits searches with `mode=path`. Before, it was ignored without a warning,
+  so files outside it were returned.
 - Empty searches no longer look like proof that the code does not exist. `NO_RESULTS` says
   when the index was last updated and what may be too strict: a whole word, a case-sensitive
   symbol name, a phrase or a filter. `FILE_TYPE_NO_MATCH` is only sent for unknown file
@@ -47,8 +49,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   when lines that match in the same file can make the walk longer than `total_pages`. The
   warnings for many hits and for `kind` filters no longer call files hits or definitions (#94).
 - **Breaking:** the warning `DATE_IGNORED_OUTSIDE_HISTORY` is gone. It was wrong: `date:`
-  filters full-text searches, by the date of the file. Inline fields (`date:`, `-path:`,
-  `hist:`, `defs:` and so on) are searched as text in every other mode, history included,
+  filters full-text searches, by the time of the file on the server, which can be later
+  than its last commit. Inline fields (`date:`, `-path:`, `hist:`, `defs:` and so on) are searched as text in every other mode, history included,
   and the new warning `INLINE_FIELDS_SEARCHED_AS_TEXT` says so and how to search commits by
   date. Descriptions and docs no longer claim the opposite (#97).
 - `read` and `find` keep indexed hits when the file cannot be read.

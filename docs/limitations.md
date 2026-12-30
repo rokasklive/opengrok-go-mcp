@@ -71,7 +71,7 @@ change before a stable release.
   precise matching — see [agent-usage-patterns.md](agent-usage-patterns.md).
 
 - **Sorting needs OpenGrok 1.14.5 or later.** There, `sort=path` and `sort=date`
-  (last modified, newest first) apply to the whole result set. Older versions ignore
+  (time of the file on the OpenGrok server, newest first) apply to the whole result set. Older versions ignore
   the parameter, so the server checks at startup whether sorting changes the order of
   a search for `test`. If it does not, `sort=path` sorts only within each page,
   `sort=date` keeps relevance order, and both return `SORT_UNSUPPORTED` when that
@@ -194,7 +194,8 @@ change before a stable release.
 
 - **Some Lucene syntax is mode-sensitive.** Inline fields such as `date:`,
   `-path:` or `hist:` only work in `full_text` mode; in other modes OpenGrok searches
-  them as text, which a warning says. `date:` is the date of the file, not of a commit.
+  them as text, which a warning says. `date:` is the time of the file on the
+  OpenGrok server, which can be later than its last commit.
   Wildcards (`*` and `?`) cannot be used inside quoted phrases and only
   work within one word: `Trim*` matches, but `strings.Trim*` cannot, so it is
   searched as an exact phrase instead. Use tokenized queries or unquoted Lucene

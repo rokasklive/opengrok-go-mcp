@@ -337,6 +337,26 @@ func applyPathExclude(query, pathPrefix string, excludes []string, mode string, 
 	}
 }
 
+// limitPath requires a second path in a query for the path field, which holds
+// both the query and path_prefix in path mode. See excludeFromPath for regexes.
+func limitPath(query, pathPrefix string) string {
+	if strings.TrimSpace(pathPrefix) == "" {
+		return query
+	}
+	parts := []string{query, pathPrefix}
+	hasRegex := slices.ContainsFunc(parts, regexPath.MatchString)
+	for i, part := range parts {
+		if hasRegex && !regexPath.MatchString(part) {
+			part = strings.ReplaceAll(part, "/", `\/`)
+		}
+		parts[i] = "+(" + part + ")"
+	}
+	if hasRegex {
+		return "/.*/ " + strings.Join(parts, " ") + " -//"
+	}
+	return strings.Join(parts, " ")
+}
+
 // excludeFromPath adds exclusions to a query for the path field. OpenGrok only
 // accepts a regex there when the whole query starts and ends with a slash, so
 // one with a regex gets a first term that matches every path and an empty last

@@ -54,7 +54,11 @@ func (s *Service) search(ctx context.Context, req searchRequest) (SearchOutput, 
 	if err != nil {
 		return emptySearchOutput(req.mode, req.query), err
 	}
-	req.query, req.pathPrefix = applyPathExclude(query, pathPrefix, excludes, req.mode, false)
+	scoped := query
+	if req.mode == string(opengrok.ModePath) {
+		scoped = limitPath(query, pathPrefix)
+	}
+	req.query, req.pathPrefix = applyPathExclude(scoped, pathPrefix, excludes, req.mode, false)
 
 	if err := validateResponseMode(req.responseMode); err != nil {
 		return emptySearchOutput(req.mode, req.query), err
@@ -121,7 +125,7 @@ func (s *Service) search(ctx context.Context, req searchRequest) (SearchOutput, 
 	// same exclusion as a regex. That form is not the default because it needs
 	// a much longer query in the path field.
 	regexRequest := backendRequest
-	regexRequest.Query, regexRequest.PathPrefix = applyPathExclude(query, pathPrefix, excludes, req.mode, true)
+	regexRequest.Query, regexRequest.PathPrefix = applyPathExclude(scoped, pathPrefix, excludes, req.mode, true)
 	hasWildcards := regexRequest.Query != backendRequest.Query || regexRequest.PathPrefix != backendRequest.PathPrefix
 	if hasWildcards && s.wildcardsRejected.Load() {
 		backendRequest, hasWildcards = regexRequest, false
