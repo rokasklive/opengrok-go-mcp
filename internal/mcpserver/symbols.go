@@ -180,7 +180,7 @@ func (s *Service) ListSymbols(ctx context.Context, input ListSymbolsInput) (List
 	}
 	if input.Kind != "" && nextCursor != nil {
 		warnings.add(warnKindFilterPageLocal, fmt.Sprintf(
-			"total_hits (%d) counts files with definitions, before the %q kind filter; OpenGrok cannot filter by ctags kind server-side, so the global count of %q definitions across pages is unknown. This page contains %d matching %q definitions. Narrow with path_prefix to enumerate fully.",
+			"total_hits (%d) counts files with definitions, before the %q kind filter; OpenGrok cannot filter by ctags kind server-side, so the global count of %q definitions across pages is unknown. This page contains %d matching %q definitions. Follow next_cursor to see them all, or narrow with path_prefix.",
 			result.TotalHits, input.Kind, input.Kind, len(symbols), input.Kind,
 		))
 	}

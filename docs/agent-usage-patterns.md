@@ -41,7 +41,8 @@ Using full tools:
 
 Returns the file path, line, snippet and citation URL of each definition. Pass
 `expand_context: true` for the surrounding lines, which the default economy profile
-leaves out.
+leaves out. Check `kind`: OpenGrok also lists parameters, as `argument`.
+`operation=find` leaves those out.
 
 **Step 2 — read the definition file.**
 
@@ -74,6 +75,9 @@ Find the usages of the symbol in the project (`opengrok_symbols`), and follow
 ```
 
 Or `search_symbol_references` in full mode.
+
+The results also include the definition itself, and can include text such as a
+string that contains the name.
 
 Each reference result includes the file path, line number, snippet, and citation
 URL. Include `citation.url` when answering about a specific symbol so the user
@@ -111,6 +115,10 @@ code.
 ```
 
 Or `get_project_overview` in full mode.
+
+This needs the `ListFiles` capability, as does listing a directory with `operation=files`
+(`list_files` in full mode). If `opengrok://capabilities` lists it as gated, skip this step:
+list symbols as in step 2, or find files with `mode=path` as in section 3.
 
 Returns the files, directories and languages of the whole project, and its top-level
 entries. `total_dirs` and `total_files` give a sense of project scale. In a large project
@@ -246,7 +254,7 @@ restart the server after projects change on the OpenGrok instance.
 - The query returned a `warning` about high hit counts — narrow the query
   instead of paginating through hundreds of results.
 
-`truncated: true` in a file listing is no reason to stop. The pages up to the cap of 5,000
+`truncated: true` in a file listing (`opengrok_projects` with `operation=files`) is no reason to stop. The pages up to the cap of 5,000
 entries can still be read, but the entries beyond it cannot: list subdirectories instead.
 
 ---
