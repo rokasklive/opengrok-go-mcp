@@ -41,6 +41,12 @@ change before a stable release.
   when a `kind` filter is active with more pages. Continue with `next_cursor` or
   narrow `path_prefix`.
 
+- **`list_symbols` needs one request per file for names.** They come from OpenGrok's
+  `/file/defs`, for at most 100 files and 5 seconds per page.
+  `OPENGROK_MCP_CONTEXT_FETCH_CONCURRENCY` sets how many are read at once. If it fails,
+  symbols have no `name`, functions with parameters are listed as `argument`, and a warning
+  says so.
+
 - **`search_implementations` is best-effort.** OpenGrok does not expose
   language-semantic implementation relationships. This operation returns
   candidate symbol-reference matches, not guaranteed implementations.

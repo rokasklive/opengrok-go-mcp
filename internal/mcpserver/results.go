@@ -10,6 +10,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
 
 	"github.com/rokasklive/opengrok-go-mcp/internal/config"
 	"github.com/rokasklive/opengrok-go-mcp/internal/links"
@@ -274,6 +276,20 @@ func (s *Service) fetchExpandedFile(ctx context.Context, key fileKey) (result fi
 	}
 	result.content, result.err = s.backend.FileContent(ctx, key.project, key.filePath)
 	return result
+}
+
+// fetchEach calls fetch for 0 to n-1 with bounded concurrency.
+func (s *Service) fetchEach(n int, fetch func(i int)) {
+	var next atomic.Int64
+	var wg sync.WaitGroup
+	for range min(s.contextFetchConcurrency(), n) {
+		wg.Go(func() {
+			for i := int(next.Add(1)) - 1; i < n; i = int(next.Add(1)) - 1 {
+				fetch(i)
+			}
+		})
+	}
+	wg.Wait()
 }
 
 func (s *Service) contextFetchConcurrency() int {

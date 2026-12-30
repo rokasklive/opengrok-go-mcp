@@ -4,6 +4,7 @@ package mcpserver
 
 import (
 	"context"
+	"slices"
 
 	"github.com/rokasklive/opengrok-go-mcp/internal/cache"
 	"github.com/rokasklive/opengrok-go-mcp/internal/opengrok"
@@ -106,6 +107,25 @@ func (c *CachingBackend) FileContent(ctx context.Context, project string, filePa
 	c.cache.Set(key, content)
 	c.checkEviction()
 	return content, nil
+}
+
+// FileDefinitions returns the definitions of a file, caching the result.
+func (c *CachingBackend) FileDefinitions(ctx context.Context, project string, filePath string) ([]opengrok.Definition, error) {
+	key := "defs:" + project + "\x00" + filePath
+	if val, ok := c.cache.Get(key); ok {
+		if definitions, ok := val.([]opengrok.Definition); ok {
+			return slices.Clone(definitions), nil
+		}
+	}
+
+	definitions, err := c.backend.FileDefinitions(ctx, project, filePath)
+	if err != nil {
+		return nil, err
+	}
+
+	c.cache.Set(key, slices.Clone(definitions))
+	c.checkEviction()
+	return definitions, nil
 }
 
 func cloneStrings(values []string) []string {

@@ -1,0 +1,72 @@
+[
+  {
+    "signature": null,
+    "lineEnd": 28,
+    "lineStart": 8,
+    "symbol": "com.example.platform",
+    "type": "package",
+    "text": "package com.example.platform;",
+    "line": 2,
+    "namespace": null
+  },
+  {
+    "signature": null,
+    "lineEnd": 25,
+    "lineStart": 19,
+    "symbol": "Engine",
+    "type": "class",
+    "text": "public final class Engine {",
+    "line": 5,
+    "namespace": null
+  },
+  {
+    "signature": null,
+    "lineEnd": 37,
+    "lineStart": 31,
+    "symbol": "config",
+    "type": "field in Engine",
+    "text": "private final EngineConfig config;",
+    "line": 6,
+    "namespace": "Engine"
+  },
+  {
+    "signature": "(EngineConfig config)",
+    "lineEnd": 17,
+    "lineStart": 11,
+    "symbol": "Engine",
+    "type": "method in Engine",
+    "text": "public Engine(EngineConfig config) {",
+    "line": 8,
+    "namespace": "Engine"
+  },
+  {
+    "signature": "(EngineConfig config)",
+    "lineEnd": 37,
+    "lineStart": 18,
+    "symbol": "config",
+    "type": "argument",
+    "text": "Engine(EngineConfig config)",
+    "line": 8,
+    "namespace": null
+  },
+  {
+    "signature": "(int steps)",
+    "lineEnd": 18,
+    "lineStart": 15,
+    "symbol": "run",
+    "type": "method in Engine",
+    "text": "public int run(int steps) {",
+    "line": 12,
+    "namespace": "Engine"
+  },
+  {
+    "signature": "(int steps)",
+    "lineEnd": 28,
+    "lineStart": 19,
+    "symbol": "steps",
+    "type": "argument",
+    "text": "run(int steps)",
+    "line": 12,
+    "namespace": null
+  }
+]

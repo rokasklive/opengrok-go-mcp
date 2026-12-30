@@ -218,6 +218,30 @@ func (c *Client) ListFilesWithMetadata(ctx context.Context, project string, path
 	return entries, truncated, nil
 }
 
+// Definition is one symbol that ctags found in a file.
+type Definition struct {
+	Symbol string `json:"symbol"`
+	Type   string `json:"type"`
+	Line   int    `json:"line"`
+}
+
+// FileDefinitions returns the definitions of one file, in OpenGrok's order.
+func (c *Client) FileDefinitions(ctx context.Context, project string, filePath string) ([]Definition, error) {
+	if slices.Contains(strings.Split(filePath, "/"), "..") {
+		return nil, fmt.Errorf("file definitions: %w", ErrInvalidFilePath)
+	}
+
+	body, err := c.do(ctx, "/file/defs", url.Values{"path": {project + "/" + strings.TrimPrefix(filePath, "/")}})
+	if err != nil {
+		return nil, fmt.Errorf("file definitions: %w", err)
+	}
+	var definitions []Definition
+	if err := json.Unmarshal(body, &definitions); err != nil {
+		return nil, fmt.Errorf("file definitions: decode response: %w", err)
+	}
+	return definitions, nil
+}
+
 func (c *Client) ListProjects(ctx context.Context) ([]string, error) {
 	body, err := c.do(ctx, "/projects/indexed", nil)
 	if err != nil {

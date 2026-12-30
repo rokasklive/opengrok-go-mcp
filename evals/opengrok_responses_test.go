@@ -65,11 +65,13 @@ func TestRealOpenGrokResponses(t *testing.T) {
 			},
 		},
 		{
-			name:  "functions are listed by kind",
-			issue: 64,
-			tool:  "list_symbols",
-			args:  map[string]any{"path_prefix": "src/query.go", "kind": "func"},
+			name: "functions are listed by kind",
+			tool: "list_symbols",
+			args: map[string]any{"path_prefix": "src/query.go", "kind": "func"},
 			check: func(out map[string]any) error {
+				if err := equal("names", column(out, "symbols", "name"), "Error", "Parse", "Run", "Reset"); err != nil {
+					return err
+				}
 				return equal("lines", column(out, "symbols", "line_number"), "13", "17", "24", "35")
 			},
 		},

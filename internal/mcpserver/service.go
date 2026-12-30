@@ -35,6 +35,7 @@ type Backend interface {
 	ListFiles(ctx context.Context, project string, path string) ([]opengrok.FileEntry, error)
 	Search(ctx context.Context, req opengrok.SearchRequest) (opengrok.SearchResult, error)
 	FileContent(ctx context.Context, project string, filePath string) (string, error)
+	FileDefinitions(ctx context.Context, project string, filePath string) ([]opengrok.Definition, error)
 }
 
 type fileListMetadataBackend interface {

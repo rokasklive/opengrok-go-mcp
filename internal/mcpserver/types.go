@@ -202,7 +202,7 @@ type ListSymbolsInput struct {
 	Project         string   `json:"project,omitempty" jsonschema:"optional OpenGrok project override; omit unless the user explicitly names an OpenGrok project"`
 	Projects        []string `json:"projects,omitempty" jsonschema:"optional OpenGrok project overrides; omit unless the user explicitly names OpenGrok projects"`
 	PathPrefix      string   `json:"path_prefix,omitempty" jsonschema:"optional path substring to scope the listing to (e.g. \"src/api/\")"`
-	Kind            string   `json:"kind,omitempty" jsonschema:"optional ctags kind filter, e.g. class, interface, function, method, field; omit for all kinds"`
+	Kind            string   `json:"kind,omitempty" jsonschema:"optional ctags kind filter, e.g. class, interface, struct, function, method, field; kinds differ by language (a Go method is a func); func and function match each other; omit for all kinds"`
 	Symbol          string   `json:"symbol,omitempty" jsonschema:"optional symbol-name filter, matched as a Lucene term; omit to list all symbols in scope"`
 	FileType        string   `json:"file_type,omitempty" jsonschema:"optional OpenGrok analyzer name, NOT a file extension (e.g. \"golang\" not \"go\", \"csharp\" not \"cs\"); a wrong value silently matches nothing; omit to search all file types"`
 	PageSize        int      `json:"page_size,omitempty" jsonschema:"optional maximum results per page; omit for the server default. OpenGrok pages by FILE while this caps returned lines; matching lines beyond page_size are not dropped — they arrive on later pages, so follow next_cursor until it is null"`
@@ -221,6 +221,7 @@ type ListSymbolsOutput struct {
 }
 
 type SymbolItem struct {
+	Name        string  `json:"name,omitempty"`
 	Project     string  `json:"project"`
 	FilePath    string  `json:"file_path"`
 	Kind        string  `json:"kind"`

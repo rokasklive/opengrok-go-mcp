@@ -1388,3 +1388,22 @@ func TestFileContentRawFallbackEscapesPath(t *testing.T) {
 		})
 	}
 }
+
+func TestFileDefinitions(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/file/defs" || r.URL.Query().Get("path") != "platform/src/a b.go" {
+			t.Errorf("request = %s", r.URL)
+		}
+		fmt.Fprint(w, `[{"symbol":"Parse","type":"func","line":17,"namespace":null}]`)
+	}))
+	defer server.Close()
+	client := NewClient(server.URL, server.Client())
+
+	got, err := client.FileDefinitions(context.Background(), "platform", "src/a b.go")
+	if err != nil || len(got) != 1 || got[0] != (Definition{Symbol: "Parse", Type: "func", Line: 17}) {
+		t.Errorf("FileDefinitions() = %+v, %v", got, err)
+	}
+	if _, err := client.FileDefinitions(context.Background(), "platform", "../secret"); !errors.Is(err, ErrInvalidFilePath) {
+		t.Errorf("error = %v, want ErrInvalidFilePath", err)
+	}
+}

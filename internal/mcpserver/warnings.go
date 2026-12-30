@@ -25,6 +25,7 @@ const (
 	warnHighHitCount         = "HIGH_HIT_COUNT"
 	warnSortUnsupported      = "SORT_UNSUPPORTED"
 	warnKindFilterPageLocal  = "KIND_FILTER_PAGE_LOCAL"
+	warnSymbolNamesMissing   = "SYMBOL_NAMES_UNAVAILABLE"
 	warnLargeSymbolList      = "LARGE_SYMBOL_LIST"
 	warnFileListTruncated    = "FILE_LIST_TRUNCATED"
 	warnExpansionIncomplete  = "EXPANSION_INCOMPLETE"

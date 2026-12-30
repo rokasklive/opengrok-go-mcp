@@ -4,9 +4,12 @@ package mcpserver
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/rokasklive/opengrok-go-mcp/internal/cache"
 	"github.com/rokasklive/opengrok-go-mcp/internal/opengrok"
 )
 
@@ -220,5 +223,100 @@ func TestListSymbolsKindFilterMetadataAbsentWhenKindOmitted(t *testing.T) {
 	}
 	if output.TotalHitsScope != "" {
 		t.Fatalf("TotalHitsScope = %q, want empty when kind omitted", output.TotalHitsScope)
+	}
+}
+
+func symbolBackend() *fakeBackend {
+	return &fakeBackend{
+		searchResult: opengrok.SearchResult{TotalHits: 2, Hits: []opengrok.Hit{
+			{Project: "platform", FilePath: "a.go", LineNumber: 1, Tag: "argument"},
+			{Project: "platform", FilePath: "a.go", LineNumber: 2, Tag: "argument"},
+			{Project: "platform", FilePath: "A.java", LineNumber: 5, Tag: "argument"},
+		}},
+		definitions: map[string][]opengrok.Definition{
+			"platform:a.go": {
+				{Symbol: "Parse", Type: "func", Line: 1}, {Symbol: "text", Type: "argument", Line: 1},
+				{Symbol: "limit", Type: "argument", Line: 2},
+			},
+			"platform:A.java": {{Symbol: "run", Type: "method in A", Line: 5}, {Symbol: "steps", Type: "argument", Line: 5}},
+		},
+	}
+}
+
+func TestListSymbolsNamesAndKinds(t *testing.T) {
+	tests := []struct {
+		symbol, kind string
+		want         string
+		requests     int64
+	}{
+		{"", "", "Parse:func limit:argument run:method in A", 2},
+		{"", "func", "Parse:func", 2},
+		{"", "function", "Parse:func", 2},
+		{"", "method", "run:method in A", 2},
+		{"", "method in A", "run:method in A", 2},
+		{"", "argument", "text:argument limit:argument steps:argument", 2},
+		{"Par*", "", "Parse:func limit:argument run:method in A", 2},
+		{"t?xt", "", "text:argument limit:argument run:method in A", 2},
+		{"Parse OR run", "", "Parse:func limit:argument run:method in A", 2},
+		{"Parse", "", "Parse:argument Parse:argument Parse:argument", 0}, // the kind of the hit is right for one name
+	}
+	for _, tt := range tests {
+		t.Run(tt.symbol+"/"+tt.kind, func(t *testing.T) {
+			backend := symbolBackend()
+			output, err := NewService(testConfig(), backend).ListSymbols(context.Background(), ListSymbolsInput{Symbol: tt.symbol, Kind: tt.kind})
+			if err != nil {
+				t.Fatal(err)
+			}
+			var got []string
+			for _, s := range output.Symbols {
+				got = append(got, s.Name+":"+s.Kind)
+			}
+			if strings.Join(got, " ") != tt.want {
+				t.Errorf("symbols = %q, want %q", got, tt.want)
+			}
+			if n := backend.defsCallCount.Load(); n != tt.requests {
+				t.Errorf("requests = %d, want %d", n, tt.requests)
+			}
+			if len(output.Warnings) != 0 {
+				t.Errorf("warnings = %+v, want none", output.Warnings)
+			}
+		})
+	}
+}
+
+func TestListSymbolsWarnsWithoutNames(t *testing.T) {
+	backend := symbolBackend()
+	delete(backend.definitions, "platform:a.go")
+	output, err := NewService(testConfig(), backend).ListSymbols(context.Background(), ListSymbolsInput{Kind: "func"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(output.Warnings) != 1 || output.Warnings[0].Code != warnSymbolNamesMissing || !strings.Contains(output.Warnings[0].Message, "2 matching lines") {
+		t.Errorf("warnings = %+v, want the 2 unnamed lines reported", output.Warnings)
+	}
+}
+
+func TestListSymbolsLimitsDefinitionRequests(t *testing.T) {
+	backend := &fakeBackend{definitions: map[string][]opengrok.Definition{}}
+	for i := range maxSymbolFiles + 5 {
+		file := fmt.Sprintf("f%d.go", i)
+		backend.searchResult.Hits = append(backend.searchResult.Hits, opengrok.Hit{Project: "platform", FilePath: file, LineNumber: 1, Tag: "func"})
+		backend.definitions["platform:"+file] = []opengrok.Definition{{Symbol: "F", Type: "func", Line: 1}}
+	}
+	service := NewService(testConfig(), NewCachingBackend(backend, cache.New(time.Minute), 1000))
+	for range 2 {
+		output, err := service.ListSymbols(context.Background(), ListSymbolsInput{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(output.Symbols) != maxSymbolFiles+5 || output.Symbols[maxSymbolFiles-1].Name != "F" || output.Symbols[maxSymbolFiles].Name != "" {
+			t.Errorf("want %d symbols, the last 5 without a name", maxSymbolFiles+5)
+		}
+		if len(output.Warnings) != 1 || output.Warnings[0].Code != warnSymbolNamesMissing {
+			t.Errorf("warnings = %+v, want one", output.Warnings)
+		}
+	}
+	if n := backend.defsCallCount.Load(); n != maxSymbolFiles {
+		t.Errorf("requests = %d, want %d for both calls", n, maxSymbolFiles)
 	}
 }
