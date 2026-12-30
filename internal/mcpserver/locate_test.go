@@ -354,3 +354,25 @@ func TestLocatePhrase(t *testing.T) {
 		t.Errorf("long line = %d, %d bytes, want a capped snippet starting at the match", line, len(text))
 	}
 }
+
+func TestLocateWordsNearEachOther(t *testing.T) {
+	content := "types\n// interface type\ntype a.b(c) interface\ntype T interface {\n"
+	for query, want := range map[string]int{
+		`"type interface"~1`:          4,
+		`"type interface"~5`:          4,
+		`"type interface"~6`:          3, // punctuation counts
+		`"type interface"~0`:          0,
+		`"type interface"`:            0,
+		`"interface type"~2`:          2,
+		`"type interface"~5 AND T`:    4,
+		`"type T interface"~5`:        0, // more than two words are not located
+		`"type b"~2 OR "T interface"`: 3,
+	} {
+		if line, _, _ := locatePhrase(content, phrasePattern(query)); line != want {
+			t.Errorf("%s: line = %d, want %d", query, line, want)
+		}
+	}
+	if phrasePattern(`"type T interface"~5`) != nil {
+		t.Error("a query that cannot be located has a pattern, so files are read for nothing")
+	}
+}

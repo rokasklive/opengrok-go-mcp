@@ -241,7 +241,7 @@ var claimRegistry = []Claim{
 		ID:                 "regex",
 		Category:           ClaimCategoryQuerySyntax,
 		SupportStatus:      ClaimSupportSupported,
-		AgentClaimText:     "Regex is supported only with `/.../` enclosure.",
+		AgentClaimText:     "Regex is supported only with `/.../` enclosure and must match one whole word, as in `/.*rror.*/`.",
 		Example:            "/[mb]an/",
 		AppliesTo:          []string{"opengrok_search", "search_code", "search_and_read"},
 		DisclosureLocation: ClaimDisclosureInlineDescription,

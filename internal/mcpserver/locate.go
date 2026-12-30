@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -21,6 +22,9 @@ const maxLocatedSnippetBytes = 500
 // maxNamedFiles caps the file names listed in a FIRST_MATCH_ONLY warning.
 const maxNamedFiles = 5
 
+// maxLocatedDistance keeps the pattern for "a b"~N small.
+const maxLocatedDistance = 100
+
 // locateTimeout caps how long a search waits for the files it reads to locate
 // hits. OpenGrok has already answered by then, so slow files must not hold up
 // or lose that answer.
@@ -28,10 +32,10 @@ const locateTimeout = 3 * time.Second
 
 var (
 	// queryPart finds the parts of a Lucene query that decide where a phrase
-	// is searched: a phrase or an opening parenthesis, each with its optional
+	// is searched: a phrase, with its distance if it has one, or an opening parenthesis, each with its optional
 	// field; a closing parenthesis; and an escaped character, which is none of
 	// these.
-	queryPart   = regexp.MustCompile(`(?:(\w+)\s*:\s*)?(?:"((?:[^"\\]|\\.)*)"|(\())|(\))|\\.`)
+	queryPart   = regexp.MustCompile(`(?:(\w+)\s*:\s*)?(?:"((?:[^"\\]|\\.)*)"(?:~(\d+))?|(\())|(\))|\\.`)
 	escapedChar = regexp.MustCompile(`\\(.)`)
 	phraseToken = regexp.MustCompile(`[\p{L}\p{N}_]+|[^\s\p{L}\p{N}_]`)
 	asciiWord   = regexp.MustCompile(`^\w+$`)
@@ -174,8 +178,9 @@ func (s *Service) locatePhraseHits(
 // index it ignores case and the whitespace between tokens. Phrases aimed at
 // another field, such as path:"x" or path:("x" OR "y"), are left out.
 //
-// ponytail: proximity ("a b"~5) and wildcards are matched literally, so those
-// hits stay unplaced and are reported by LINE_NUMBER_UNKNOWN.
+// ponytail: proximity is only located for two words in the order of the query, as
+// in "a b"~5, and wildcards are matched literally. Other hits stay unplaced and
+// are reported by LINE_NUMBER_UNKNOWN.
 func phrasePattern(query string) *regexp.Regexp {
 	var phrases []string
 	var groups []bool // for each open parenthesis, whether it is for another field
@@ -185,23 +190,31 @@ func phrasePattern(query string) *regexp.Regexp {
 			otherField = field != "full"
 		}
 		switch {
-		case match[3] != "":
+		case match[4] != "":
 			groups = append(groups, otherField)
 			continue
-		case match[4] != "":
+		case match[5] != "":
 			groups = groups[:max(0, len(groups)-1)]
 			continue
 		case otherField:
 			continue
 		}
 		tokens := phraseToken.FindAllString(escapedChar.ReplaceAllString(match[2], "$1"), -1)
+		between := `\s*`
+		if distance, _ := strconv.Atoi(match[3]); distance > 0 {
+			// More words share the distance, which a pattern cannot express.
+			if len(tokens) != 2 {
+				continue
+			}
+			between = fmt.Sprintf(`(?:\s*(?:[\p{L}\p{N}_]+|[^\s\p{L}\p{N}_])){0,%d}?\s*`, min(distance, maxLocatedDistance))
+		}
 		if len(tokens) == 0 {
 			continue
 		}
 		var phrase strings.Builder
 		for i, token := range tokens {
 			if i > 0 {
-				phrase.WriteString(`\s*`)
+				phrase.WriteString(between)
 			}
 			// \b keeps "in it" out of "within it", and keeps two words apart.
 			// It only knows ASCII, so other words go without it.

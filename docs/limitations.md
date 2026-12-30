@@ -137,8 +137,8 @@ change before a stable release.
   `FIRST_MATCH_ONLY` says when there are more. A hit keeps `line_number` 0 and
   adds `LINE_NUMBER_UNKNOWN` when its file is over the limit, cannot be read in
   time (also `FILE_READ_FAILED`), or has changed since it was indexed, and for
-  proximity (`"a b"~5`), wildcard and
-  regex queries that OpenGrok did not place.
+  wildcard, regex and proximity queries that OpenGrok did not place. Of the proximity
+  queries, the server locates two words in the order of the query, as in `"a b"~5`.
 
 - **Structured contract fields.** Failed tool calls return `error_code` in MCP
   structured error content; successful responses carry `warnings[]` with machine-

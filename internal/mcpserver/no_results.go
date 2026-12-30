@@ -86,9 +86,11 @@ func (s *Service) warnNoMatches(ctx context.Context, warnings *warningSet, mode,
 	}
 
 	if mode != string(opengrok.ModePath) && hasRegex(pathFieldRegex.ReplaceAllString(query, " ")) {
-		advice += " A regex must match one whole word: to match a part, add .* on both sides, as in /.*rror.*/. It cannot span several words."
-		if !isSymbol {
-			advice += " For words near each other, use \"type interface\"~5 instead of /type.*interface/."
+		advice += " A regex must match one whole word and cannot span several. To match a part of a word, add .* on both sides, as in /.*rror.*/."
+		if isSymbol {
+			advice += " Only names are indexed as symbols, so leave out keywords such as func."
+		} else {
+			advice += " To find words near each other, use a query such as \"type interface\"~5."
 		}
 	}
 
