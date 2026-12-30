@@ -22,6 +22,7 @@ func allCapabilities() config.Capabilities {
 		SearchSymbolDefinitions: true,
 		SearchSymbolReferences:  true,
 		GetFileContext:          true,
+		FileHistory:             true,
 		FileOutline:             true,
 		ListSymbols:             true,
 	}

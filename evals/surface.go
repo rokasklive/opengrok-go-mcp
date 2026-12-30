@@ -229,6 +229,8 @@ func fullToolToCompactOperation(fullTool string) (compactTool, operation string,
 		return "opengrok_symbols", "list", true
 	case "get_file_outline":
 		return "opengrok_read", "outline", true
+	case "get_file_history":
+		return "opengrok_read", "history", true
 	case "read_file":
 		return "opengrok_read", "file", true
 	case "get_file_context":

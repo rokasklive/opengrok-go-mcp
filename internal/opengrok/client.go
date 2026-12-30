@@ -277,6 +277,47 @@ func (c *Client) Annotation(ctx context.Context, project string, filePath string
 	return lines, nil
 }
 
+// HistoryEntry is one commit. Author usually includes an email address.
+type HistoryEntry struct {
+	Revision string `json:"revision"`
+	Date     int64  `json:"date"` // milliseconds since 1970
+	Author   string `json:"author"`
+	Message  string `json:"message"`
+}
+
+// History is a page of the commits that changed a path.
+type History struct {
+	Entries []HistoryEntry `json:"entries"`
+	Total   int            `json:"total"`
+}
+
+// History returns up to limit commits that changed a file or directory, newest
+// first. It is empty if OpenGrok has no history for the path.
+func (c *Client) History(ctx context.Context, project string, filePath string, start int, limit int) (History, error) {
+	if slices.Contains(strings.Split(filePath, "/"), "..") {
+		return History{}, fmt.Errorf("history: %w", ErrInvalidFilePath)
+	}
+
+	body, err := c.do(ctx, "/history", url.Values{
+		"path":  {project + "/" + strings.TrimPrefix(filePath, "/")},
+		"start": {strconv.Itoa(start)},
+		"max":   {strconv.Itoa(limit)},
+		// Without this a directory's commits list every file they changed.
+		"withFiles": {"false"},
+	})
+	if err != nil {
+		return History{}, fmt.Errorf("history: %w", err)
+	}
+	var history History
+	if len(body) == 0 { // 204
+		return history, nil
+	}
+	if err := json.Unmarshal(body, &history); err != nil {
+		return History{}, fmt.Errorf("history: decode response: %w", err)
+	}
+	return history, nil
+}
+
 func (c *Client) ListProjects(ctx context.Context) ([]string, error) {
 	body, err := c.do(ctx, "/projects/indexed", nil)
 	if err != nil {

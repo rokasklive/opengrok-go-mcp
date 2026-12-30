@@ -35,6 +35,8 @@ const (
 	warnUncertainAttribution = "ATTRIBUTION_UNCERTAIN"
 	warnNoDefinitionFound    = "NO_DEFINITION_FOUND"
 	warnAmbiguousSymbol      = "AMBIGUOUS_SYMBOL"
+	warnNoHistory            = "NO_HISTORY"
+	warnMessagesShortened    = "COMMIT_MESSAGES_SHORTENED"
 	warnOutlineTruncated     = "OUTLINE_TRUNCATED"
 	warnNoAnnotations        = "ANNOTATIONS_UNAVAILABLE"
 	warnBestEffortImpl       = "BEST_EFFORT_IMPLEMENTATION"

@@ -1435,3 +1435,28 @@ func TestAnnotation(t *testing.T) {
 		t.Errorf("error = %v, want ErrInvalidFilePath", err)
 	}
 }
+
+func TestHistory(t *testing.T) {
+	status, body := 200, `{"entries":[{"revision":"a","date":1000,"author":"Ada","tags":null,"message":"m","files":[]}],"start":5,"count":2,"total":6}`
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if got := r.URL.Path + "?" + r.URL.RawQuery; got != "/history?max=2&path=platform%2Fsrc%2Fa.go&start=5&withFiles=false" {
+			t.Errorf("request = %s", got)
+		}
+		w.WriteHeader(status)
+		fmt.Fprint(w, body)
+	}))
+	defer server.Close()
+	client := NewClient(server.URL, server.Client())
+
+	got, err := client.History(context.Background(), "platform", "src/a.go", 5, 2)
+	if err != nil || got.Total != 6 || !slices.Equal(got.Entries, []HistoryEntry{{"a", 1000, "Ada", "m"}}) {
+		t.Errorf("History() = %+v, %v", got, err)
+	}
+	status, body = http.StatusNoContent, ""
+	if got, err := client.History(context.Background(), "platform", "src/a.go", 5, 2); err != nil || got.Total != 0 {
+		t.Errorf("History() = %+v, %v, want nothing for 204", got, err)
+	}
+	if _, err := client.History(context.Background(), "platform", "../a", 5, 2); !errors.Is(err, ErrInvalidFilePath) {
+		t.Errorf("error = %v, want ErrInvalidFilePath", err)
+	}
+}

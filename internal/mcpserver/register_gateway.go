@@ -206,6 +206,22 @@ func buildGatewayRegistry(service *Service, cfg config.Config) map[string]gatewa
 		}
 	}
 
+	if cfg.Capabilities.FileHistory {
+		registry["file.history"] = gatewayOperation{
+			Manifest: GatewayOperation{
+				Name:        "file.history",
+				Description: "List the commits that changed one file or directory, newest first: revision, date, author and message. Use it to learn what changed, when and by whom. To search commit messages across a project, use a code search with mode=history. For the commit behind a single line, read the file with include_annotations=true.",
+			},
+			Call: func(ctx context.Context, raw json.RawMessage) (any, error) {
+				var input FileHistoryInput
+				if err := json.Unmarshal(raw, &input); err != nil {
+					return nil, fmt.Errorf("decode payload: %w", err)
+				}
+				return service.GetFileHistory(ctx, input)
+			},
+		}
+	}
+
 	if cfg.Capabilities.SearchCode && cfg.Capabilities.GetFileContext {
 		registry["compound.search_and_read"] = gatewayOperation{
 			Manifest: GatewayOperation{

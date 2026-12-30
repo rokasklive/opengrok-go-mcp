@@ -40,6 +40,7 @@ var compactOperationBlurbs = map[string]map[string]string{
 	"opengrok_read": {
 		"file":    "operation=file returns full file content (paginated via next_cursor when truncated; total_lines always returned); file_path required",
 		"outline": "operation=outline lists what a file defines (name, kind, signature, line) — use it before reading a long file, then operation=context; optional kind; file_path required",
+		"history": "operation=history lists the commits that changed a file or directory, newest first (paginated; pass next_cursor); to search commit messages use opengrok_search with mode=history; file_path required",
 		"context": "operation=context returns a line window around line_number (tune with before/after); file_path and line_number required",
 	},
 }

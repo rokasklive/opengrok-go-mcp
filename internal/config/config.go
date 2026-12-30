@@ -46,6 +46,7 @@ type Capabilities struct {
 	ListSymbols             bool
 	ListFiles               bool
 	FileOutline             bool
+	FileHistory             bool
 	ServerSideSort          bool
 	Memory                  bool
 }

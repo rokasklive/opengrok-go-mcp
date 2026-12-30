@@ -154,6 +154,12 @@ func (s *Service) CompactRead(ctx context.Context, input compactCallInput) (any,
 			return nil, err
 		}
 		return s.GetFileOutline(ctx, payload)
+	case "history":
+		payload, err := decodeCompactPayload[FileHistoryInput](input)
+		if err != nil {
+			return nil, err
+		}
+		return s.GetFileHistory(ctx, payload)
 	default:
 		return nil, unknownOperationError(input.Operation, compactReadOperations(s.cfg))
 	}
@@ -229,6 +235,9 @@ func compactReadOperations(cfg config.Config) []string {
 	}
 	if cfg.Capabilities.FileOutline {
 		operations = append(operations, "outline")
+	}
+	if cfg.Capabilities.FileHistory {
+		operations = append(operations, "history")
 	}
 	return operations // read operations
 }

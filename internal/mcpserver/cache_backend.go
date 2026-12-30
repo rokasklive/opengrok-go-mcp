@@ -134,6 +134,11 @@ func (c *CachingBackend) Annotation(ctx context.Context, project string, filePat
 	return c.backend.Annotation(ctx, project, filePath)
 }
 
+// History is not cached, because each page is a small request of its own.
+func (c *CachingBackend) History(ctx context.Context, project string, filePath string, start int, limit int) (opengrok.History, error) {
+	return c.backend.History(ctx, project, filePath, start, limit)
+}
+
 func cloneStrings(values []string) []string {
 	return append([]string{}, values...)
 }

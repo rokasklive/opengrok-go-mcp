@@ -126,6 +126,7 @@ func registerCompactRead(server *mcp.Server, coercer *scalarCoercer, validator *
 		panic(fmt.Sprintf("compact read schema: %v", err))
 	}
 	coercer.registerUnion("opengrok_read",
+		reflect.TypeFor[FileHistoryInput](),
 		reflect.TypeFor[ReadFileInput](),
 		reflect.TypeFor[ReadContextInput](),
 		reflect.TypeFor[FileOutlineInput](),
@@ -133,6 +134,7 @@ func registerCompactRead(server *mcp.Server, coercer *scalarCoercer, validator *
 	validator.registerOperations("opengrok_read", ops, map[string]reflect.Type{
 		"file":    reflect.TypeFor[ReadFileInput](),
 		"context": reflect.TypeFor[ReadContextInput](),
+		"history": reflect.TypeFor[FileHistoryInput](),
 		"outline": reflect.TypeFor[FileOutlineInput](),
 	})
 	addCompactTool(server, &mcp.Tool{
@@ -259,6 +261,13 @@ func compactReadSchema(cfg config.Config) (*jsonschema.Schema, error) {
 			return nil, err
 		}
 		ops = append(ops, compactOperationSchema{Name: "outline", Schema: s})
+	}
+	if cfg.Capabilities.FileHistory {
+		s, err := schemaForType[FileHistoryInput]()
+		if err != nil {
+			return nil, err
+		}
+		ops = append(ops, compactOperationSchema{Name: "history", Schema: s})
 	}
 	return composeDiscriminatedSchema(ops) // read
 }

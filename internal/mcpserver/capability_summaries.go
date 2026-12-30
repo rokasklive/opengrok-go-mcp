@@ -94,6 +94,9 @@ func summarizeReadSummary(ops []string) string {
 	if hasOp(ops, "outline") {
 		parts = append(parts, "outline its definitions")
 	}
+	if hasOp(ops, "history") {
+		parts = append(parts, "list its commits")
+	}
 	return strings.Join(parts, "; ") + "."
 }
 

@@ -138,6 +138,17 @@ func registerFullTools(server *mcp.Server, coercer *scalarCoercer, service *Serv
 		})
 	}
 
+	if cfg.Capabilities.FileHistory {
+		addTool(server, coercer, &mcp.Tool{
+			Name:        "get_file_history",
+			Description: "List the commits that changed one file or directory, newest first: revision, date, author and message. Use it to learn what changed, when and by whom. To search commit messages across a project, use a code search with mode=history. For the commit behind a single line, read the file with include_annotations=true.",
+			Annotations: readOnlyToolAnnotations,
+		}, func(ctx context.Context, req *mcp.CallToolRequest, input FileHistoryInput) (*mcp.CallToolResult, FileHistoryOutput, error) {
+			output, err := service.GetFileHistory(ctx, input)
+			return nil, output, err
+		})
+	}
+
 	if cfg.Capabilities.ListSymbols {
 		addTool(server, coercer, &mcp.Tool{
 			Name: "list_symbols",

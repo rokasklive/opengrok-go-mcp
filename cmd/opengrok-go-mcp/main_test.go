@@ -434,7 +434,11 @@ func (b *capabilityBackend) FileDefinitions(_ context.Context, project string, p
 	return nil, b.outlineErr
 }
 
-func TestProbeFileOutline(t *testing.T) {
+func (b *capabilityBackend) History(context.Context, string, string, int, int) (opengrok.History, error) {
+	return opengrok.History{}, b.outlineErr
+}
+
+func TestProbeFileEndpoints(t *testing.T) {
 	found := &sortBackend{order: map[string][]string{"": {"src/a.go"}}}
 	broken := &sortBackend{order: map[string][]string{"": {"src/a.go"}}}
 	broken.outlineErr = &opengrok.StatusError{Code: 404, Path: "/file/defs"}
@@ -457,8 +461,8 @@ func TestProbeFileOutline(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if caps.FileOutline != tt.want || tt.backend.outlined != tt.asked {
-				t.Errorf("FileOutline = %t, asked for %q, want %t and %q", caps.FileOutline, tt.backend.outlined, tt.want, tt.asked)
+			if caps.FileOutline != tt.want || caps.FileHistory != tt.want || tt.backend.outlined != tt.asked {
+				t.Errorf("FileOutline = %t, FileHistory = %t, asked for %q, want %t and %q", caps.FileOutline, caps.FileHistory, tt.backend.outlined, tt.want, tt.asked)
 			}
 		})
 	}

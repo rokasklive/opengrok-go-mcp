@@ -315,6 +315,7 @@ type capabilityChecker interface {
 	Search(context.Context, opengrok.SearchRequest) (opengrok.SearchResult, error)
 	FileContent(context.Context, string, string) (string, error)
 	FileDefinitions(context.Context, string, string) ([]opengrok.Definition, error)
+	History(context.Context, string, string, int, int) (opengrok.History, error)
 }
 
 func detectCapabilities(
@@ -385,6 +386,10 @@ func detectCapabilities(
 		_, err := backend.FileDefinitions(ctx, project, path)
 		return err
 	})
+	caps.FileHistory = probeFileEndpoint(logf, "get_file_history", probeFile, anyAuthedProbeSucceeded, func(project, path string) error {
+		_, err := backend.History(ctx, project, path, 0, 1)
+		return err
+	})
 
 	caps.ServerSideSort = probeSortCapability(ctx, backend, probeProjects, logf, anyAuthedProbeSucceeded)
 
@@ -433,6 +438,7 @@ func authRejectedCapabilities(cfg config.Config) config.Capabilities {
 		SearchSymbolReferences:  true,
 		GetFileContext:          true,
 		ListSymbols:             true,
+		FileHistory:             true,
 		FileOutline:             true,
 		Memory:                  cfg.Capabilities.Memory,
 	}
@@ -713,10 +719,10 @@ func logStartupDiagnostics(cfg config.Config, cacheStats string) {
 	}
 
 	// Enabled capabilities
-	log.Printf("startup config: capabilities list_projects=%t search_code=%t search_symbol_definitions=%t search_symbol_references=%t get_file_context=%t list_symbols=%t list_files=%t get_file_outline=%t server_side_sort=%t memory=%t",
+	log.Printf("startup config: capabilities list_projects=%t search_code=%t search_symbol_definitions=%t search_symbol_references=%t get_file_context=%t list_symbols=%t list_files=%t get_file_history=%t get_file_outline=%t server_side_sort=%t memory=%t",
 		cfg.Capabilities.ListProjects, cfg.Capabilities.SearchCode, cfg.Capabilities.SearchSymbolDefinitions,
 		cfg.Capabilities.SearchSymbolReferences, cfg.Capabilities.GetFileContext, cfg.Capabilities.ListSymbols,
-		cfg.Capabilities.ListFiles, cfg.Capabilities.FileOutline, cfg.Capabilities.ServerSideSort, cfg.Capabilities.Memory)
+		cfg.Capabilities.ListFiles, cfg.Capabilities.FileHistory, cfg.Capabilities.FileOutline, cfg.Capabilities.ServerSideSort, cfg.Capabilities.Memory)
 
 	// Tool surface
 	log.Printf("startup config: tool surface=%s", cfg.ToolSurface)
