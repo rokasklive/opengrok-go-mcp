@@ -1460,3 +1460,24 @@ func TestHistory(t *testing.T) {
 		t.Errorf("error = %v, want ErrInvalidFilePath", err)
 	}
 }
+
+func TestIndexTime(t *testing.T) {
+	body := `"2026-12-30T17:11:19.193+00:00"`
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/system/indextime" {
+			t.Errorf("request = %s", r.URL)
+		}
+		fmt.Fprint(w, body)
+	}))
+	defer server.Close()
+	client := NewClient(server.URL, server.Client())
+
+	got, err := client.IndexTime(context.Background())
+	if want := time.Date(2026, 12, 30, 17, 11, 19, 193e6, time.UTC); err != nil || !got.Equal(want) {
+		t.Errorf("IndexTime() = %v, %v, want %v", got, err, want)
+	}
+	body = "<html>"
+	if _, err := client.IndexTime(context.Background()); err == nil {
+		t.Error("IndexTime() error = nil for a page that is not JSON")
+	}
+}

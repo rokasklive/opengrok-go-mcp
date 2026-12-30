@@ -318,6 +318,19 @@ func (c *Client) History(ctx context.Context, project string, filePath string, s
 	return history, nil
 }
 
+// IndexTime returns when OpenGrok last finished indexing, for the whole server.
+func (c *Client) IndexTime(ctx context.Context) (time.Time, error) {
+	body, err := c.do(ctx, "/system/indextime", nil)
+	if err != nil {
+		return time.Time{}, fmt.Errorf("index time: %w", err)
+	}
+	var indexed time.Time
+	if err := json.Unmarshal(body, &indexed); err != nil {
+		return time.Time{}, fmt.Errorf("index time: decode response: %w", err)
+	}
+	return indexed, nil
+}
+
 func (c *Client) ListProjects(ctx context.Context) ([]string, error) {
 	body, err := c.do(ctx, "/projects/indexed", nil)
 	if err != nil {

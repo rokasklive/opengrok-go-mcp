@@ -144,6 +144,8 @@ type ListProjectsOutput struct {
 	NextCursor        *string       `json:"next_cursor"`
 	CatalogSource     string        `json:"catalog_source"`
 	CatalogIsSnapshot bool          `json:"catalog_is_snapshot"`
+	// IndexUpdatedAt covers the whole OpenGrok server, not single projects.
+	IndexUpdatedAt string `json:"index_updated_at,omitempty"`
 }
 
 type FileContextInput struct {

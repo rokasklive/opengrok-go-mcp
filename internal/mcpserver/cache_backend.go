@@ -5,6 +5,7 @@ package mcpserver
 import (
 	"context"
 	"slices"
+	"time"
 
 	"github.com/rokasklive/opengrok-go-mcp/internal/cache"
 	"github.com/rokasklive/opengrok-go-mcp/internal/opengrok"
@@ -137,6 +138,11 @@ func (c *CachingBackend) Annotation(ctx context.Context, project string, filePat
 // History is not cached, because each page is a small request of its own.
 func (c *CachingBackend) History(ctx context.Context, project string, filePath string, start int, limit int) (opengrok.History, error) {
 	return c.backend.History(ctx, project, filePath, start, limit)
+}
+
+// IndexTime is cached by the service, also when this cache is off.
+func (c *CachingBackend) IndexTime(ctx context.Context) (time.Time, error) {
+	return c.backend.IndexTime(ctx)
 }
 
 func cloneStrings(values []string) []string {

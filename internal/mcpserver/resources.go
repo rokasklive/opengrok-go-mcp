@@ -57,11 +57,11 @@ func registerResources(server *mcp.Server, service *Service, cfg config.Config) 
 }
 
 func (s *Service) capabilitiesResource(ctx context.Context, req *mcp.ReadResourceRequest) (*mcp.ReadResourceResult, error) {
-	_ = ctx
 	report := s.cfg.CapabilityReport
 	if report.ToolSurface == "" {
 		report = BuildCapabilityReport(s.cfg)
 	}
+	report.IndexUpdatedAt = s.indexTime(ctx)
 	return jsonResource(req.Params.URI, report)
 }
 

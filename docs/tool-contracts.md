@@ -112,6 +112,11 @@ agent-success gate.
   this and `total_hits` are different units and need not agree. OpenGrok reports
   no global line count, so there is no global counterpart to this field.
 
+**`list_projects`** and `opengrok://capabilities` carry `index_updated_at` (RFC 3339, UTC):
+when OpenGrok last updated its index, for the whole server. It is fetched at most once a
+minute, never by a search, and left out if OpenGrok does not report it. Compare it with
+the date of a change to tell whether results can include it.
+
 **`get_file_outline`** (`opengrok_read` with `operation=outline`, `file.outline` in the
 gateway) lists what one file defines, in source order: `name`, `kind`, `signature` and
 `line_number`. `kind` filters as in `list_symbols`; without it, function parameters

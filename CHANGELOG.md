@@ -14,6 +14,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `opengrok_read` with `operation=history` (`get_file_history`, `file.history` in the
   gateway) lists the commits that changed a file or directory, 10 per page, without email
   addresses (#72).
+- The project list and `opengrok://capabilities` say when OpenGrok last updated its index, in
+  `index_updated_at`. It covers the whole server, not a single project (#73).
 - `opengrok-go-mcp setup <address>` tests the connection and login, lists the projects and
   saves the address, default project, certificate and TLS settings in
   `~/.config/opengrok-go-mcp/config.json`, which the server then reads in every MCP client.

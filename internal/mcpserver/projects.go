@@ -87,6 +87,7 @@ func (s *Service) ListProjects(ctx context.Context, input ListProjectsInput) (Li
 		NextCursor:        nextCursor,
 		CatalogSource:     projectSourceLabel(s.cfg.ProjectSource),
 		CatalogIsSnapshot: true,
+		IndexUpdatedAt:    s.indexTime(ctx),
 	}, nil
 }
 

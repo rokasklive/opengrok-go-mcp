@@ -19,7 +19,7 @@ const (
 
 var compactOperationBlurbs = map[string]map[string]string{
 	"opengrok_projects": {
-		"list":     "operation=list returns indexed projects (paginated; pass next_cursor)",
+		"list":     "operation=list returns indexed projects (paginated; pass next_cursor) and index_updated_at, when the index was last updated",
 		"files":    "operation=files lists files under an optional path in a project (paginated; pass next_cursor)",
 		"overview": "operation=overview returns language breakdown, file/directory counts, and top-level entries — use for \"what languages does project X use?\"",
 	},
