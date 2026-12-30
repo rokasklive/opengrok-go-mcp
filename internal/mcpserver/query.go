@@ -205,10 +205,13 @@ func isMultiWord(query string) bool {
 }
 
 // inlineFields returns the fields that a query uses, such as "date:", outside
-// quotes. A space may only follow the colon before a number or a range, because
-// "date: parse zones" is text.
-func inlineFields(query string) []string {
-	shape := queryPhrase.ReplaceAllString(queryEscape.ReplaceAllString(query, "\x01"), "\x00")
+// quotes and regexes. A space may follow the colon as in normalizeCodeQuery, but
+// in text copied from code only before a number or a range.
+func inlineFields(query string, isCode bool) []string {
+	shape := maskRegexes(queryPhrase.ReplaceAllString(queryEscape.ReplaceAllString(query, "\x01"), "\x00"))
+	if !isCode {
+		shape = joinFields(shape)
+	}
 	var fields []string
 	for _, match := range inlineField.FindAllStringSubmatch(shape, -1) {
 		if !slices.Contains(fields, match[1]) {
@@ -220,8 +223,8 @@ func inlineFields(query string) []string {
 
 // fieldsAsTextWarning explains inline fields in a mode where OpenGrok escapes
 // the colon and searches them as text. It is empty when there are none.
-func fieldsAsTextWarning(query, mode string, canListHistory bool) string {
-	fields := inlineFields(query)
+func fieldsAsTextWarning(query string, isCode bool, mode string, canListHistory bool) string {
+	fields := inlineFields(query, isCode)
 	if mode == string(opengrok.ModeFullText) || len(fields) == 0 {
 		return ""
 	}

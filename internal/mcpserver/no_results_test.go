@@ -30,7 +30,9 @@ func TestEmptySearchesSayWhy(t *testing.T) {
 		"word":        {code(SearchCodeInput{Query: "authBreaker"}), []string{"No files match", "2026-01-02T03:04:05Z", "*timeout*"}, "case-sensitive"},
 		"auto phrase": {code(SearchCodeInput{Query: "three apart words"}), []string{"tokenized:true"}, "Review these hits"},
 		"own phrase":  {code(SearchCodeInput{Query: `"three apart words"`}), []string{"remove the quotes and set tokenized:true"}, "Review these hits"},
-		"path":        {code(SearchCodeInput{Query: "cli", Mode: "path", PathPrefix: "src"}), []string{"client*", "path_prefix also limited"}, "case-sensitive"},
+		"path":        {code(SearchCodeInput{Query: "cli", Mode: "path", PathPrefix: "src"}), []string{"client*"}, "path_prefix"},
+		"proximity":   {code(SearchCodeInput{Query: `"three words"~10`}), []string{"No files match"}, "exactly"},
+		"two phrases": {code(SearchCodeInput{Query: `"foo" AND "three words"`}), []string{"exactly"}, "Review these hits"},
 		"date":        {code(SearchCodeInput{Query: "cursor date:[2026-01-01 TO 2026-12-31]"}), []string{"date:[20260101 TO 20261231]"}, "case-sensitive"},
 		"defs field":  {code(SearchCodeInput{Query: "defs:newclient"}), []string{"case-sensitive"}, "newest commit"},
 		"definition": {func() (WarningFields, error) {
@@ -50,9 +52,9 @@ func TestEmptySearchesSayWhy(t *testing.T) {
 			return out.WarningFields, err
 		}, []string{"searched defs: as text"}, "newest commit"},
 		"list all": {func() (WarningFields, error) {
-			out, err := service.ListSymbols(ctx, ListSymbolsInput{PathPrefix: "nowhere"})
+			out, err := service.ListSymbols(ctx, ListSymbolsInput{PathPrefix: "nowhere", FileType: "go"})
 			return out.WarningFields, err
-		}, []string{"path_prefix also limited"}, "case-sensitive"},
+		}, []string{"path_prefix and file_type also limited", `use "golang"`}, "case-sensitive"},
 	} {
 		warnings, err := tt.call()
 		if err != nil || !hasWarning(warnings, warnNoResults) {

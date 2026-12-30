@@ -1161,6 +1161,9 @@ func TestInlineFieldsOutsideFullText(t *testing.T) {
 		{"history", "date:[20230101 TO 20261231]", "", "May AND 2026"},
 		{"history", "date: 2026", "", "May AND 2026"},
 		{"history", "fix -path:legacy", "", "path_exclude"},
+		{"history", "fix -path: legacy", "", "path_exclude"},
+		{"history", "/fix date:2026/", "", ""},
+		{"history", "path: string, name: string", "", ""},
 		{"definition", "defs:Foo", "", "defs:"},
 		{"history", "Engine", "date:weird", ""},
 	} {
@@ -1564,8 +1567,8 @@ func TestPageArithmeticUsesDocumentUnits(t *testing.T) {
 		t.Errorf("unit = %q, minimum = %v, want files and a minimum", out.TotalHitsUnit, out.TotalPagesIsMinimum)
 	}
 	next, err := service.SearchCode(context.Background(), SearchCodeInput{Query: "func main", Cursor: out.NextCursor})
-	if err != nil || next.HasMore || next.TotalPagesIsMinimum {
-		t.Errorf("last page: has_more = %v, minimum = %v, err = %v, want an exact total", next.HasMore, next.TotalPagesIsMinimum, err)
+	if err != nil || next.HasMore || !next.TotalPagesIsMinimum {
+		t.Errorf("last page: has_more = %v, minimum = %v, err = %v, want a minimum, because this walk took more pages than total_pages", next.HasMore, next.TotalPagesIsMinimum, err)
 	}
 	if !out.HasMore {
 		t.Error("has_more = false, want true; a 4th line hit remains in this file window")

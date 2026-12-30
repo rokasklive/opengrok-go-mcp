@@ -110,8 +110,9 @@ agent-success gate.
 - `total_hits_unit` (`"files"`) — in searches, which count files and return lines or
   symbols. Left out where `total_hits` counts the results themselves: file listings
   and file outlines, and commits in the history of a path.
-- `total_pages_is_minimum` (boolean) — `true` in a line search with more pages, because a
-  file with many matching lines can fill several. Left out if `total_pages` is exact.
+- `total_pages_is_minimum` (boolean) — `true` in a line search that does not fit on
+  one page, because a file with many matching lines can fill several. Left out if
+  `total_pages` is exact.
 - `results_on_page` (integer) — the number of results in this response, always
   equal to `len(results)`. Code-search results are one per matching **line**, so
   this and `total_hits` are different units and need not agree. OpenGrok reports

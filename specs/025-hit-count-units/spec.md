@@ -26,6 +26,7 @@ agent follows `next_cursor` instead of stopping after page 2.
 ## Functional requirements
 
 - **FR-001** Every search result on all surfaces has `total_hits_unit: "files"`.
-- **FR-002** `total_pages_is_minimum` is `true` only in a line search with more pages.
+- **FR-002** `total_pages_is_minimum` is `true` on every page of a line search that has more
+  than one, and left out if the search fits on one.
 - **FR-003** Lists whose results are what `total_hits` counts have neither field.
 - **FR-004** Warnings with this number call it files.

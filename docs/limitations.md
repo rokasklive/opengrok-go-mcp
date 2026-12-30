@@ -286,8 +286,8 @@ change before a stable release.
 - **An empty search is not proof of absence.** The index may be older than the code,
   and a project in it older than the last index update. Words must match completely,
   symbol names are case-sensitive, and phrases must match exactly. `NO_RESULTS` says
-  when the index was last updated, if OpenGrok tells. A search asks for that
-  only when it is empty, at most once a minute and for at most 2 seconds.
+  when the index was last updated, if OpenGrok tells. A search looks that
+  up only when it is empty, at most once a minute and for at most 2 seconds, retries included.
 
 - **`total_hits` counts matching files; `results[]` contains matching lines.**
   OpenGrok reports a file count, which the server flattens into one result per

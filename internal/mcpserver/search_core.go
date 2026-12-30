@@ -234,24 +234,13 @@ func (s *Service) search(ctx context.Context, req searchRequest) (SearchOutput, 
 		searched = s.cfg.Projects // every project; empty if they are unknown
 	}
 	warnings.add(warnPathExcludeProject, projectMatchWarning(excludes, searched))
-	warnings.add(warnFieldsAsText, fieldsAsTextWarning(cmp.Or(req.userQuery, query), req.mode, s.cfg.Capabilities.FileHistory))
-	// An unrecognized analyzer name is not an error to OpenGrok — it just
-	// matches nothing. Without this the caller sees an empty result set and
-	// concludes the code does not exist.
-	if req.fileType != "" && result.TotalHits == 0 && !knownFileType(req.fileType) {
-		warnings.add(warnFileTypeNoMatch, fmt.Sprintf(
-			"No hits with file_type %q. file_type is an OpenGrok analyzer name, not a file extension — "+
-				"common mistakes are \"go\" (use \"golang\"), \"cs\" (use \"csharp\"), \"py\" (use \"python\"). "+
-				"Retry without file_type to confirm the query itself matches.",
-			req.fileType,
-		))
-	}
+	warnings.add(warnFieldsAsText, fieldsAsTextWarning(cmp.Or(req.userQuery, query), req.autoQuoted, req.mode, s.cfg.Capabilities.FileHistory))
 	if result.TotalHits == 0 {
 		phrase := query
 		if req.autoQuoted {
 			phrase = "" // AUTO_QUOTED_QUERY explains it
 		}
-		s.warnNoMatches(ctx, warnings, req.mode, phrase, usedFilters(pathPrefix, req.pathExclude, req.fileType))
+		s.warnNoMatches(ctx, warnings, req.mode, phrase, pathPrefix, req.pathExclude, req.fileType)
 	}
 	if !s.cfg.Capabilities.ServerSideSort {
 		const reason = "At startup this OpenGrok server did not change the order of a test search when asked to sort; sorting needs OpenGrok 1.14.5 or later. "
@@ -306,8 +295,9 @@ func (s *Service) search(ctx context.Context, req searchRequest) (SearchOutput, 
 
 	pagination := newPagination(offset, pageSize, totalHits, len(results), nextCursor)
 	pagination.TotalHitsUnit = totalHitsFiles
-	// A file with many matching lines can fill several pages.
-	pagination.TotalPagesIsMinimum = pagination.HasMore
+	// A file with many matching lines can fill several pages. Only a search that
+	// fits on its first page has an exact total.
+	pagination.TotalPagesIsMinimum = pagination.HasMore || req.cursor != ""
 
 	return SearchOutput{
 		Project:       project,

@@ -5,6 +5,7 @@ package mcpserver
 import (
 	"context"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -19,6 +20,9 @@ var analyzerNames = strings.Fields(`
 	mandoc ocaml pascal perl php plain plsql powershell python r ruby rust scala sh
 	sql swift tar tcl terraform troff typescript uuencode vb verilog xml yaml zip`)
 
+// proximity is a phrase such as "opengrok help"~10, whose words may be apart.
+var proximity = regexp.MustCompile(`"[^"]*"~\d+`)
+
 const symbolNameAdvice = " Symbol names are case-sensitive and must be complete: try another capitalization, a wildcard such as Client*, or a full_text search, which ignores case."
 
 func knownFileType(fileType string) bool {
@@ -26,8 +30,18 @@ func knownFileType(fileType string) bool {
 }
 
 // warnNoMatches explains an empty search: how old the index is, and what in the
-// request may be too strict. filters names the parameters that narrowed it.
-func (s *Service) warnNoMatches(ctx context.Context, warnings *warningSet, mode, query string, filters []string) {
+// request may be too strict.
+func (s *Service) warnNoMatches(ctx context.Context, warnings *warningSet, mode, query, pathPrefix, pathExclude, fileType string) {
+	// OpenGrok does not reject an unknown analyzer name. It just finds nothing.
+	if fileType != "" && !knownFileType(fileType) {
+		warnings.add(warnFileTypeNoMatch, fmt.Sprintf(
+			"No hits with file_type %q. file_type is an OpenGrok analyzer name, not a file extension — "+
+				"common mistakes are \"go\" (use \"golang\"), \"cs\" (use \"csharp\"), \"py\" (use \"python\"). "+
+				"Retry without file_type to confirm the query itself matches.",
+			fileType,
+		))
+	}
+
 	found, advice := "No files match.", ""
 	switch opengrok.Mode(mode) {
 	case opengrok.ModeDefinition, opengrok.ModeReference:
@@ -47,7 +61,7 @@ func (s *Service) warnNoMatches(ctx context.Context, warnings *warningSet, mode,
 		if plainWord.MatchString(query) {
 			advice = " Words must match completely, so timeout does not find WithTimeout: try a wildcard such as *timeout*."
 		}
-		fields := inlineFields(query)
+		fields := inlineFields(query, false)
 		if slices.Contains(fields, "defs:") || slices.Contains(fields, "refs:") {
 			advice = symbolNameAdvice
 		}
@@ -55,7 +69,8 @@ func (s *Service) warnNoMatches(ctx context.Context, warnings *warningSet, mode,
 			advice += " date: is when the file was last changed, and needs dates without dashes, as in date:[20260101 TO 20261231]."
 		}
 	}
-	if phrase := queryPhrase.FindString(query); mode != string(opengrok.ModePath) && isMultiWord(phrase) {
+	phrases := queryPhrase.FindAllString(proximity.ReplaceAllString(query, " "), -1)
+	if mode != string(opengrok.ModePath) && slices.ContainsFunc(phrases, isMultiWord) {
 		advice += " The words in quotes must follow each other exactly: try fewer of them, or remove the quotes and set tokenized:true where available."
 	}
 
@@ -69,19 +84,18 @@ func (s *Service) warnNoMatches(ctx context.Context, warnings *warningSet, mode,
 		message += " The newest commit in the history of the project shows how old."
 	}
 	message += advice
+	var filters []string
+	if pathPrefix != "" && mode != string(opengrok.ModePath) { // not sent in path mode
+		filters = append(filters, "path_prefix")
+	}
+	if strings.TrimSpace(pathExclude) != "" {
+		filters = append(filters, "path_exclude")
+	}
+	if fileType != "" {
+		filters = append(filters, "file_type")
+	}
 	if len(filters) > 0 {
 		message += fmt.Sprintf(" %s also limited the search.", strings.Join(filters, " and "))
 	}
 	warnings.add(warnNoResults, message)
-}
-
-// usedFilters names the parameters that are set.
-func usedFilters(pathPrefix, pathExclude, fileType string) []string {
-	var filters []string
-	for _, filter := range [][2]string{{"path_prefix", pathPrefix}, {"path_exclude", pathExclude}, {"file_type", fileType}} {
-		if strings.TrimSpace(filter[1]) != "" {
-			filters = append(filters, filter[0])
-		}
-	}
-	return filters
 }

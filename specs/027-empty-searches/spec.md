@@ -22,8 +22,8 @@ without listing mistakes that were not made.
 
 - **MCP contract**: adds the warning `NO_RESULTS`. `FILE_TYPE_NO_MATCH` is no longer sent for
   known analyzer names.
-- **Resource bounds**: the index time is requested only by an empty search, at most once a
-  minute for the whole server and for at most 2 seconds.
+- **Resource bounds**: a search looks up the index time only when it is empty, at most once
+  a minute for the whole server and for at most 2 seconds, retries included.
 
 ## Functional requirements
 

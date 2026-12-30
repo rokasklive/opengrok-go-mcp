@@ -304,7 +304,7 @@ func TestInlineFields(t *testing.T) {
 		"fix date: parse zones":       nil,
 		"path::join":                  nil,
 	} {
-		if got := inlineFields(query); !slices.Equal(got, want) {
+		if got := inlineFields(query, false); !slices.Equal(got, want) {
 			t.Errorf("inlineFields(%q) = %q, want %q", query, got, want)
 		}
 	}

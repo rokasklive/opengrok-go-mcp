@@ -80,12 +80,10 @@ func compactSymbolsDescription(cfg config.Config) string {
 		compactSymbolsLead(cfg),
 		compactClaimSlot("Nature", natureClaimID),
 		strings.Join(operationBlurbsForTool("opengrok_symbols", compactSymbolsOperations(cfg)), ". "),
-		compactClaimSlot("Supported syntax", "field-defs", "field-refs"),
 		compactClaimSlot("Unsupported and pitfalls", "inheritance", "call-graph"),
-		compactExamplesSlot("field-defs"),
 		compactDefaultProjectSlot(cfg),
 		compactEconomyHint,
-		`Pass a bare symbol name (PaymentProcessor), not quoted`,
+		`Pass a bare symbol name, not quoted and without defs: or refs:. Example: PaymentProcessor`,
 		`Surface citation.markdown (a ready [path:line](url) link) when citing a definition or reference`,
 		compactCapabilitiesSlot(),
 	)
