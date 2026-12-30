@@ -497,9 +497,9 @@ func TestProjectErrorsFitTheSurface(t *testing.T) {
 		many[i] = fmt.Sprintf("p%d", i)
 	}
 	tools := map[string]string{
-		config.ToolSurfaceFull:    "with list_projects.",
-		config.ToolSurfaceCompact: "with opengrok_projects, operation=list.",
-		config.ToolSurfaceGateway: "with opengrok_call, operation=projects.list and payload={}.",
+		config.ToolSurfaceFull:    "with list_projects, and follow next_cursor.",
+		config.ToolSurfaceCompact: "with opengrok_projects, operation=list, and follow next_cursor.",
+		config.ToolSurfaceGateway: "with opengrok_call, operation=projects.list and payload={}, and follow next_cursor.",
 	}
 	for surface, tool := range tools {
 		for name, tt := range map[string]struct {
@@ -513,7 +513,7 @@ func TestProjectErrorsFitTheSurface(t *testing.T) {
 			"none selected, unknown":  {nil, "", "", true, []string{"ask the user"}, []string{"Known projects", "List all"}},
 			"no tool to list them":    {many, "", "", false, []string{"and 2 more."}, []string{"List all"}},
 			"unknown project":         {[]string{"a", "b"}, "", "x", true, []string{`"x"`, "a, b."}, []string{"default"}},
-			"unknown, with a default": {[]string{"a", "b"}, "a", "x", true, []string{"a, b.", `default project "a"`}, nil},
+			"unknown, with a default": {[]string{"a", "b"}, "a", "x", true, []string{"a, b.", `Omit project and projects to use the default project "a"`}, nil},
 		} {
 			cfg := testConfig()
 			cfg.ToolSurface, cfg.Projects, cfg.DefaultProject = surface, tt.projects, tt.def

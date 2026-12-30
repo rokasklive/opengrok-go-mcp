@@ -96,7 +96,7 @@ func (s *Service) validateConfiguredProjects(projects []string) error {
 		}
 		defaultHint := ""
 		if s.cfg.DefaultProject != "" {
-			defaultHint = fmt.Sprintf(" Omit project to use the default project %q.", s.cfg.DefaultProject)
+			defaultHint = fmt.Sprintf(" Omit project and projects to use the default project %q.", s.cfg.DefaultProject)
 		}
 		return &Error{
 			Code: codeUnknownProject,
@@ -133,11 +133,11 @@ func (s *Service) knownProjects() string {
 	}
 	switch s.cfg.ToolSurface {
 	case config.ToolSurfaceCompact:
-		return known + " List all of them with opengrok_projects, operation=list."
+		return known + " List all of them with opengrok_projects, operation=list, and follow next_cursor."
 	case config.ToolSurfaceGateway:
-		return known + " List all of them with opengrok_call, operation=projects.list and payload={}."
+		return known + " List all of them with opengrok_call, operation=projects.list and payload={}, and follow next_cursor."
 	default:
-		return known + " List all of them with list_projects."
+		return known + " List all of them with list_projects, and follow next_cursor."
 	}
 }
 

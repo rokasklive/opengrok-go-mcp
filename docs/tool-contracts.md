@@ -403,7 +403,8 @@ Live warning triggers:
   commits by date, list the history of the project or a path.
 - **`total_hits > 500`.** High result counts trigger a warning advising the
   agent to narrow with `path_prefix`, `file_type`, or a more specific query.
-  Treat this as a signal to iterate rather than paginate through hundreds of
+  Searches for definitions and references do not accept these filters, so there it
+  suggests a code search with `mode=definition` or `mode=reference`. Treat this as a signal to iterate rather than paginate through hundreds of
   pages.
 - **Page-local kind filtering in `list_symbols`.** OpenGrok has no server-side
   ctags-kind filter. The MCP layer filters the returned page. When a `kind`

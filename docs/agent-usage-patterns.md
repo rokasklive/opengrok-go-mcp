@@ -39,13 +39,13 @@ Using full tools:
 
 `search_symbol_definitions` with `symbol: "ValidateEmail"`.
 
-Returns the definition location with surrounding context lines, file path, and a
-citation URL.
+Returns the file path, line, snippet and citation URL of each definition. Pass
+`expand_context: true` for the surrounding lines, which the default economy profile
+leaves out.
 
 **Step 2 — read the definition file.**
 
-If the snippet isn't enough, read the full file (or a broader window) around the
-definition:
+If the snippet isn't enough, read the file with `opengrok_read`:
 
 ```json
 {
@@ -55,14 +55,15 @@ definition:
 }
 ```
 
-Or `read_file` in full mode (`opengrok_read` with `operation=file` in compact).
+Or `read_file` in full mode.
 
 Alternatively, use `get_file_context` (or `operation=context`) with the exact
 `line_number` from the search result to get a targeted window.
 
 **Step 3 — follow references.**
 
-Find all usages of the symbol across the project (`opengrok_symbols`):
+Find the usages of the symbol in the project (`opengrok_symbols`), and follow
+`next_cursor` for more:
 
 ```json
 {
@@ -80,7 +81,8 @@ can navigate to the source.
 
 **Step 3b — find implementations.**
 
-For interfaces and abstract types, search for candidate implementations:
+For interfaces and abstract types, search for candidate implementations
+(`opengrok_symbols`):
 
 ```json
 {
@@ -138,7 +140,7 @@ This tool is available in full mode as `list_symbols`. In compact mode, use
 
 **Step 3 — read interesting files.**
 
-Once you've identified files of interest, read them directly:
+Once you've identified files of interest, read them directly (`opengrok_read`):
 
 ```json
 {
@@ -169,7 +171,9 @@ string) at `total_hits > 500` for search tools.
 
 > `Query matched 873 files. Consider narrowing with path_prefix, file_type, or a more specific query.`
 
-**Narrowing strategies (in order of effectiveness):**
+**Narrowing strategies (in order of effectiveness).** Code searches take all of these, and
+symbol lists take `path_prefix` and `file_type`. Searches for definitions and references take
+neither: use a code search for the symbol with `mode=definition` or `mode=reference`.
 
 1. **Add `path_prefix`.** Restrict to a specific directory tree:
    `path_prefix: "src/auth/"` or `path_prefix: "internal/middleware/"`.
@@ -196,7 +200,7 @@ string) at `total_hits > 500` for search tools.
 
 5. **Limit by project.** When searching across multiple projects, pass an
    explicit `project` to scope to a single project. Use `projects` (array) for
-   a specific subset. The `total_hits` in the response always reflects the
+   a specific subset; `operation=cross_project` takes only `projects`. The `total_hits` in the response always reflects the
    true count — use it to decide whether more narrowing is needed.
 
 When `total_hits > 500`, a `HIGH_HIT_COUNT` warning is emitted. Treat it as a
@@ -241,14 +245,17 @@ restart the server after projects change on the OpenGrok instance.
 - The agent has found the specific information it needs.
 - The query returned a `warning` about high hit counts — narrow the query
   instead of paginating through hundreds of results.
-- The response contains `truncated: true` (file listing safety caps).
+
+`truncated: true` in a file listing is no reason to stop. The pages up to the cap of 5,000
+entries can still be read, but the entries beyond it cannot: list subdirectories instead.
 
 ---
 
 ## 5. Cross-project search
 
-When the server has multiple configured projects, you can search across all of
-them or target specific subsets.
+You can search several projects at once. To stay within the configured ones, name them in
+`projects`. `allow_all_projects` searches every project that the OpenGrok login can read,
+which can be more than the server lists.
 
 **Search across all projects** (`opengrok_search`):
 
@@ -261,8 +268,9 @@ them or target specific subsets.
 ```
 
 Results include a `project` field to identify the source project. Cross-project
-attribution is heuristic — when paths don't match any queried project, the
-server falls back to the default project.
+attribution is heuristic. If a path matches none of several requested projects, the
+result has `attribution_uncertain: true` and no link: repeat the search with a single
+`project` before you cite it.
 
 **Search references across projects** (`opengrok_symbols`):
 
@@ -290,13 +298,13 @@ When file context is available, use these single-call patterns to reduce round-t
   search then automatically fetch file context around each hit.
 
 - **`find_symbol_and_references`** (full) / `opengrok_symbols` with `operation=find`
-  (compact): finds a symbol's definition and all references in one call.
-  Returns a combined result with both the definition site and reference
-  locations, each with file context.
+  (compact): finds a symbol's definition and a page of its references in one call.
+  Returns the first definition with its source, the locations of up to 10 others, and
+  the references as snippets. Follow `next_cursor` for more references.
 
-These tools are gated by the `GetFileContext` capability — they're available
-only when the server probed it successfully at startup. Use individual
-search + read calls as the fallback.
+These tools need the `GetFileContext` capability. Without it, the server cannot read files
+at all, so work with the snippets and links of a search. `opengrok://capabilities` says how
+to enable it.
 
 ---
 
@@ -332,7 +340,7 @@ repeat" loop with two deterministic calls. `operation=implementations`
 - **Citations** point to the OpenGrok web UI. With `STALE_SEARCH_HIT`, use the
   file link to identify the file. To cite a specific line, locate it in a
   fresh read using `read_file`, `opengrok_read` with `operation=file`, or the
-  gateway operation `read.file`. With `ATTRIBUTION_UNCERTAIN`, retry in one
+  gateway operation `file.read`. With `ATTRIBUTION_UNCERTAIN`, retry in one
   verified project before citing the hit.
 - **The `total_hits` field** is returned on every search response. It counts
   matching **files** (`total_hits_unit: "files"`), not results — code-search results are one per matching
@@ -342,7 +350,9 @@ repeat" loop with two deterministic calls. `operation=implementations`
 - **Walk with `next_cursor`, not `total_pages`.** Paging is file-based while
   `page_size` caps lines, so a line-dense file spans several pages and
   `total_pages` (file units) understates the walk. Following `next_cursor`
-  until it is null yields every matching line exactly once. `page_size` bounds
+  until it is null yields every result exactly once. That is not every matching line if
+  you set `max_hits_per_file`, or if `FIRST_MATCH_ONLY` says that a phrase was only found
+  once per file: read those files to see the rest. `page_size` bounds
   the results per call, not the total you can reach.
 - **Memory tools** (`memory_set`, `memory_get`, etc.) are **full-surface only**,
   process-scoped, and available only on stdio transport. They are not exposed on

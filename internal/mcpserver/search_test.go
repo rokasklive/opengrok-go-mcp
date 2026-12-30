@@ -119,7 +119,7 @@ func TestSearchCodeRejectsUnknownConfiguredProject(t *testing.T) {
 	if !IsCode(err, "UNKNOWN_PROJECT") {
 		t.Fatalf("SearchCode error = %v, want UNKNOWN_PROJECT", err)
 	}
-	if !strings.Contains(err.Error(), "Omit project to use the default project") {
+	if !strings.Contains(err.Error(), "Omit project and projects to use the default project") {
 		t.Fatalf("SearchCode error = %q, want corrective guidance", err.Error())
 	}
 }
@@ -1673,5 +1673,21 @@ func TestStaleLineOffsetCursorIsRejected(t *testing.T) {
 	}
 	if !IsCode(err, "INVALID_CURSOR") {
 		t.Fatalf("error = %v, want INVALID_CURSOR", err)
+	}
+}
+
+func TestHighHitCountAdviceFitsTheSearch(t *testing.T) {
+	backend := &fakeBackend{searchResult: opengrok.SearchResult{TotalHits: searchWarnThreshold + 1}}
+	service := NewService(testConfig(), backend)
+	code, err1 := service.SearchCode(context.Background(), SearchCodeInput{Query: "foo"})
+	references, err2 := service.SearchSymbolReferences(context.Background(), SymbolSearchInput{Symbol: "Foo"})
+	if err := errors.Join(err1, err2); err != nil {
+		t.Fatal(err)
+	}
+	if code.Warning == nil || !strings.Contains(*code.Warning, "narrowing with path_prefix") {
+		t.Errorf("code search: warning = %v", code.Warning)
+	}
+	if references.Warning == nil || !strings.Contains(*references.Warning, "code search for the symbol with mode=reference") {
+		t.Errorf("symbol search: warning = %v", references.Warning)
 	}
 }

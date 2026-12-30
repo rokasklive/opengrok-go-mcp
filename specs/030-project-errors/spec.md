@@ -13,7 +13,7 @@ unknown project, the error suggested the default project `""` when none was set.
 - **FR-002** If there are more, they say how to list projects on the active surface, with a
   call that works as written. If none are known, listing returns nothing, so they say to ask
   the user.
-- **FR-003** The default project is mentioned only if it is set.
+- **FR-003** The default project is mentioned only if it is set, with both fields to omit.
 - **FR-004** `PROJECT_REQUIRED` also names `projects`, because cross-project references do not
   accept `project`.
 - **FR-005** The error codes do not change.
