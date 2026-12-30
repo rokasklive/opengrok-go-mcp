@@ -238,7 +238,7 @@ func TestSearchReportsHowTheQueryWasRead(t *testing.T) {
 		{"defs:Foo", "defs:Foo", ""},
 	}
 	for _, tt := range tests {
-		backend := &fakeBackend{}
+		backend := &fakeBackend{searchResult: opengrok.SearchResult{TotalHits: 1}}
 		service := NewService(testConfig(), backend)
 		code, err := service.SearchCode(context.Background(), SearchCodeInput{Project: "platform", Query: tt.query})
 		if err != nil {
@@ -271,7 +271,7 @@ func TestLooseWarningAdviceFitsMode(t *testing.T) {
 		"definition": "search for the last part alone",
 		"reference":  "search for the last part alone",
 	} {
-		service := NewService(testConfig(), &fakeBackend{})
+		service := NewService(testConfig(), &fakeBackend{searchResult: opengrok.SearchResult{TotalHits: 1}})
 		out, err := service.SearchCode(context.Background(), SearchCodeInput{Project: "platform", Query: "http.Client -test", Mode: mode})
 		if err != nil {
 			t.Fatalf("SearchCode returned error: %v", err)
@@ -584,7 +584,7 @@ func TestPathExcludeRetriesOnlyForWildcards(t *testing.T) {
 func TestPathExcludeWarningNamesEveryProject(t *testing.T) {
 	cfg := testConfig()
 	cfg.Projects = []string{"app-test", "web", "web-test"}
-	service := NewService(cfg, &fakeBackend{})
+	service := NewService(cfg, &fakeBackend{searchResult: opengrok.SearchResult{TotalHits: 1}})
 	all := true
 	for _, input := range []SearchCodeInput{
 		{Query: "foo", PathExclude: "test", AllowAllProjects: &all},
@@ -654,7 +654,7 @@ func TestPathExcludeWarnsWhenItMatchesTheProject(t *testing.T) {
 }
 
 func TestPathExcludeWarnsWhenTheProjectNameSatisfiesAWildcard(t *testing.T) {
-	service := NewService(testConfig(), &fakeBackend{})
+	service := NewService(testConfig(), &fakeBackend{searchResult: opengrok.SearchResult{TotalHits: 1}})
 	out, err := service.SearchCode(context.Background(), SearchCodeInput{Project: "platform", Query: "foo", PathExclude: "plat*.go plat*"})
 	if err != nil {
 		t.Fatal(err)

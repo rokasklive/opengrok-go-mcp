@@ -281,7 +281,12 @@ change before a stable release.
   to OpenGrok's `type` parameter, which expects the analyzer name (`golang`,
   `csharp`, `python`) rather than the extension (`go`, `cs`, `py`). An
   unrecognized value is not an upstream error — the search returns zero hits.
-  A `FILE_TYPE_NO_MATCH` warning fires when a `file_type` filter yields nothing.
+  A `FILE_TYPE_NO_MATCH` warning fires when an unknown name yields nothing.
+
+- **An empty search is not proof of absence.** The index may be older than the code,
+  symbol names are case-sensitive, and phrases must match exactly. `NO_RESULTS` says
+  when the index was last updated, if OpenGrok tells. The server asks for that at most
+  once a minute, for at most 2 seconds, and only when a search is empty.
 
 - **`total_hits` counts matching files; `results[]` contains matching lines.**
   OpenGrok reports a file count, which the server flattens into one result per

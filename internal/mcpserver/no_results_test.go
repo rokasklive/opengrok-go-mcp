@@ -1,0 +1,74 @@
+// SPDX-License-Identifier: Apache-2.0
+
+package mcpserver
+
+import (
+	"context"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/rokasklive/opengrok-go-mcp/internal/opengrok"
+)
+
+func TestEmptySearchesSayWhy(t *testing.T) {
+	backend := &fakeBackend{indexTime: time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)}
+	service := NewService(testConfig(), backend)
+	ctx := context.Background()
+
+	code := func(input SearchCodeInput) func() (WarningFields, error) {
+		return func() (WarningFields, error) {
+			out, err := service.SearchCode(ctx, input)
+			return out.WarningFields, err
+		}
+	}
+	for name, tt := range map[string]struct {
+		call func() (WarningFields, error)
+		want []string
+		not  string
+	}{
+		"word":        {code(SearchCodeInput{Query: "authBreaker"}), []string{"No files match", "2026-01-02T03:04:05Z"}, "case-sensitive"},
+		"auto phrase": {code(SearchCodeInput{Query: "three apart words"}), []string{"tokenized:true"}, "Review these hits"},
+		"own phrase":  {code(SearchCodeInput{Query: `"three apart words"`}), []string{"remove the quotes and set tokenized:true"}, "Review these hits"},
+		"path":        {code(SearchCodeInput{Query: "cli", Mode: "path", PathPrefix: "src"}), []string{"client*", "limited by path_prefix"}, "case-sensitive"},
+		"definition": {func() (WarningFields, error) {
+			out, err := service.SearchSymbolDefinitions(ctx, SymbolSearchInput{Symbol: "newclient"})
+			return out.WarningFields, err
+		}, []string{"No definitions match", "case-sensitive"}, "tokenized"},
+		"find": {func() (WarningFields, error) {
+			out, err := service.FindSymbolAndReferences(ctx, FindSymbolAndReferencesInput{Symbol: "newclient"})
+			return out.WarningFields, err
+		}, []string{"No definition found", "No references match", "case-sensitive"}, "tokenized"},
+		"list": {func() (WarningFields, error) {
+			out, err := service.ListSymbols(ctx, ListSymbolsInput{Symbol: "newclient"})
+			return out.WarningFields, err
+		}, []string{"No definitions match", "case-sensitive"}, "tokenized"},
+		"list all": {func() (WarningFields, error) {
+			out, err := service.ListSymbols(ctx, ListSymbolsInput{PathPrefix: "nowhere"})
+			return out.WarningFields, err
+		}, []string{"limited by path_prefix"}, "case-sensitive"},
+	} {
+		warnings, err := tt.call()
+		if err != nil || !hasWarning(warnings, warnNoResults) {
+			t.Errorf("%s: warnings = %+v, err = %v, want %s", name, warnings.Warnings, err, warnNoResults)
+			continue
+		}
+		for _, want := range tt.want {
+			if !strings.Contains(*warnings.Warning, want) {
+				t.Errorf("%s: warning = %q, want %q in it", name, *warnings.Warning, want)
+			}
+		}
+		if strings.Contains(*warnings.Warning, tt.not) {
+			t.Errorf("%s: warning = %q, want no %q", name, *warnings.Warning, tt.not)
+		}
+	}
+	if backend.indexTimeCalls != 1 {
+		t.Errorf("index time requests = %d, want 1 for all searches", backend.indexTimeCalls)
+	}
+
+	found := &fakeBackend{searchResult: opengrok.SearchResult{TotalHits: 1, Hits: []opengrok.Hit{{Project: "platform", FilePath: "a.go", LineNumber: 1}}}}
+	out, err := NewService(testConfig(), found).SearchCode(ctx, SearchCodeInput{Query: "word"})
+	if err != nil || hasWarning(out.WarningFields, warnNoResults) || found.indexTimeCalls != 0 {
+		t.Errorf("search with hits: warnings = %+v, index time requests = %d, err = %v", out.Warnings, found.indexTimeCalls, err)
+	}
+}

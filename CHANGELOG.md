@@ -39,6 +39,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- Empty searches no longer look like proof that the code does not exist. `NO_RESULTS` says
+  when the index was last updated and what may be too strict: a case-sensitive symbol name,
+  a phrase or a filter. `FILE_TYPE_NO_MATCH` is only sent for unknown file types (#85).
 - Searches say what they count: `total_hits_unit: "files"`, and `total_pages_is_minimum: true`
   when lines that match in the same file can make the walk longer than `total_pages`. The
   warnings for many hits and for `kind` filters no longer call files hits or definitions (#94).

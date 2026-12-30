@@ -217,7 +217,7 @@ func (s *Service) search(ctx context.Context, req searchRequest) (SearchOutput, 
 	if req.autoQuoted {
 		msg := "Matched the query as an exact phrase, punctuation included — the default, and usually the most precise result for code. Review these hits before changing; set tokenized:true only if you specifically need broader independent-term (bag-of-words) matching."
 		if result.TotalHits == 0 {
-			msg = "Nothing contains the query as an exact phrase, punctuation included. Try a shorter part of it, such as one identifier. If you meant Lucene syntax, join the parts with AND; the wildcards * and ? only work within one word, as in Trim* or main AND *Service. Set tokenized:true only if you specifically need broader independent-term (bag-of-words) matching."
+			msg = "Nothing contains the query as an exact phrase, punctuation included. Try a shorter part of it, such as one identifier, or set tokenized:true to match its words separately. If you meant Lucene syntax, join the parts with AND; the wildcards * and ? only work within one word, as in Trim* or main AND *Service."
 		}
 		warnings.add(warnAutoQuotedQuery, msg)
 	}
@@ -238,13 +238,20 @@ func (s *Service) search(ctx context.Context, req searchRequest) (SearchOutput, 
 	// An unrecognized analyzer name is not an error to OpenGrok — it just
 	// matches nothing. Without this the caller sees an empty result set and
 	// concludes the code does not exist.
-	if req.fileType != "" && result.TotalHits == 0 {
+	if req.fileType != "" && result.TotalHits == 0 && !knownFileType(req.fileType) {
 		warnings.add(warnFileTypeNoMatch, fmt.Sprintf(
 			"No hits with file_type %q. file_type is an OpenGrok analyzer name, not a file extension — "+
 				"common mistakes are \"go\" (use \"golang\"), \"cs\" (use \"csharp\"), \"py\" (use \"python\"). "+
 				"Retry without file_type to confirm the query itself matches.",
 			req.fileType,
 		))
+	}
+	if result.TotalHits == 0 {
+		phrase := query
+		if req.autoQuoted {
+			phrase = "" // AUTO_QUOTED_QUERY explains it
+		}
+		s.warnNoMatches(ctx, warnings, req.mode, phrase, usedFilters(pathPrefix, req.pathExclude, req.fileType))
 	}
 	if !s.cfg.Capabilities.ServerSideSort {
 		const reason = "At startup this OpenGrok server did not change the order of a test search when asked to sort; sorting needs OpenGrok 1.14.5 or later. "

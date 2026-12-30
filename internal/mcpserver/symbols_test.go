@@ -300,6 +300,7 @@ func TestListSymbolsWarnsWithoutNames(t *testing.T) {
 
 func TestListSymbolsLimitsDefinitionRequests(t *testing.T) {
 	backend := &fakeBackend{definitions: map[string][]opengrok.Definition{}}
+	backend.searchResult.TotalHits = 1
 	for i := range maxSymbolFiles + 5 {
 		file := fmt.Sprintf("f%d.go", i)
 		backend.searchResult.Hits = append(backend.searchResult.Hits, opengrok.Hit{Project: "platform", FilePath: file, LineNumber: 1, Tag: "func"})

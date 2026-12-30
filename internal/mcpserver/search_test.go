@@ -1127,7 +1127,7 @@ func TestSearchSymbolDefinitionsDoesNotAutoQuote(t *testing.T) {
 }
 
 func TestSearchCodeAutoQuoteWarning(t *testing.T) {
-	backend := &fakeBackend{searchResult: opengrok.SearchResult{Hits: []opengrok.Hit{}}}
+	backend := &fakeBackend{searchResult: opengrok.SearchResult{TotalHits: 1, Hits: []opengrok.Hit{}}}
 	service := NewService(testConfig(), backend)
 
 	out, err := service.SearchCode(context.Background(), SearchCodeInput{Query: "extends PaymentProcessor"})
@@ -1419,6 +1419,14 @@ func TestFileTypeNoMatchWarning(t *testing.T) {
 		}
 		if !hasWarning(out.WarningFields, warnFileTypeNoMatch) {
 			t.Fatalf("warnings = %+v, want %s", out.WarningFields, warnFileTypeNoMatch)
+		}
+	})
+
+	t.Run("no warning for a known file type", func(t *testing.T) {
+		service := NewService(cfg, &fakeBackend{})
+		out, err := service.SearchCode(context.Background(), SearchCodeInput{Query: "func", FileType: "Golang"})
+		if err != nil || hasWarning(out.WarningFields, warnFileTypeNoMatch) || !strings.Contains(*out.Warning, "limited by file_type") {
+			t.Fatalf("warnings = %+v, err = %v, want only a hint at the filter", out.Warnings, err)
 		}
 	})
 

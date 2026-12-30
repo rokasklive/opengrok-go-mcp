@@ -40,6 +40,7 @@ const (
 	warnOutlineTruncated     = "OUTLINE_TRUNCATED"
 	warnNoAnnotations        = "ANNOTATIONS_UNAVAILABLE"
 	warnBestEffortImpl       = "BEST_EFFORT_IMPLEMENTATION"
+	warnNoResults            = "NO_RESULTS"
 	warnFileTypeNoMatch      = "FILE_TYPE_NO_MATCH"
 	warnContextWindowCapped  = "CONTEXT_WINDOW_CAPPED"
 	warnFirstMatchOnly       = "FIRST_MATCH_ONLY"

@@ -156,6 +156,10 @@ func (s *Service) ListSymbols(ctx context.Context, input ListSymbolsInput) (List
 		))
 	}
 
+	if result.TotalHits == 0 {
+		s.warnNoMatches(ctx, warnings, string(opengrok.ModeDefinition), query, usedFilters(input.PathPrefix, "", input.FileType))
+	}
+
 	out := ListSymbolsOutput{
 		Symbols:       symbols,
 		Pagination:    newPagination(offset, pageSize, result.TotalHits, len(symbols), nextCursor),
