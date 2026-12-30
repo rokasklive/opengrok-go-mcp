@@ -107,6 +107,11 @@ agent-success gate.
   bound on the pages a full walk takes; stop on a null `next_cursor`. Use this before deciding
   to paginate. It reflects the pre-kind-filter count for tools like
   `list_symbols` where kind filtering is page-local.
+- `total_hits_unit` (`"files"`) — in searches, which count files and return lines or
+  symbols. Left out where `total_hits` counts the results themselves: file listings
+  and file outlines, and commits in the history of a path.
+- `total_pages_is_minimum` (boolean) — `true` in a line search with more pages, because a
+  file with many matching lines can fill several. Left out if `total_pages` is exact.
 - `results_on_page` (integer) — the number of results in this response, always
   equal to `len(results)`. Code-search results are one per matching **line**, so
   this and `total_hits` are different units and need not agree. OpenGrok reports
@@ -167,8 +172,8 @@ When `list_symbols` is called with `kind` set, the response also includes:
 
 - `kind_filter_active` (boolean, `true`) — kind filtering was applied page-locally.
 - `kind_matches_on_page` (integer) — count of symbols on this page after the kind filter.
-- `total_hits_scope` (`"pre_kind_filter"`) — `total_hits` counts all definition
-  matches before the kind filter.
+- `total_hits_scope` (`"pre_kind_filter"`) — `total_hits` counts the files with
+  definitions before the kind filter.
 
 **Individual result items** carry:
 
@@ -410,7 +415,8 @@ Paginated tools use a `next_cursor` / `cursor` round-trip.
   there are no more results. Pass the value verbatim as `cursor` on the next
   call.
 - `page` (integer) — current page number (1-based).
-- `total_pages` (integer) — total number of pages for the current query.
+- `total_pages` (integer) — total number of pages for the current query, or the least
+  number if `total_pages_is_minimum` is `true`.
 - `has_more` (boolean) — `true` when `next_cursor` is present.
 
 **Cursor internals:** the cursor encodes the original query context — query,

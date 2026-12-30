@@ -257,7 +257,7 @@ func (s *Service) search(ctx context.Context, req searchRequest) (SearchOutput, 
 		}
 	}
 	if result.TotalHits > searchWarnThreshold {
-		msg := fmt.Sprintf("Query returned %d hits. Consider narrowing with path_prefix, file_type, or a more specific query.", result.TotalHits)
+		msg := fmt.Sprintf("Query matched %d files. Consider narrowing with path_prefix, file_type, or a more specific query.", result.TotalHits)
 		if req.userQuery != "" && !req.autoQuoted && !req.loose && isMultiWord(req.userQuery) {
 			msg += fmt.Sprintf(" For an exact phrase, wrap it in quotes: %q.", req.userQuery)
 		}
@@ -298,11 +298,16 @@ func (s *Service) search(ctx context.Context, req searchRequest) (SearchOutput, 
 		}
 	}
 
+	pagination := newPagination(offset, pageSize, totalHits, len(results), nextCursor)
+	pagination.TotalHitsUnit = totalHitsFiles
+	// A file with many matching lines can fill several pages.
+	pagination.TotalPagesIsMinimum = pagination.HasMore
+
 	return SearchOutput{
 		Project:       project,
 		Mode:          req.mode,
 		Query:         req.query,
-		Pagination:    newPagination(offset, pageSize, totalHits, len(results), nextCursor),
+		Pagination:    pagination,
 		Results:       results,
 		WarningFields: warnings.fields(),
 		Diagnostics:   s.searchDiagnostics(offset, result.Start, pageSize),

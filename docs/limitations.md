@@ -38,8 +38,8 @@ change before a stable release.
 
 - **`list_symbols` kind filtering is page-local.** OpenGrok supplies a page of
   definition matches and the MCP filters that page by ctags `kind`; OpenGrok has
-  no server-side ctags-kind filter. `total_hits` therefore counts all definitions
-  *before* the kind filter, and a global kind-filtered inventory is not available
+  no server-side ctags-kind filter. `total_hits` therefore counts the files with
+  definitions *before* the kind filter, and a global kind-filtered inventory is not available
   in one call. The response counts the kind matches on the current page and warns
   when a `kind` filter is active with more pages. Continue with `next_cursor` or
   narrow `path_prefix`.
@@ -287,14 +287,15 @@ change before a stable release.
   matching line. Compare `len(results)` against `results_on_page`, and
   `total_hits` against `total_pages`/`page_size` — they are different units by
   design. There is **no global line count**: OpenGrok's `resultCount` does not
-  change with how many results are fetched.
+  change with how many results are fetched. Searches say so in
+  `total_hits_unit: "files"`.
 
 - **A page can hold fewer results than `page_size` suggests is available.**
   OpenGrok pages by file while `page_size` caps returned *lines*, so a
   line-dense file spans several pages. The surplus is not lost — `next_cursor`
   resumes inside the same file window (`PAGE_SIZE_TRUNCATED` says so) — but
   `total_pages` counts *file* pages and is therefore a **lower bound** on the
-  pages a full walk takes. Use `has_more`/`next_cursor`, not `total_pages`, to
+  pages a full walk takes, which `total_pages_is_minimum: true` marks. Use `has_more`/`next_cursor`, not `total_pages`, to
   decide when to stop. Search-and-read's `max_results` caps the lines per call
   the same way; the results beyond it stay reachable through `next_cursor`.
 

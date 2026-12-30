@@ -138,13 +138,13 @@ func (s *Service) ListSymbols(ctx context.Context, input ListSymbolsInput) (List
 	warnings := newWarningSet()
 	if result.TotalHits > listSymbolsWarnThreshold {
 		warnings.add(warnLargeSymbolList, fmt.Sprintf(
-			"Query matched %d definitions. At page_size %d, full enumeration would require ~%d more calls. Provide path_prefix or kind to narrow.",
+			"Query matched definitions in %d files. At page_size %d, full enumeration would require ~%d more calls. Provide path_prefix or kind to narrow.",
 			result.TotalHits, pageSize, (result.TotalHits-1)/pageSize,
 		))
 	}
 	if input.Kind != "" && nextCursor != nil {
 		warnings.add(warnKindFilterPageLocal, fmt.Sprintf(
-			"total_hits (%d) counts all definitions before the %q kind filter; OpenGrok cannot filter by ctags kind server-side, so the global count of %q definitions across pages is unknown. This page contains %d matching %q definitions. Narrow with path_prefix to enumerate fully.",
+			"total_hits (%d) counts files with definitions, before the %q kind filter; OpenGrok cannot filter by ctags kind server-side, so the global count of %q definitions across pages is unknown. This page contains %d matching %q definitions. Narrow with path_prefix to enumerate fully.",
 			result.TotalHits, input.Kind, input.Kind, len(symbols), input.Kind,
 		))
 	}
@@ -161,6 +161,7 @@ func (s *Service) ListSymbols(ctx context.Context, input ListSymbolsInput) (List
 		Pagination:    newPagination(offset, pageSize, result.TotalHits, len(symbols), nextCursor),
 		WarningFields: warnings.fields(),
 	}
+	out.TotalHitsUnit = totalHitsFiles
 	if input.Kind != "" {
 		out.KindFilterActive = true
 		out.KindMatchesOnPage = len(symbols)

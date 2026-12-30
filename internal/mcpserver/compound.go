@@ -127,6 +127,7 @@ func (s *Service) SearchAndRead(ctx context.Context, input SearchAndReadInput) (
 		Mode:          searchOutput.Mode,
 		Query:         searchOutput.Query,
 		TotalHits:     searchOutput.TotalHits,
+		TotalHitsUnit: totalHitsFiles,
 		ResultsOnPage: len(readResults),
 		Results:       readResults,
 		PageSize:      searchOutput.PageSize,
@@ -321,6 +322,7 @@ func (s *Service) FindSymbolAndReferences(ctx context.Context, input FindSymbolA
 
 		References:    refOutput.Results,
 		TotalHits:     refOutput.TotalHits,
+		TotalHitsUnit: totalHitsFiles,
 		ResultsOnPage: len(refOutput.Results),
 		TotalRefs:     refOutput.TotalHits,
 		PageSize:      refOutput.PageSize,

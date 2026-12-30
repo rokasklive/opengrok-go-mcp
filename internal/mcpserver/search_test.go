@@ -1591,6 +1591,13 @@ func TestPageArithmeticUsesDocumentUnits(t *testing.T) {
 	if out.TotalPages != 1 {
 		t.Errorf("total_pages = %d, want 1 (3 documents / page_size 3)", out.TotalPages)
 	}
+	if out.TotalHitsUnit != "files" || !out.TotalPagesIsMinimum {
+		t.Errorf("unit = %q, minimum = %v, want files and a minimum", out.TotalHitsUnit, out.TotalPagesIsMinimum)
+	}
+	next, err := service.SearchCode(context.Background(), SearchCodeInput{Query: "func main", Cursor: out.NextCursor})
+	if err != nil || next.HasMore || next.TotalPagesIsMinimum {
+		t.Errorf("last page: has_more = %v, minimum = %v, err = %v, want an exact total", next.HasMore, next.TotalPagesIsMinimum, err)
+	}
 	if !out.HasMore {
 		t.Error("has_more = false, want true; a 4th line hit remains in this file window")
 	}

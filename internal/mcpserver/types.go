@@ -58,7 +58,15 @@ type Pagination struct {
 	ResultsOnPage int     `json:"results_on_page"` // len(results) in this response
 	HasMore       bool    `json:"has_more"`        // true when more pages exist (next_cursor != nil)
 	NextCursor    *string `json:"next_cursor"`     // always present (null when no further pages)
+
+	// Only set for searches. Elsewhere total_hits counts the same items as the
+	// results, and total_pages is exact.
+	TotalHitsUnit       string `json:"total_hits_unit,omitempty"`
+	TotalPagesIsMinimum bool   `json:"total_pages_is_minimum,omitempty"`
 }
+
+// totalHitsFiles is the unit of total_hits in searches.
+const totalHitsFiles = "files"
 
 type SearchOutput struct {
 	Project    string   `json:"project"`
@@ -361,7 +369,8 @@ type GatewayCallOutput struct {
 type CrossProjectReferencesOutput struct {
 	Symbol        string                  `json:"symbol"`
 	Projects      []ProjectReferenceGroup `json:"projects"`
-	TotalHits     int                     `json:"total_hits"`      // matching documents
+	TotalHits     int                     `json:"total_hits"` // matching documents
+	TotalHitsUnit string                  `json:"total_hits_unit"`
 	ResultsOnPage int                     `json:"results_on_page"` // results in this response
 	PageSize      int                     `json:"page_size"`
 	NextCursor    *string                 `json:"next_cursor,omitempty"`
@@ -439,6 +448,7 @@ type SearchAndReadOutput struct {
 	Mode          string                `json:"mode"`
 	Query         string                `json:"query"`
 	TotalHits     int                   `json:"total_hits"` // matching documents
+	TotalHitsUnit string                `json:"total_hits_unit"`
 	Results       []SearchAndReadResult `json:"results"`
 	ResultsOnPage int                   `json:"results_on_page"` // results in this response
 	PageSize      int                   `json:"page_size"`
@@ -495,7 +505,8 @@ type FindSymbolAndReferencesOutput struct {
 	DefinitionCount  int                  `json:"definition_count"`
 	OtherDefinitions []DefinitionLocation `json:"other_definitions,omitempty"`
 	References       []Result             `json:"references"`
-	TotalHits        int                  `json:"total_hits"`       // matching documents
+	TotalHits        int                  `json:"total_hits"` // matching documents
+	TotalHitsUnit    string               `json:"total_hits_unit"`
 	ResultsOnPage    int                  `json:"results_on_page"`  // references in this response
 	TotalRefs        int                  `json:"total_references"` // same as total_hits; kept for compatibility
 	PageSize         int                  `json:"page_size"`
