@@ -23,7 +23,15 @@ var analyzerNames = strings.Fields(`
 // proximity is a phrase such as "opengrok help"~10, whose words may be apart.
 var proximity = regexp.MustCompile(`"[^"]*"~\d+`)
 
+// pathFieldRegex is a regex for the path field, which the advice on words does not fit.
+var pathFieldRegex = regexp.MustCompile(`path:\s*\(?/\S*`)
+
 const symbolNameAdvice = " Symbol names are case-sensitive and must be complete: try another capitalization, a wildcard such as Client*, or a full_text search, which ignores case."
+
+// hasRegex reports whether query has a regex such as /err.*/ outside quotes.
+func hasRegex(query string) bool {
+	return strings.Contains(maskRegexes(queryPhrase.ReplaceAllString(queryEscape.ReplaceAllString(query, "\x01"), " ")), "\x00")
+}
 
 func knownFileType(fileType string) bool {
 	return slices.Contains(analyzerNames, strings.ToLower(strings.TrimSpace(fileType)))
@@ -43,8 +51,10 @@ func (s *Service) warnNoMatches(ctx context.Context, warnings *warningSet, mode,
 	}
 
 	found, advice := "No files match.", ""
+	isSymbol := false
 	switch opengrok.Mode(mode) {
 	case opengrok.ModeDefinition, opengrok.ModeReference:
+		isSymbol = true
 		found = "No definitions match."
 		if mode == string(opengrok.ModeReference) {
 			found = "No references match."
@@ -63,6 +73,7 @@ func (s *Service) warnNoMatches(ctx context.Context, warnings *warningSet, mode,
 		}
 		fields := inlineFields(query, false)
 		if slices.Contains(fields, "defs:") || slices.Contains(fields, "refs:") {
+			isSymbol = true
 			advice = symbolNameAdvice
 		}
 		if slices.Contains(fields, "date:") {
@@ -72,6 +83,15 @@ func (s *Service) warnNoMatches(ctx context.Context, warnings *warningSet, mode,
 	phrases := queryPhrase.FindAllString(proximity.ReplaceAllString(query, " "), -1)
 	if mode != string(opengrok.ModePath) && slices.ContainsFunc(phrases, isMultiWord) {
 		advice += " The words in quotes must follow each other exactly: try fewer of them, or remove the quotes and set tokenized:true where available."
+	}
+
+	if mode != string(opengrok.ModePath) && hasRegex(pathFieldRegex.ReplaceAllString(query, " ")) {
+		advice += " A regex must match one whole word and cannot span several. To match a part of a word, add .* on both sides, as in /.*rror.*/."
+		if isSymbol {
+			advice += " Only names are indexed as symbols, so leave out keywords such as func."
+		} else {
+			advice += " To find words near each other, use a query such as \"type interface\"~5."
+		}
 	}
 
 	message := found

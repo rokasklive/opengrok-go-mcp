@@ -137,8 +137,8 @@ change before a stable release.
   `FIRST_MATCH_ONLY` says when there are more. A hit keeps `line_number` 0 and
   adds `LINE_NUMBER_UNKNOWN` when its file is over the limit, cannot be read in
   time (also `FILE_READ_FAILED`), or has changed since it was indexed, and for
-  proximity (`"a b"~5`), wildcard and
-  regex queries that OpenGrok did not place.
+  wildcard, regex and proximity queries that OpenGrok did not place. Of the proximity
+  queries, the server locates two words in the order of the query, as in `"a b"~5`.
 
 - **Structured contract fields.** Failed tool calls return `error_code` in MCP
   structured error content; successful responses carry `warnings[]` with machine-
@@ -204,7 +204,10 @@ change before a stable release.
 - **Regex must use OpenGrok/Lucene regex syntax.** Bare regex-looking text such
   as `class.*extends` is not a semantic regex search. Use slash-delimited regex
   (`/.../`) where OpenGrok supports it; `path:` regex also requires the path
-  value to start and end with `/`.
+  value to start and end with `/`. A regex is matched against single words and
+  must match one completely: `/rror/` does not find `error`, but `/.*rror.*/` does, and
+  `/type.*interface/` does not find `type Client interface`. Use `"type interface"~5`
+  for words near each other.
 
 ## Capability And Response Boundaries
 

@@ -116,8 +116,10 @@ agent-success gate.
   to paginate. It reflects the pre-kind-filter count for tools like
   `list_symbols` where kind filtering is page-local.
 - `total_hits_unit` (`"files"`) — in searches, which count files and return lines or
-  symbols. Left out where `total_hits` counts the results themselves: file listings
-  and file outlines, and commits in the history of a path.
+  symbols. `find_symbol_and_references` also has `total_references_unit`, because its
+  `total_references` is the same number. `total_hits_unit` is left out where `total_hits`
+  counts the results themselves: file listings and file outlines, and commits in the
+  history of a path.
 - `total_pages_is_minimum` (boolean) — `true` in a search or symbol list that does not
   fit on one page, because a file with many matching lines can fill several. Left out if
   `total_pages` is exact.
@@ -330,7 +332,7 @@ should be interpreted.
 | `LOOSE_WORD_SEARCH` | Query sent as written, with words or parts of a name that match separately |
 | `PATH_EXCLUDE_MATCHES_PROJECT` | A `path_exclude` value matches the names of searched projects, so nothing from them is returned, or the names satisfy its wildcard, so only the rest of the value counts |
 | `INLINE_FIELDS_SEARCHED_AS_TEXT` | Fields such as `date:` or `-path:` outside `full_text` mode, where OpenGrok searches them as text |
-| `NO_RESULTS` | Nothing matched. Says when the index was last updated, if known, and what may be too strict: whole words, case-sensitive symbol names, a phrase, a date format, or a filter |
+| `NO_RESULTS` | Nothing matched. Says when the index was last updated, if known, and what may be too strict: whole words, case-sensitive symbol names, a phrase, a regex, a date format, or a filter |
 | `FILE_TYPE_NO_MATCH` | Nothing matched, and `file_type` is not a known analyzer name |
 | `HIGH_HIT_COUNT` | `total_hits` above advisory threshold |
 | `SORT_UNSUPPORTED` | OpenGrok did not sort a test search at startup; sorting needs 1.14.5 or later. With `sort=date` the results are in relevance order. With `sort=path` they are sorted only within each page. |
@@ -349,7 +351,7 @@ should be interpreted.
 | `CONTEXT_WINDOW_CAPPED` | Search-and-read context windows were capped at 500 lines |
 | `FIRST_MATCH_ONLY` | OpenGrok matched a phrase per file, not per line. Each file is listed once, at its first match, and at least one file contains more. |
 | `LINE_NUMBER_UNKNOWN` | One or more hits have `line_number` 0 and no usable snippet. The file matches, but the position is unknown. Their citations link to the file. |
-| `EXPANSION_BUDGET_HIGH` | Auto-expanded context exceeds ~50% of page payload; use economy profile or `expand_context=false` |
+| `EXPANSION_BUDGET_HIGH` | Context that was added without `expand_context=true` is at least 4 KB and ~50% of the snippet and context text on the page; use economy profile or `expand_context=false` |
 | `NO_DEFINITION_FOUND` | The definition search returned no hits. |
 | `BEST_EFFORT_IMPLEMENTATION` | Implementation search is heuristic |
 
@@ -501,8 +503,9 @@ Known truncation points:
   source context, results beyond the configured result limit, file limit, or
   fetch concurrency are skipped. The `expansion` diagnostics field describes
   what was and was not expanded, including `expanded_context_bytes`. When
-  auto-expansion exceeds ~50% of the page payload, `EXPANSION_BUDGET_HIGH` is
-  emitted. Never assume every result includes expanded context.
+  context that the caller did not ask for is at least 4 KB and ~50% of the snippet
+  and context text on the page, `EXPANSION_BUDGET_HIGH` is emitted.
+  Never assume every result includes expanded context.
 
 If you add a new cap, you must also add a `truncated=true` indicator and a
 `warning` with a narrowing suggestion. Silent truncation is a contract
