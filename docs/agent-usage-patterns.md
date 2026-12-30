@@ -8,7 +8,8 @@ as authoritative.
 This document describes effective patterns for AI agents using the
 opengrok-go-mcp server. **Compact is the default surface**; set
 `OPENGROK_MCP_TOOL_SURFACE=full` for fine-grained tools. Patterns below show
-compact first, then full equivalents.
+compact first, then full equivalents. The full tools take the same fields without
+`operation`.
 
 **Capability ground truth:** before planning multi-step workflows, read the
 `opengrok://capabilities` MCP resource (JSON manifest with `interface_version`,
@@ -38,13 +39,14 @@ Using full tools:
 
 `search_symbol_definitions` with `symbol: "ValidateEmail"`.
 
-Returns the definition location with surrounding context lines, file path, and a
-citation URL.
+Returns the file path, line, snippet and citation URL of each definition. Pass
+`expand_context: true` for the surrounding lines, which the default economy profile
+leaves out. Check `kind`: OpenGrok also lists parameters, as `argument`.
+`operation=find` leaves those out.
 
 **Step 2 — read the definition file.**
 
-If the snippet isn't enough, read the full file (or a broader window) around the
-definition:
+If the snippet isn't enough, read the file with `opengrok_read`:
 
 ```json
 {
@@ -54,14 +56,15 @@ definition:
 }
 ```
 
-Or `read_file` in full mode (`opengrok_read` with `operation=file` in compact).
+Or `read_file` in full mode.
 
 Alternatively, use `get_file_context` (or `operation=context`) with the exact
 `line_number` from the search result to get a targeted window.
 
 **Step 3 — follow references.**
 
-Find all usages of the symbol across the project (`opengrok_symbols`):
+Find the usages of the symbol in the project (`opengrok_symbols`), and follow
+`next_cursor` for more:
 
 ```json
 {
@@ -73,18 +76,23 @@ Find all usages of the symbol across the project (`opengrok_symbols`):
 
 Or `search_symbol_references` in full mode.
 
+The results also include the definition itself, and can include text such as a
+string that contains the name.
+
 Each reference result includes the file path, line number, snippet, and citation
 URL. Include `citation.url` when answering about a specific symbol so the user
 can navigate to the source.
 
 **Step 3b — find implementations.**
 
-For interfaces and abstract types, search for candidate implementations:
+For interfaces and abstract types, search for candidate implementations
+(`opengrok_symbols`):
 
 ```json
 {
   "operation": "implementations",
-  "symbol": "Notifier"
+  "symbol": "Notifier",
+  "project": "platform"
 }
 ```
 
@@ -108,6 +116,10 @@ code.
 
 Or `get_project_overview` in full mode.
 
+This needs the `ListFiles` capability, as does listing a directory with `operation=files`
+(`list_files` in full mode). If `opengrok://capabilities` lists it as gated, skip this step:
+list symbols as in step 2, or find files with `mode=path` as in section 3.
+
 Returns the files, directories and languages of the whole project, and its top-level
 entries. `total_dirs` and `total_files` give a sense of project scale. In a large project
 they may be minimums: `truncated` is then true and a warning says what was not read.
@@ -123,9 +135,11 @@ they may be minimums: `truncated` is then true and a warning says what was not r
 }
 ```
 
-Gives you a bird's-eye view of the API surface. Use `kind=class` for class
-hierarchies, `kind=function` for utility modules, `kind=method` for API
-handlers. Kinds differ by language: Go methods are `function` too.
+Gives you a bird's-eye view of the API surface. Kinds come from ctags and differ by
+language: Java has `class` and `method`, while Go has `struct`, and its methods are
+`function` too. If a kind finds nothing, list without `kind` to see which ones the code
+has. The filter applies to one page at a time, so an empty page with a `next_cursor` does
+not mean that there are none.
 
 Set `include_snippets=false` for broad sweeps to reduce token cost.
 
@@ -134,7 +148,7 @@ This tool is available in full mode as `list_symbols`. In compact mode, use
 
 **Step 3 — read interesting files.**
 
-Once you've identified files of interest, read them directly:
+Once you've identified files of interest, read them directly (`opengrok_read`):
 
 ```json
 {
@@ -163,33 +177,38 @@ string) at `total_hits > 500` for search tools.
 
 **Example warning message:**
 
-> `Query returned 873 hits. Consider narrowing with path_prefix, file_type, or a more specific query.`
+> `Query matched 873 files. Consider narrowing with path_prefix, file_type, or a more specific query.`
 
-**Narrowing strategies (in order of effectiveness):**
+**Narrowing strategies (in order of effectiveness).** Code searches take all of these, and
+symbol lists take `path_prefix` and `file_type`. Searches for definitions and references take
+neither: use a code search for the symbol with `mode=definition` or `mode=reference`.
 
 1. **Add `path_prefix`.** Restrict to a specific directory tree:
    `path_prefix: "src/auth/"` or `path_prefix: "internal/middleware/"`.
 
-2. **Add `file_type`.** Filter by file extension:
-   `file_type: ".go"`, `file_type: ".js"`, `file_type: ".tsx"`.
+2. **Add `file_type`.** Filter by OpenGrok's analyzer name, not the file extension:
+   `file_type: "golang"`, `file_type: "java"`, `file_type: "python"`.
 
-3. **Use a more specific `query`.** If you searched for `"error"`, try
-   `"error handling middleware"` or `"ErrNotFound"` or
-   `"func.*[Ee]rror"`.
+3. **Use a more specific `query`.** If you searched for `error`, try a phrase such
+   as `error handling`, or a name such as `ErrNotFound`. A regex needs slashes and
+   matches a single word, as in `/err.*/`.
 
-4. **Use `mode=path` for path-based search.** When you know part of a file
-   path, searching by path mode narrows results to matching paths:
+4. **Use `mode=path` to find files by name.** Names must match completely, so use a
+   wildcard if you know only a part (`opengrok_search`):
    ```json
    {
-     "query": "auth",
+     "operation": "code",
+     "project": "platform",
+     "query": "auth*",
      "mode": "path",
      "path_prefix": "src/"
    }
    ```
+   A wildcard does not reach past a dot: use `*_test`, not `*_test.go`.
 
 5. **Limit by project.** When searching across multiple projects, pass an
    explicit `project` to scope to a single project. Use `projects` (array) for
-   a specific subset. The `total_hits` in the response always reflects the
+   a specific subset; `operation=cross_project` takes only `projects`. The `total_hits` in the response always reflects the
    true count — use it to decide whether more narrowing is needed.
 
 When `total_hits > 500`, a `HIGH_HIT_COUNT` warning is emitted. Treat it as a
@@ -210,21 +229,21 @@ Multiple tools return paginated results via a `next_cursor` field.
   HMAC-signed to prevent tampering.
 - When `next_cursor` is absent or empty, there are no more pages.
 
-**Example — paginating through search results:**
+**Example — paginating through search results** (`opengrok_search`):
 
 ```json
 // First page
-{ "query": "validateEmail", "page_size": 20 }
+{ "operation": "code", "project": "platform", "query": "validateEmail", "page_size": 20 }
 // → response includes "next_cursor": "eyJvZmZzZXQiOjIwfQ.Kd7..."
 
 // Second page
-{ "query": "validateEmail", "page_size": 20, "cursor": "eyJvZmZzZXQiOjIwfQ.Kd7..." }
+{ "operation": "code", "project": "platform", "query": "validateEmail", "page_size": 20, "cursor": "eyJvZmZzZXQiOjIwfQ.Kd7..." }
 ```
 
-The same pattern applies to `list_projects`, `list_files`, `read_file` (full
-mode), and all search tools.
+The same pattern applies to all searches and lists, and to reading a long file.
 
-**When `/projects/indexed` is restricted:** call `list_projects` first. By default
+**When `/projects/indexed` is restricted:** call `opengrok_projects` with
+`operation=list` (`list_projects` in full mode) first. By default
 the server scrapes the web UI project picker at startup unless
 `OPENGROK_MCP_DISABLE_PROJECT_SCRAPE=true`. The result is a startup snapshot —
 restart the server after projects change on the OpenGrok instance.
@@ -234,32 +253,38 @@ restart the server after projects change on the OpenGrok instance.
 - The agent has found the specific information it needs.
 - The query returned a `warning` about high hit counts — narrow the query
   instead of paginating through hundreds of results.
-- The response contains `truncated: true` (file listing safety caps).
+
+`truncated: true` in a file listing (`opengrok_projects` with `operation=files`) is no reason to stop. The pages up to the cap of 5,000
+entries can still be read, but the entries beyond it cannot: list subdirectories instead.
 
 ---
 
 ## 5. Cross-project search
 
-When the server has multiple configured projects, you can search across all of
-them or target specific subsets.
+You can search several projects at once. To stay within the configured ones, name them in
+`projects`. `allow_all_projects` searches every project that the OpenGrok login can read,
+which can be more than the server lists.
 
-**Search across all projects:**
+**Search across all projects** (`opengrok_search`):
 
 ```json
 {
+  "operation": "code",
   "query": "func Handler",
   "allow_all_projects": true
 }
 ```
 
 Results include a `project` field to identify the source project. Cross-project
-attribution is heuristic — when paths don't match any queried project, the
-server falls back to the default project.
+attribution is heuristic. If a path matches none of several requested projects, the
+result has `attribution_uncertain: true` and no link: repeat the search with a single
+`project` before you cite it.
 
-**Search references across projects:**
+**Search references across projects** (`opengrok_symbols`):
 
 ```json
 {
+  "operation": "cross_project",
   "symbol": "Config",
   "projects": ["platform", "api-gateway"]
 }
@@ -281,13 +306,13 @@ When file context is available, use these single-call patterns to reduce round-t
   search then automatically fetch file context around each hit.
 
 - **`find_symbol_and_references`** (full) / `opengrok_symbols` with `operation=find`
-  (compact): finds a symbol's definition and all references in one call.
-  Returns a combined result with both the definition site and reference
-  locations, each with file context.
+  (compact): finds a symbol's definition and a page of its references in one call.
+  Returns the first definition with its source, the locations of up to 10 others, and
+  the references as snippets. Follow `next_cursor` for more references.
 
-These tools are gated by the `GetFileContext` capability — they're available
-only when the server probed it successfully at startup. Use individual
-search + read calls as the fallback.
+These tools need the `GetFileContext` capability. Without it, the server cannot read files
+at all, so work with the snippets and links of a search. `opengrok://capabilities` says how
+to enable it.
 
 ---
 
@@ -302,18 +327,19 @@ bare regex like `class.*extends`.
 
 Two-step workflow:
 
-1. **Scope with OpenGrok.** Use `list_symbols(kind="class", path_prefix=...)`,
-   `search_symbol_definitions`, or an exact-phrase text search such as
+1. **Scope with OpenGrok.** Use `opengrok_symbols` with `operation=list`, `kind` and
+   `path_prefix`, or with `operation=definitions` (`list_symbols` and
+   `search_symbol_definitions` in full mode), or an exact-phrase text search such as
    `"extends BaseController"` to locate candidate files. Regex requires
-   slash-delimited Lucene syntax (`/.../`) where supported. Read
-   `has_more` / `total_pages` to know whether you've seen everything; when a
+   slash-delimited Lucene syntax (`/.../`) where supported. Follow
+   `next_cursor` until `has_more` is false to see everything; when a
    `kind` filter is active, remember `total_hits` is the pre-filter count.
 2. **Match precisely with a local AST tool.** Run ast-grep (or similar) scoped to
    the paths from step 1, e.g. `class $NAME extends BaseController`.
 
 This replaces the "search → truncated output → shell grep → cross-reference →
-repeat" loop with two deterministic calls. `search_implementations` remains
-best-effort (textual references, not semantic implementers) for the same reason.
+repeat" loop with two deterministic calls. `operation=implementations`
+(`search_implementations` in full mode) remains best-effort (textual references, not semantic implementers) for the same reason.
 
 ---
 
@@ -322,7 +348,7 @@ best-effort (textual references, not semantic implementers) for the same reason.
 - **Citations** point to the OpenGrok web UI. With `STALE_SEARCH_HIT`, use the
   file link to identify the file. To cite a specific line, locate it in a
   fresh read using `read_file`, `opengrok_read` with `operation=file`, or the
-  gateway operation `read.file`. With `ATTRIBUTION_UNCERTAIN`, retry in one
+  gateway operation `file.read`. With `ATTRIBUTION_UNCERTAIN`, retry in one
   verified project before citing the hit.
 - **The `total_hits` field** is returned on every search response. It counts
   matching **files** (`total_hits_unit: "files"`), not results — code-search results are one per matching
@@ -332,7 +358,9 @@ best-effort (textual references, not semantic implementers) for the same reason.
 - **Walk with `next_cursor`, not `total_pages`.** Paging is file-based while
   `page_size` caps lines, so a line-dense file spans several pages and
   `total_pages` (file units) understates the walk. Following `next_cursor`
-  until it is null yields every matching line exactly once. `page_size` bounds
+  until it is null yields every result exactly once. That is not every matching line if
+  you set `max_hits_per_file`, or if `FIRST_MATCH_ONLY` says that a phrase was only found
+  once per file: read those files to see the rest. `page_size` bounds
   the results per call, not the total you can reach.
 - **Memory tools** (`memory_set`, `memory_get`, etc.) are **full-surface only**,
   process-scoped, and available only on stdio transport. They are not exposed on

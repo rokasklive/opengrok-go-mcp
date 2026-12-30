@@ -259,6 +259,9 @@ func (s *Service) search(ctx context.Context, req searchRequest) (SearchOutput, 
 	}
 	if result.TotalHits > searchWarnThreshold {
 		msg := fmt.Sprintf("Query matched %d files. Consider narrowing with path_prefix, file_type, or a more specific query.", result.TotalHits)
+		if req.userQuery == "" { // symbol searches do not accept these filters
+			msg = fmt.Sprintf("Query matched %d files. To narrow with path_prefix or file_type, use a code search for the symbol with mode=%s.", result.TotalHits, req.mode)
+		}
 		if req.userQuery != "" && !req.autoQuoted && !req.loose && isMultiWord(req.userQuery) {
 			msg += fmt.Sprintf(" For an exact phrase, wrap it in quotes: %q.", req.userQuery)
 		}

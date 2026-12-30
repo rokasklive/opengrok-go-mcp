@@ -38,13 +38,14 @@ Supply one of these fields per call. An explicit project scope takes
 precedence over `allow_all_projects`. Without an explicit scope or all-projects
 opt-in, search uses the configured default project when available. Without a
 default, search returns `PROJECT_REQUIRED` unless
-`OPENGROK_MCP_PROJECT_REQUIRED=false` permits an unscoped search.
+`OPENGROK_MCP_PROJECT_REQUIRED=false` permits an unscoped search. The error lists up to 50
+known projects, and if there are more, how to list them.
 
 When the startup-resolved allowlist is non-empty (`configured`, `api`, or
 `scraped` source), explicitly naming a project outside that list returns
 `UNKNOWN_PROJECT` before the server contacts OpenGrok. This applies even when
-project selection is optional. The error message identifies the known projects
-and their catalog source.
+project selection is optional. The error message lists up to 50 known projects and
+their catalog source, and names the default project if there is one.
 
 **`list_projects` result source:** returns a paginated view of the startup-resolved
 project snapshot (`cfg.Projects`), not a live `/projects/indexed` fetch. Responses
@@ -402,7 +403,8 @@ Live warning triggers:
   commits by date, list the history of the project or a path.
 - **`total_hits > 500`.** High result counts trigger a warning advising the
   agent to narrow with `path_prefix`, `file_type`, or a more specific query.
-  Treat this as a signal to iterate rather than paginate through hundreds of
+  Searches for definitions and references do not accept these filters, so there it
+  suggests a code search with `mode=definition` or `mode=reference`. Treat this as a signal to iterate rather than paginate through hundreds of
   pages.
 - **Page-local kind filtering in `list_symbols`.** OpenGrok has no server-side
   ctags-kind filter. The MCP layer filters the returned page. When a `kind`

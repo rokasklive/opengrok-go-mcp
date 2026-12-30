@@ -15,6 +15,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/rokasklive/opengrok-go-mcp/internal/cache"
 	"github.com/rokasklive/opengrok-go-mcp/internal/config"
 	"github.com/rokasklive/opengrok-go-mcp/internal/cursor"
@@ -487,5 +488,65 @@ func TestListProjectsForgedPageSizeCursorDoesNotPanic(t *testing.T) {
 	}
 	if page.NextCursor == nil {
 		t.Fatal("NextCursor is nil, want a cursor for the remaining projects")
+	}
+}
+
+func TestProjectErrorsFitTheSurface(t *testing.T) {
+	many := make([]string, maxProjectsInError+2)
+	for i := range many {
+		many[i] = fmt.Sprintf("p%d", i)
+	}
+	tools := map[string]string{
+		config.ToolSurfaceFull:    "with list_projects, and follow next_cursor.",
+		config.ToolSurfaceCompact: "with opengrok_projects, operation=list, and follow next_cursor.",
+		config.ToolSurfaceGateway: "with opengrok_call, operation=projects.list and payload={}, and follow next_cursor.",
+	}
+	for surface, tool := range tools {
+		for name, tt := range map[string]struct {
+			projects       []string
+			def, project   string
+			listing        bool
+			want, unwanted []string
+		}{
+			"none selected":           {[]string{"a", "b"}, "", "", true, []string{"Pass project, or projects", "a, b."}, []string{"List all", "default"}},
+			"none selected, many":     {many, "", "", true, []string{"p49 and 2 more.", tool}, []string{"p50"}},
+			"none selected, unknown":  {nil, "", "", true, []string{"ask the user"}, []string{"Known projects", "List all"}},
+			"no tool to list them":    {many, "", "", false, []string{"and 2 more."}, []string{"List all"}},
+			"unknown project":         {[]string{"a", "b"}, "", "x", true, []string{`"x"`, "a, b."}, []string{"default"}},
+			"unknown, with a default": {[]string{"a", "b"}, "a", "x", true, []string{"a, b.", `Omit project and projects to use the default project "a"`}, nil},
+		} {
+			cfg := testConfig()
+			cfg.ToolSurface, cfg.Projects, cfg.DefaultProject = surface, tt.projects, tt.def
+			cfg.Capabilities.ListProjects = tt.listing
+			_, err := NewService(cfg, &fakeBackend{}).resolveProjects(tt.project, nil, false)
+			if err == nil {
+				t.Fatalf("%s, %s: no error", surface, name)
+			}
+			for _, want := range tt.want {
+				if !strings.Contains(err.Error(), want) {
+					t.Errorf("%s, %s: %q lacks %q", surface, name, err, want)
+				}
+			}
+			for _, unwanted := range tt.unwanted {
+				if strings.Contains(err.Error(), unwanted) {
+					t.Errorf("%s, %s: %q contains %q", surface, name, err, unwanted)
+				}
+			}
+		}
+	}
+}
+
+// The call that project errors recommend must work as written.
+func TestGatewayListsProjectsWithEmptyPayload(t *testing.T) {
+	cfg := testConfig()
+	cfg.ToolSurface = config.ToolSurfaceGateway
+	cfg.Capabilities = allCapabilities()
+	session, closeSession := connectMCPServer(t, NewMCPServer(cfg, &fakeBackend{}, "test"))
+	defer closeSession()
+	result, err := session.CallTool(context.Background(), &mcp.CallToolParams{
+		Name: "opengrok_call", Arguments: map[string]any{"operation": "projects.list", "payload": map[string]any{}},
+	})
+	if err != nil || result.IsError {
+		t.Errorf("result = %+v, error = %v", result, err)
 	}
 }
