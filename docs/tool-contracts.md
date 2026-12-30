@@ -117,8 +117,9 @@ agent-success gate.
   `list_symbols` where kind filtering is page-local.
 - `total_hits_unit` (`"files"`) — in searches, which count files and return lines or
   symbols. `find_symbol_and_references` also has `total_references_unit`, because its
-  `total_references` is the same number. Left out where `total_hits` counts the results themselves: file listings
-  and file outlines, and commits in the history of a path.
+  `total_references` is the same number. `total_hits_unit` is left out where `total_hits`
+  counts the results themselves: file listings and file outlines, and commits in the
+  history of a path.
 - `total_pages_is_minimum` (boolean) — `true` in a search or symbol list that does not
   fit on one page, because a file with many matching lines can fill several. Left out if
   `total_pages` is exact.
@@ -331,7 +332,7 @@ should be interpreted.
 | `LOOSE_WORD_SEARCH` | Query sent as written, with words or parts of a name that match separately |
 | `PATH_EXCLUDE_MATCHES_PROJECT` | A `path_exclude` value matches the names of searched projects, so nothing from them is returned, or the names satisfy its wildcard, so only the rest of the value counts |
 | `INLINE_FIELDS_SEARCHED_AS_TEXT` | Fields such as `date:` or `-path:` outside `full_text` mode, where OpenGrok searches them as text |
-| `NO_RESULTS` | Nothing matched. Says when the index was last updated, if known, and what may be too strict: whole words, case-sensitive symbol names, a phrase, a regex for several words, a date format, or a filter |
+| `NO_RESULTS` | Nothing matched. Says when the index was last updated, if known, and what may be too strict: whole words, case-sensitive symbol names, a phrase, a regex, a date format, or a filter |
 | `FILE_TYPE_NO_MATCH` | Nothing matched, and `file_type` is not a known analyzer name |
 | `HIGH_HIT_COUNT` | `total_hits` above advisory threshold |
 | `SORT_UNSUPPORTED` | OpenGrok did not sort a test search at startup; sorting needs 1.14.5 or later. With `sort=date` the results are in relevance order. With `sort=path` they are sorted only within each page. |
@@ -503,7 +504,8 @@ Known truncation points:
   fetch concurrency are skipped. The `expansion` diagnostics field describes
   what was and was not expanded, including `expanded_context_bytes`. When
   context that the caller did not ask for is at least 4 KB and ~50% of the snippet
-  and context text on the page, `EXPANSION_BUDGET_HIGH` is emitted. Never assume every result includes expanded context.
+  and context text on the page, `EXPANSION_BUDGET_HIGH` is emitted.
+  Never assume every result includes expanded context.
 
 If you add a new cap, you must also add a `truncated=true` indicator and a
 `warning` with a narrowing suggestion. Silent truncation is a contract

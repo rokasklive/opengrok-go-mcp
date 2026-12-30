@@ -30,7 +30,8 @@ An agent sets `expand_context: true` and gets the context without advice to turn
 ## Functional requirements
 
 - **FR-001** `find` returns `total_references_unit: "files"` on all surfaces.
-- **FR-002** `NO_RESULTS` for a query with a regex says that a regex must match one whole word.
-  Text searches also suggest a proximity query. Not for paths, quoted text or `path:` values.
+- **FR-002** `NO_RESULTS` for a query with a regex says that a regex must match one whole word,
+  and how to match a part of one. Text searches, but not symbol searches or `defs:` and
+  `refs:`, also suggest a proximity query. Not for paths, quoted text or `path:` values.
 - **FR-003** `EXPANSION_BUDGET_HIGH` only for context that the server added by itself, from 4 KB,
   and it says what it counts. The economy profile adds none, so it is never suggested there.

@@ -205,8 +205,9 @@ change before a stable release.
   as `class.*extends` is not a semantic regex search. Use slash-delimited regex
   (`/.../`) where OpenGrok supports it; `path:` regex also requires the path
   value to start and end with `/`. A regex is matched against single words and
-  must match one completely, so `/type.*interface/` finds nothing. Use
-  `"type interface"~5` for words near each other.
+  must match one completely: `/rror/` does not find `error`, but `/.*rror.*/` does, and
+  `/type.*interface/` does not find `type Client interface`. Use `"type interface"~5`
+  for words near each other.
 
 ## Capability And Response Boundaries
 
