@@ -112,6 +112,11 @@ agent-success gate.
   this and `total_hits` are different units and need not agree. OpenGrok reports
   no global line count, so there is no global counterpart to this field.
 
+**`find_symbol_and_references`** returns the first `definition` with its source.
+`definition_count` says how many there are, and `other_definitions` has the project, file,
+line, kind and snippet of up to 10 more. Only the first 100 definitions are looked at.
+Lines that OpenGrok tags as `argument` (parameters) do not count as definitions.
+
 **Symbols from `list_symbols`** carry the `name`, `kind` and `line_number` of each
 definition. The search result has only one kind per line and no name, so the server reads
 the definitions of each file on the page from `/file/defs`: one request per file, for at
@@ -279,6 +284,7 @@ should be interpreted.
 | `HIGH_HIT_COUNT` | `total_hits` above advisory threshold |
 | `SORT_UNSUPPORTED` | OpenGrok did not sort a test search at startup; sorting needs 1.14.5 or later. With `sort=date` the results are in relevance order. With `sort=path` they are sorted only within each page. |
 | `KIND_FILTER_PAGE_LOCAL` | `list_symbols` kind filter applied page-locally |
+| `AMBIGUOUS_SYMBOL` | `find_symbol_and_references` found several definitions and returned the first; the others are in `other_definitions` |
 | `SYMBOL_NAMES_UNAVAILABLE` | Definitions of some files could not be read, so their lines in `list_symbols` have no `name` and may have the wrong `kind` |
 | `LARGE_SYMBOL_LIST` | Large definition set; narrowing advised |
 | `FILE_LIST_TRUNCATED` | A listing hit the 5,000-entry `/list` cap, or a project overview did not read every directory or left out top-level entries |

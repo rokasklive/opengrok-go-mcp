@@ -464,15 +464,28 @@ type FindSymbolAndReferencesInput struct {
 	AllowAllProjects *bool    `json:"allow_all_projects,omitempty" jsonschema:"explicitly allow searching across all projects, bypassing the configured project list"`
 }
 
+// DefinitionLocation is a definition that find did not choose.
+type DefinitionLocation struct {
+	Project              string  `json:"project"`
+	FilePath             string  `json:"file_path"`
+	LineNumber           int     `json:"line_number"`
+	Kind                 string  `json:"kind,omitempty"`
+	Snippet              *string `json:"snippet,omitempty"`
+	AttributionUncertain bool    `json:"attribution_uncertain,omitempty"`
+}
+
 type FindSymbolAndReferencesOutput struct {
-	Symbol        string               `json:"symbol"`
-	Definition    *SearchAndReadResult `json:"definition,omitempty"`
-	References    []Result             `json:"references"`
-	TotalHits     int                  `json:"total_hits"`       // matching documents
-	ResultsOnPage int                  `json:"results_on_page"`  // references in this response
-	TotalRefs     int                  `json:"total_references"` // same as total_hits; kept for compatibility
-	PageSize      int                  `json:"page_size"`
-	NextCursor    *string              `json:"next_cursor,omitempty"`
+	Symbol     string               `json:"symbol"`
+	Definition *SearchAndReadResult `json:"definition,omitempty"`
+	// DefinitionCount covers the first page of definitions and leaves out arguments.
+	DefinitionCount  int                  `json:"definition_count"`
+	OtherDefinitions []DefinitionLocation `json:"other_definitions,omitempty"`
+	References       []Result             `json:"references"`
+	TotalHits        int                  `json:"total_hits"`       // matching documents
+	ResultsOnPage    int                  `json:"results_on_page"`  // references in this response
+	TotalRefs        int                  `json:"total_references"` // same as total_hits; kept for compatibility
+	PageSize         int                  `json:"page_size"`
+	NextCursor       *string              `json:"next_cursor,omitempty"`
 	WarningFields
 	Diagnostics *Diagnostics `json:"diagnostics,omitempty"`
 }

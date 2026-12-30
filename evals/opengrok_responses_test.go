@@ -76,15 +76,14 @@ func TestRealOpenGrokResponses(t *testing.T) {
 			},
 		},
 		{
-			name:  "find reports other definitions",
-			issue: 65,
-			tool:  "find_symbol_and_references",
-			args:  map[string]any{"symbol": "Error"},
+			name: "find reports other definitions",
+			tool: "find_symbol_and_references",
+			args: map[string]any{"symbol": "Error"},
 			check: func(out map[string]any) error {
-				if warnings, _ := out["warnings"].([]any); len(warnings) == 0 {
-					return fmt.Errorf("Error has 2 definitions, but there is no warning")
+				if err := equal("other lines", column(out, "other_definitions", "line_number"), "13"); err != nil {
+					return err
 				}
-				return nil
+				return equal("warnings", column(out, "warnings", "code"), "AMBIGUOUS_SYMBOL")
 			},
 		},
 		{

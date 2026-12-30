@@ -34,6 +34,7 @@ const (
 	warnStaleSearchHit       = "STALE_SEARCH_HIT"
 	warnUncertainAttribution = "ATTRIBUTION_UNCERTAIN"
 	warnNoDefinitionFound    = "NO_DEFINITION_FOUND"
+	warnAmbiguousSymbol      = "AMBIGUOUS_SYMBOL"
 	warnBestEffortImpl       = "BEST_EFFORT_IMPLEMENTATION"
 	warnFileTypeNoMatch      = "FILE_TYPE_NO_MATCH"
 	warnContextWindowCapped  = "CONTEXT_WINDOW_CAPPED"
