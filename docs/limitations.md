@@ -19,11 +19,19 @@ change before a stable release.
   `ATTRIBUTION_UNCERTAIN`. These hits omit links and source windows. Retry
   with an explicit project to verify attribution.
 
-- **Project traversal is capped at 5,000 entries.** The OpenGrok `/list`
-  response is capped before `list_files` pagination and
-  `get_project_overview` aggregation. These operations report
-  `truncated=true` and a warning, but cannot page beyond that cap. Narrow the
-  requested `path` for large projects.
+- **A directory listing is capped at 5,000 entries.** The cap applies to each
+  directory, before `list_files` pagination and `get_project_overview`
+  aggregation. These operations report `truncated=true` and a warning, but
+  cannot page beyond that cap. The entries of a directory with more are only
+  partly reachable; list its subdirectories by `path`, or use a path search.
+
+- **Project overviews of large projects are partial.** OpenGrok lists one directory per
+  request, so `get_project_overview` reads at most 200 directories below the root, for at
+  most 5 seconds. `OPENGROK_MCP_CONTEXT_FETCH_CONCURRENCY` sets how many it reads at once.
+  Beyond that the counts are minimums, the language shares describe only the directories
+  that were read, and `truncated=true` comes with a warning. Languages are told by file
+  extension. OpenGrok sends no line count for some files, such as `.txt`; they are
+  counted as files with 0 lines, so they do not affect the shares.
 
 - **`list_symbols` kind filtering is page-local.** OpenGrok supplies a page of
   definition matches and the MCP filters that page by ctags `kind`; OpenGrok has

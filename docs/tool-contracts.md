@@ -268,7 +268,7 @@ should be interpreted.
 | `SORT_UNSUPPORTED` | OpenGrok did not sort a test search at startup; sorting needs 1.14.5 or later. With `sort=date` the results are in relevance order. With `sort=path` they are sorted only within each page. |
 | `KIND_FILTER_PAGE_LOCAL` | `list_symbols` kind filter applied page-locally |
 | `LARGE_SYMBOL_LIST` | Large definition set; narrowing advised |
-| `FILE_LIST_TRUNCATED` | `/list` 5,000-entry cap hit |
+| `FILE_LIST_TRUNCATED` | A listing hit the 5,000-entry `/list` cap, or a project overview did not read every directory or left out top-level entries |
 | `FILE_READ_FAILED` | A compound read keeps the indexed hit without a source window. The warning counts unreadable files once each. If phrase lookup failed, the hit keeps `line_number` 0. |
 | `STALE_SEARCH_HIT` | One or more indexed lines are past EOF in fetched source. Those hits have no source window and link to the file. |
 | `ATTRIBUTION_UNCERTAIN` | One or more hits have uncertain project attribution. Those hits have no source window or links. |
@@ -409,10 +409,15 @@ Truncation is never silent.
 
 Known truncation points:
 
-- **5,000-entry `/list` cap.** The OpenGrok `/list` endpoint is capped at
+- **5,000-entry `/list` cap.** Each directory listing is capped at
   5,000 entries. `list_files` and `get_project_overview` report
   `truncated=true` and a warning when this limit is reached. Further pagination
   cannot retrieve entries beyond the cap — narrow the requested `path` instead.
+- **Project overview limits.** `get_project_overview` reads the root and up to 200
+  directories below it, level by level, for at most 5 seconds. If more remain, or some
+  cannot be read, `total_files`, `total_dirs` and `languages` are minimums. `top_dirs` and
+  `top_files` hold at most 50 entries each. Both cases set `truncated=true` with a
+  `FILE_LIST_TRUNCATED` warning that says what is missing.
 - **Automatic context expansion limits.** When search results include fetched
   source context, results beyond the configured result limit, file limit, or
   fetch concurrency are skipped. The `expansion` diagnostics field describes

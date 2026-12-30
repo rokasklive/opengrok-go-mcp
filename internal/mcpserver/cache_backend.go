@@ -108,25 +108,6 @@ func (c *CachingBackend) FileContent(ctx context.Context, project string, filePa
 	return content, nil
 }
 
-// GetProjectOverview returns project overview, caching the result.
-func (c *CachingBackend) GetProjectOverview(ctx context.Context, project string) (opengrok.ProjectOverview, error) {
-	key := "overview:" + project
-	if val, ok := c.cache.Get(key); ok {
-		if overview, ok := val.(opengrok.ProjectOverview); ok {
-			return cloneProjectOverview(overview), nil
-		}
-	}
-
-	overview, err := c.backend.GetProjectOverview(ctx, project)
-	if err != nil {
-		return opengrok.ProjectOverview{}, err
-	}
-
-	c.cache.Set(key, cloneProjectOverview(overview))
-	c.checkEviction()
-	return cloneProjectOverview(overview), nil
-}
-
 func cloneStrings(values []string) []string {
 	return append([]string{}, values...)
 }
@@ -141,10 +122,4 @@ func cloneFileEntries(entries []opengrok.FileEntry) []opengrok.FileEntry {
 		}
 	}
 	return cloned
-}
-
-func cloneProjectOverview(overview opengrok.ProjectOverview) opengrok.ProjectOverview {
-	overview.TopDirs = cloneFileEntries(overview.TopDirs)
-	overview.TopFiles = cloneFileEntries(overview.TopFiles)
-	return overview
 }

@@ -31,6 +31,7 @@
     { "path": "/api/v1/file/defs", "match": { "path": "platform/src/query.go" }, "fixture": "opengrok/file_defs_query.json" },
 
     { "path": "/api/v1/list", "match": { "path": "platform" }, "fixture": "opengrok/list_platform_root.json" },
+    { "path": "/api/v1/list", "match": { "path": "platform/docs" }, "fixture": "opengrok/list_platform_docs.json" },
     { "path": "/api/v1/list", "match": { "path": "platform/src" }, "fixture": "opengrok/list_platform_src.json" },
     { "path": "/api/v1/list", "match": { "path": "infra" }, "fixture": "opengrok/list_infra_root.json" }
   ]

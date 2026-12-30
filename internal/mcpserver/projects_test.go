@@ -5,12 +5,17 @@ package mcpserver
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"testing/synctest"
+	"time"
 
+	"github.com/rokasklive/opengrok-go-mcp/internal/cache"
 	"github.com/rokasklive/opengrok-go-mcp/internal/config"
 	"github.com/rokasklive/opengrok-go-mcp/internal/cursor"
 	"github.com/rokasklive/opengrok-go-mcp/internal/opengrok"
@@ -285,6 +290,116 @@ func TestListFilesMissingDirectoryExplainsPath(t *testing.T) {
 	body := mapToolError(err)
 	if body.ErrorCode != codeFileNotFound || !strings.Contains(body.Message, "without the project name") {
 		t.Errorf("error = %+v, want %s that explains the path", body, codeFileNotFound)
+	}
+}
+
+// treeBackend lists a directory tree. A directory without an entry fails.
+type treeBackend struct {
+	fakeBackend
+	tree  map[string][]opengrok.FileEntry
+	block bool // wait for the deadline in every directory below the root
+
+	calls, active, maxActive atomic.Int64
+}
+
+func (b *treeBackend) ListFilesWithMetadata(ctx context.Context, _ string, path string) ([]opengrok.FileEntry, bool, error) {
+	b.calls.Add(1)
+	active := b.active.Add(1)
+	defer b.active.Add(-1)
+	for seen := b.maxActive.Load(); active > seen && !b.maxActive.CompareAndSwap(seen, active); seen = b.maxActive.Load() {
+	}
+	if path != "" {
+		time.Sleep(100 * time.Microsecond) // let the other requests overlap
+	}
+	if b.block && path != "" {
+		<-ctx.Done()
+		return nil, false, ctx.Err()
+	}
+	entries, ok := b.tree[path]
+	if !ok {
+		return nil, false, &opengrok.StatusError{Code: 403, Path: "/list"}
+	}
+	return entries, false, nil
+}
+
+func TestProjectOverviewCountsNestedDirectories(t *testing.T) {
+	backend := &treeBackend{tree: map[string][]opengrok.FileEntry{
+		"":        {{Path: "src", IsDirectory: true}, {Path: "secret", IsDirectory: true}, {Path: "README.md", NumLines: 10}},
+		"src":     {{Path: "src/api", IsDirectory: true}, {Path: "src/main.go", NumLines: 30}},
+		"src/api": {{Path: "src/api/api.go", NumLines: 50}, {Path: "src/api/api.java", NumLines: 10}},
+	}}
+	output, err := NewService(testConfig(), backend).GetProjectOverview(context.Background(), ProjectOverviewInput{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if output.TotalFiles != 4 || output.TotalDirs != 3 || len(output.TopDirs) != 2 || len(output.TopFiles) != 1 {
+		t.Errorf("overview = %+v, want 4 files, 3 dirs, 2 top dirs and 1 top file", output)
+	}
+	want := []LanguageStat{{"Go", 2, 80, 80}, {"Java", 1, 10, 10}, {"Markdown", 1, 10, 10}}
+	if !slices.Equal(output.Languages, want) {
+		t.Errorf("languages = %+v, want %+v", output.Languages, want)
+	}
+	if !output.Truncated || output.Warning == nil || !strings.Contains(*output.Warning, "1 of the 3 directories") {
+		t.Errorf("truncated = %v, warning = %v, want the unreadable directory reported", output.Truncated, output.Warning)
+	}
+}
+
+func TestProjectOverviewLimitsDirectoriesAndTopEntries(t *testing.T) {
+	tree := map[string][]opengrok.FileEntry{}
+	for i := range maxOverviewDirs + 10 {
+		dir := fmt.Sprintf("d%03d", i)
+		tree[""] = append(tree[""], opengrok.FileEntry{Path: dir, IsDirectory: true})
+		tree[dir] = []opengrok.FileEntry{{Path: dir + "/a.go", NumLines: 1}}
+	}
+	backend := &treeBackend{tree: tree}
+	cfg := testConfig()
+	service := NewService(cfg, NewCachingBackend(backend, cache.New(time.Minute), 1000))
+	output, err := service.GetProjectOverview(context.Background(), ProjectOverviewInput{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if again, err := service.GetProjectOverview(context.Background(), ProjectOverviewInput{}); err != nil || again.TotalFiles != output.TotalFiles {
+		t.Errorf("cached overview = %+v, %v, want the same totals", again, err)
+	}
+	if got := backend.calls.Load(); got != maxOverviewDirs+1 {
+		t.Errorf("requests = %d, want %d for both calls", got, maxOverviewDirs+1)
+	}
+	if got := backend.maxActive.Load(); got < 2 || got > int64(cfg.ContextFetchConcurrency) {
+		t.Errorf("concurrent requests = %d, want 2 to %d", got, cfg.ContextFetchConcurrency)
+	}
+	if output.TotalFiles != maxOverviewDirs || output.TotalDirs != maxOverviewDirs+10 || len(output.TopDirs) != maxTopEntries {
+		t.Errorf("files = %d, dirs = %d, top dirs = %d", output.TotalFiles, output.TotalDirs, len(output.TopDirs))
+	}
+	if !output.Truncated || len(output.Warnings) != 2 {
+		t.Errorf("truncated = %v, warnings = %+v, want one for each limit", output.Truncated, output.Warnings)
+	}
+}
+
+func TestProjectOverviewStopsAfterTimeout(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		backend := &treeBackend{block: true, tree: map[string][]opengrok.FileEntry{
+			"": {{Path: "src", IsDirectory: true}, {Path: "README.md", NumLines: 1}},
+		}}
+		start := time.Now()
+		output, err := NewService(testConfig(), backend).GetProjectOverview(context.Background(), ProjectOverviewInput{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if elapsed := time.Since(start); elapsed != overviewTimeout {
+			t.Errorf("took %s, want %s", elapsed, overviewTimeout)
+		}
+		if output.TotalFiles != 1 || !output.Truncated {
+			t.Errorf("overview = %+v, want the root and truncated", output)
+		}
+	})
+}
+
+func TestProjectOverviewStopsWhenCancelled(t *testing.T) {
+	backend := &treeBackend{block: true, tree: map[string][]opengrok.FileEntry{"": {{Path: "src", IsDirectory: true}}}}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
+	defer cancel()
+	if _, err := NewService(testConfig(), backend).GetProjectOverview(ctx, ProjectOverviewInput{}); !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("error = %v, want the caller's deadline", err)
 	}
 }
 

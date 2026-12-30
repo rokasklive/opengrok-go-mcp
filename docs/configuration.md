@@ -163,7 +163,7 @@ then sent unencrypted.
 | `OPENGROK_MCP_CONTEXT_AFTER` | `10` | Lines after a match to include |
 | `OPENGROK_MCP_MAX_EXPANDED_RESULTS` | `10` | Max search results to expand context for |
 | `OPENGROK_MCP_MAX_EXPANDED_FILES` | `5` | Max unique files to read per search, for context and for locating phrase matches that OpenGrok returns without a line. `0` turns both off |
-| `OPENGROK_MCP_CONTEXT_FETCH_CONCURRENCY` | `3` | Concurrent file fetches during context expansion |
+| `OPENGROK_MCP_CONTEXT_FETCH_CONCURRENCY` | `3` | Concurrent file fetches during context expansion, and directory listings during a project overview |
 
 ## Retry
 

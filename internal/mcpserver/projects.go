@@ -6,11 +6,24 @@ import (
 	"context"
 	"fmt"
 	"path"
+	"slices"
 	"sort"
 	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
 
 	"github.com/rokasklive/opengrok-go-mcp/internal/cursor"
 	"github.com/rokasklive/opengrok-go-mcp/internal/opengrok"
+)
+
+// A project overview needs one request per directory, so it reads a limited
+// number of them for a limited time.
+const (
+	maxOverviewDirs = 200
+	overviewTimeout = 5 * time.Second
+	// maxTopEntries caps top_dirs and top_files each.
+	maxTopEntries = 50
 )
 
 func (s *Service) ListProjects(ctx context.Context, input ListProjectsInput) (ListProjectsOutput, error) {
@@ -220,9 +233,23 @@ func (s *Service) GetProjectOverview(ctx context.Context, input ProjectOverviewI
 	}
 	project := projects[0]
 
-	entries, truncated, err := listFilesWithMetadata(ctx, s.backend, project, "")
+	root, truncated, err := listFilesWithMetadata(ctx, s.backend, project, "")
 	if err != nil {
 		return ProjectOverviewOutput{}, fmt.Errorf("project overview: %w", err)
+	}
+	nested, unread, nestedTruncated := s.listNested(ctx, project, root)
+	if err := ctx.Err(); err != nil {
+		return ProjectOverviewOutput{}, fmt.Errorf("project overview: %w", err)
+	}
+	truncated = truncated || nestedTruncated
+
+	var topFilesEntries, topDirsEntries []opengrok.FileEntry
+	for _, entry := range root {
+		if entry.IsDirectory {
+			topDirsEntries = append(topDirsEntries, entry)
+		} else {
+			topFilesEntries = append(topFilesEntries, entry)
+		}
 	}
 
 	var totalFiles, totalDirs, totalLines int
@@ -231,29 +258,18 @@ func (s *Service) GetProjectOverview(ctx context.Context, input ProjectOverviewI
 		lines int
 	}
 	langStats := make(map[string]langAgg)
-
-	var topFilesEntries []opengrok.FileEntry
-	var topDirsEntries []opengrok.FileEntry
-
-	for _, entry := range entries {
+	for _, entry := range slices.Concat(root, nested) {
 		if entry.IsDirectory {
 			totalDirs++
-			if !strings.Contains(entry.Path, "/") {
-				topDirsEntries = append(topDirsEntries, entry)
-			}
-		} else {
-			totalFiles++
-			totalLines += entry.NumLines
-			if !strings.Contains(entry.Path, "/") {
-				topFilesEntries = append(topFilesEntries, entry)
-			}
-
-			lang := detectLanguage(entry.Path)
-			agg := langStats[lang]
-			agg.files++
-			agg.lines += entry.NumLines
-			langStats[lang] = agg
+			continue
 		}
+		totalFiles++
+		totalLines += entry.NumLines
+		lang := detectLanguage(entry.Path)
+		agg := langStats[lang]
+		agg.files++
+		agg.lines += entry.NumLines
+		langStats[lang] = agg
 	}
 
 	languages := make([]LanguageStat, 0, len(langStats))
@@ -271,8 +287,28 @@ func (s *Service) GetProjectOverview(ctx context.Context, input ProjectOverviewI
 	}
 
 	sort.Slice(languages, func(i, j int) bool {
-		return languages[i].Percent > languages[j].Percent
+		if languages[i].Percent != languages[j].Percent {
+			return languages[i].Percent > languages[j].Percent
+		}
+		return languages[i].Language < languages[j].Language
 	})
+
+	warnings := newWarningSet()
+	if truncated {
+		warnings.add(warnFileListTruncated, "A directory listing was truncated at 5,000 entries; project overview counts and language statistics are incomplete.")
+	}
+	if unread > 0 {
+		warnings.add(warnFileListTruncated, fmt.Sprintf(
+			"%d of the %d directories found were not read. An overview reads at most %d directories below the root, for at most %s, and skips those that fail. total_files, total_dirs and languages are minimums that leave out their contents.",
+			unread, totalDirs, maxOverviewDirs, overviewTimeout))
+	}
+	if omitted := max(len(topDirsEntries)-maxTopEntries, 0) + max(len(topFilesEntries)-maxTopEntries, 0); omitted > 0 {
+		warnings.add(warnFileListTruncated, fmt.Sprintf(
+			"top_dirs and top_files hold at most %d entries each and leave out %d. The counts include them. List the files of the project root for all of them.",
+			maxTopEntries, omitted))
+		topDirsEntries = topDirsEntries[:min(len(topDirsEntries), maxTopEntries)]
+		topFilesEntries = topFilesEntries[:min(len(topFilesEntries), maxTopEntries)]
+	}
 
 	topFiles := make([]FileItem, 0, len(topFilesEntries))
 	for _, f := range topFilesEntries {
@@ -304,11 +340,6 @@ func (s *Service) GetProjectOverview(ctx context.Context, input ProjectOverviewI
 		})
 	}
 
-	warnings := newWarningSet()
-	if truncated {
-		warnings.add(warnFileListTruncated, "OpenGrok file listing was truncated at 5,000 entries; project overview counts and language statistics are incomplete.")
-	}
-
 	return ProjectOverviewOutput{
 		Project:       project,
 		TotalFiles:    totalFiles,
@@ -316,10 +347,63 @@ func (s *Service) GetProjectOverview(ctx context.Context, input ProjectOverviewI
 		TopDirs:       topDirs,
 		TopFiles:      topFiles,
 		Description:   fmt.Sprintf("Project %s overview", project),
-		Truncated:     truncated,
+		Truncated:     len(warnings.items) > 0,
 		WarningFields: warnings.fields(),
 		Languages:     languages,
 	}, nil
+}
+
+// listNested lists the directories below root level by level, so that a limit
+// leaves out the deepest ones. It returns their entries and how many of the
+// directories found were not read.
+func (s *Service) listNested(ctx context.Context, project string, root []opengrok.FileEntry) (nested []opengrok.FileEntry, unread int, truncated bool) {
+	ctx, cancel := context.WithTimeout(opengrok.BackgroundRead(ctx), overviewTimeout)
+	defer cancel()
+
+	type listing struct {
+		entries   []opengrok.FileEntry
+		truncated bool
+		err       error
+	}
+	left := maxOverviewDirs
+	for level := root; len(level) > 0; {
+		var dirs []string
+		for _, entry := range level {
+			if entry.IsDirectory {
+				dirs = append(dirs, entry.Path)
+			}
+		}
+		take := min(len(dirs), left)
+		unread += len(dirs) - take
+		left -= take
+
+		listings := make([]listing, take)
+		var next atomic.Int64
+		var wg sync.WaitGroup
+		for range min(s.contextFetchConcurrency(), take) {
+			wg.Go(func() {
+				for i := int(next.Add(1)) - 1; i < take; i = int(next.Add(1)) - 1 {
+					l := &listings[i]
+					if l.err = ctx.Err(); l.err == nil {
+						l.entries, l.truncated, l.err = listFilesWithMetadata(ctx, s.backend, project, dirs[i])
+					}
+				}
+			})
+		}
+		wg.Wait()
+
+		level = nil
+		for _, l := range listings {
+			if l.err != nil {
+				unread++
+				continue
+			}
+			truncated = truncated || l.truncated
+			level = append(level, l.entries...)
+		}
+		nested = append(nested, level...)
+	}
+	return nested, unread, truncated
 }
 
 func detectLanguage(filePath string) string {

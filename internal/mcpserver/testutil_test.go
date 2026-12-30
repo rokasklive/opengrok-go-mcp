@@ -35,9 +35,6 @@ type fakeBackend struct {
 	fileListPath      string
 	fileListErr       error
 	fileListTruncated bool
-
-	projectOverview    opengrok.ProjectOverview
-	projectOverviewErr error
 }
 
 func (b *fakeBackend) ListProjects(context.Context) ([]string, error) {
@@ -93,13 +90,6 @@ func (b *fakeBackend) ListFiles(_ context.Context, project string, path string) 
 func (b *fakeBackend) ListFilesWithMetadata(ctx context.Context, project string, path string) ([]opengrok.FileEntry, bool, error) {
 	entries, err := b.ListFiles(ctx, project, path)
 	return entries, b.fileListTruncated, err
-}
-
-func (b *fakeBackend) GetProjectOverview(_ context.Context, project string) (opengrok.ProjectOverview, error) {
-	if b.projectOverviewErr != nil {
-		return opengrok.ProjectOverview{}, b.projectOverviewErr
-	}
-	return b.projectOverview, nil
 }
 
 func connectMCPServer(t *testing.T, server *mcp.Server) (*mcp.ClientSession, func()) {
