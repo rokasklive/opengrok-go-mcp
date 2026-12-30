@@ -5,7 +5,11 @@ package mcpserver
 import (
 	"context"
 	"fmt"
+	"path"
+	"slices"
 	"strings"
+
+	"github.com/rokasklive/opengrok-go-mcp/internal/opengrok"
 )
 
 func (s *Service) SearchAndRead(ctx context.Context, input SearchAndReadInput) (SearchAndReadOutput, error) {
@@ -152,6 +156,55 @@ func compoundSearchHit(result Result, window ResultContext) SearchAndReadResult 
 	}
 }
 
+const (
+	// definitionPageSize is how many definitions find looks at. OpenGrok
+	// returns them in one request.
+	definitionPageSize = 100
+	// maxOtherDefinitions caps other_definitions.
+	maxOtherDefinitions = 10
+)
+
+// withoutArguments returns the results that define symbol. OpenGrok gives a line
+// one tag, so "argument" can mean a parameter with this name or type, but also a
+// method such as "func (e *Error) Error()". The definitions of the file tell.
+// unchecked counts the lines left out because those could not be read.
+func (s *Service) withoutArguments(ctx context.Context, symbol string, results []Result) (kept []Result, unchecked int) {
+	var files []fileKey
+	index := map[fileKey]int{}
+	for _, r := range results {
+		key := fileKey{project: r.Project, filePath: r.FilePath}
+		if _, ok := index[key]; !ok && r.Kind == "argument" && !r.AttributionUncertain {
+			index[key] = len(files)
+			files = append(files, key)
+		}
+	}
+	definitions := s.definitionsByLine(ctx, files)
+
+	for _, r := range results {
+		if r.Kind == "argument" {
+			var onLine []opengrok.Definition
+			known := false
+			if i, ok := index[fileKey{project: r.Project, filePath: r.FilePath}]; ok && !r.AttributionUncertain {
+				onLine, known = definitions[i][r.LineNumber], definitions[i] != nil
+			}
+			if !known {
+				unchecked++
+				continue
+			}
+			i := slices.IndexFunc(onLine, func(d opengrok.Definition) bool {
+				ok, _ := path.Match(symbol, d.Symbol)
+				return ok && d.Type != "argument"
+			})
+			if i < 0 {
+				continue
+			}
+			r.Kind = onLine[i].Type
+		}
+		kept = append(kept, r)
+	}
+	return kept, unchecked
+}
+
 func (s *Service) FindSymbolAndReferences(ctx context.Context, input FindSymbolAndReferencesInput) (FindSymbolAndReferencesOutput, error) {
 	budget, err := s.resolveBudgetTier(input.ContextBudget)
 	if err != nil {
@@ -180,6 +233,7 @@ func (s *Service) FindSymbolAndReferences(ctx context.Context, input FindSymbolA
 		Project:          input.Project,
 		Projects:         input.Projects,
 		Symbol:           input.Symbol,
+		PageSize:         definitionPageSize,
 		IncludeLinks:     input.IncludeLinks,
 		IncludeSnippets:  input.IncludeSnippets,
 		ExpandContext:    &expandDefinition,
@@ -194,8 +248,14 @@ func (s *Service) FindSymbolAndReferences(ctx context.Context, input FindSymbolA
 	warnings := newWarningSet()
 	var definition *SearchAndReadResult
 	staleDefinition := false
-	if len(defOutput.Results) > 0 {
-		defResult := defOutput.Results[0]
+	candidates, unchecked := s.withoutArguments(ctx, input.Symbol, defOutput.Results)
+	if unchecked > 0 {
+		warnings.add(warnSymbolNamesMissing, fmt.Sprintf(
+			"OpenGrok tags %d matching lines as argument, and the definitions of their files could not be read to check them. They are left out, but one may define %q. A definition search returns them.",
+			unchecked, input.Symbol))
+	}
+	if len(candidates) > 0 {
+		defResult := candidates[0]
 		var window ResultContext
 		if !defResult.AttributionUncertain && defResult.LineNumber > 0 {
 			content, err := s.backend.FileContent(ctx, defResult.Project, defResult.FilePath)
@@ -215,7 +275,34 @@ func (s *Service) FindSymbolAndReferences(ctx context.Context, input FindSymbolA
 	}
 
 	if definition == nil {
-		warnings.add(warnNoDefinitionFound, fmt.Sprintf("No definition found for symbol %q.", input.Symbol))
+		message := fmt.Sprintf("No definition found for symbol %q.", input.Symbol)
+		if defOutput.NextCursor != nil {
+			message = fmt.Sprintf("No definition of %q among the first %d matches, which are all parameters. A definition search can page through the rest.", input.Symbol, len(defOutput.Results))
+		}
+		warnings.add(warnNoDefinitionFound, message)
+	}
+	var others []DefinitionLocation
+	if len(candidates) > 1 {
+		for _, r := range candidates[1:min(len(candidates), maxOtherDefinitions+1)] {
+			others = append(others, DefinitionLocation{
+				Project:              r.Project,
+				FilePath:             r.FilePath,
+				LineNumber:           r.LineNumber,
+				Kind:                 r.Kind,
+				Snippet:              r.Snippet,
+				AttributionUncertain: r.AttributionUncertain,
+			})
+		}
+	}
+	switch {
+	case len(candidates) > 0 && defOutput.NextCursor != nil:
+		warnings.add(warnAmbiguousSymbol, fmt.Sprintf(
+			"%q has at least %d definitions, and definition is only the first. OpenGrok has more matches than find looks at. Check that it is the one you mean: other_definitions holds %d more, and a definition search pages through all of them.",
+			input.Symbol, len(candidates), len(others)))
+	case len(candidates) > 1:
+		warnings.add(warnAmbiguousSymbol, fmt.Sprintf(
+			"%q has %d definitions, and definition is only the first. Check in other_definitions, which holds %d more, that it is the one you mean. A definition search returns all of them.",
+			input.Symbol, len(candidates), len(others)))
 	}
 	warnings.merge(refOutput.WarningFields)
 	if staleDefinition {
@@ -226,8 +313,12 @@ func (s *Service) FindSymbolAndReferences(ctx context.Context, input FindSymbolA
 	}
 
 	return FindSymbolAndReferencesOutput{
-		Symbol:        input.Symbol,
-		Definition:    definition,
+		Symbol:     input.Symbol,
+		Definition: definition,
+
+		DefinitionCount:  len(candidates),
+		OtherDefinitions: others,
+
 		References:    refOutput.Results,
 		TotalHits:     refOutput.TotalHits,
 		ResultsOnPage: len(refOutput.Results),

@@ -401,9 +401,7 @@ func unknownOperationBody(tool string, operation string, enabled []string) ToolE
 			tool,
 		),
 		Suggestion: fmt.Sprintf(
-			"operation %q is not valid for %s; enabled operations: %s.",
-			operation,
-			tool,
+			"Enabled operations: %s. If the tool description names others, this OpenGrok server failed the check for them; the resource opengrok://capabilities says how to enable them.",
 			strings.Join(enabled, ", "),
 		),
 		Details: map[string]any{

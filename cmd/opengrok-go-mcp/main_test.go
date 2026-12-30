@@ -364,6 +364,8 @@ func TestDetectCapabilitiesPreservesConfiguredMemoryCapability(t *testing.T) {
 }
 
 type capabilityBackend struct {
+	outlined        string // project/path of the last FileDefinitions call
+	outlineErr      error
 	listProjectsErr error
 	listFilesErr    error
 	searchResults   map[opengrok.Mode]error
@@ -425,6 +427,45 @@ func (b *capabilityBackend) ListFiles(context.Context, string, string) ([]opengr
 		return nil, b.listFilesErr
 	}
 	return []opengrok.FileEntry{}, nil
+}
+
+func (b *capabilityBackend) FileDefinitions(_ context.Context, project string, path string) ([]opengrok.Definition, error) {
+	b.outlined = project + "/" + path
+	return nil, b.outlineErr
+}
+
+func (b *capabilityBackend) History(context.Context, string, string, int, int) (opengrok.History, error) {
+	return opengrok.History{}, b.outlineErr
+}
+
+func TestProbeFileEndpoints(t *testing.T) {
+	found := &sortBackend{order: map[string][]string{"": {"src/a.go"}}}
+	broken := &sortBackend{order: map[string][]string{"": {"src/a.go"}}}
+	broken.outlineErr = &opengrok.StatusError{Code: 404, Path: "/file/defs"}
+	for name, tt := range map[string]struct {
+		backend   *sortBackend
+		probeFile string
+		asked     string
+		want      bool
+	}{
+		"searched file":   {found, "", "platform/src/a.go", true},
+		"configured file": {found, "/platform/b.go", "platform/b.go", true},
+		"unavailable":     {broken, "", "platform/src/a.go", false},
+		"no file":         {&sortBackend{}, "", "", true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			cfg := config.Default()
+			cfg.ProbeFile = tt.probeFile
+			tt.backend.outlined = ""
+			caps, err := detectCapabilities(context.Background(), tt.backend, cfg, func(string, ...any) {})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if caps.FileOutline != tt.want || caps.FileHistory != tt.want || tt.backend.outlined != tt.asked {
+				t.Errorf("FileOutline = %t, FileHistory = %t, asked for %q, want %t and %q", caps.FileOutline, caps.FileHistory, tt.backend.outlined, tt.want, tt.asked)
+			}
+		})
+	}
 }
 
 func (b *capabilityBackend) FileContent(context.Context, string, string) (string, error) {

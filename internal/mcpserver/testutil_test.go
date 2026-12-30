@@ -7,6 +7,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/rokasklive/opengrok-go-mcp/internal/config"
@@ -34,6 +35,14 @@ type fakeBackend struct {
 	definitions   map[string][]opengrok.Definition // key: "project:filePath"; a file without an entry fails
 	defsCallCount atomic.Int64
 	defsBlock     bool // wait for the deadline
+
+	annotation      []opengrok.AnnotatedLine
+	annotationErr   error
+	indexTime       time.Time
+	indexTimeErr    error
+	indexTimeCalls  int
+	history         []opengrok.HistoryEntry
+	annotationBlock bool // wait for the deadline
 
 	fileEntries       []opengrok.FileEntry
 	fileListProject   string
@@ -81,6 +90,23 @@ func (b *fakeBackend) FileContent(_ context.Context, project string, filePath st
 		}
 	}
 	return b.fileContent, nil
+}
+
+func (b *fakeBackend) Annotation(ctx context.Context, _ string, _ string) ([]opengrok.AnnotatedLine, error) {
+	if b.annotationBlock {
+		<-ctx.Done()
+		return nil, ctx.Err()
+	}
+	return b.annotation, b.annotationErr
+}
+
+func (b *fakeBackend) History(_ context.Context, _ string, _ string, start int, limit int) (opengrok.History, error) {
+	return opengrok.History{Entries: b.history[start:min(start+limit, len(b.history))], Total: len(b.history)}, nil
+}
+
+func (b *fakeBackend) IndexTime(context.Context) (time.Time, error) {
+	b.indexTimeCalls++
+	return b.indexTime, b.indexTimeErr
 }
 
 func (b *fakeBackend) FileDefinitions(ctx context.Context, project string, filePath string) ([]opengrok.Definition, error) {

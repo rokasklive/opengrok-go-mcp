@@ -130,29 +130,38 @@ func (s *Service) CompactSymbols(ctx context.Context, input compactCallInput) (a
 	}
 }
 
-func (s *Service) CompactRead(ctx context.Context, input compactCallInput) (FileContextOutput, error) {
-	if input.Operation != "file" && input.Operation != "context" {
-		return FileContextOutput{}, unknownOperationError(input.Operation, compactReadOperations(s.cfg))
-	}
-	if !s.cfg.Capabilities.GetFileContext {
-		return FileContextOutput{}, unknownOperationError(input.Operation, compactReadOperations(s.cfg))
+func (s *Service) CompactRead(ctx context.Context, input compactCallInput) (any, error) {
+	if !operationEnabled(compactReadOperations(s.cfg), input.Operation) {
+		return nil, unknownOperationError(input.Operation, compactReadOperations(s.cfg))
 	}
 
 	switch input.Operation {
 	case "file":
 		payload, err := decodeCompactPayload[ReadFileInput](input)
 		if err != nil {
-			return FileContextOutput{}, fmt.Errorf("decode compact read %s arguments: %w", input.Operation, err)
+			return nil, fmt.Errorf("decode compact read %s arguments: %w", input.Operation, err)
 		}
 		return s.GetFileContext(ctx, fileContextFromReadFile(payload))
 	case "context":
 		payload, err := decodeCompactPayload[ReadContextInput](input)
 		if err != nil {
-			return FileContextOutput{}, fmt.Errorf("decode compact read %s arguments: %w", input.Operation, err)
+			return nil, fmt.Errorf("decode compact read %s arguments: %w", input.Operation, err)
 		}
 		return s.GetFileContext(ctx, fileContextFromReadContext(payload))
+	case "outline":
+		payload, err := decodeCompactPayload[FileOutlineInput](input)
+		if err != nil {
+			return nil, err
+		}
+		return s.GetFileOutline(ctx, payload)
+	case "history":
+		payload, err := decodeCompactPayload[FileHistoryInput](input)
+		if err != nil {
+			return nil, err
+		}
+		return s.GetFileHistory(ctx, payload)
 	default:
-		return FileContextOutput{}, unknownOperationError(input.Operation, compactReadOperations(s.cfg))
+		return nil, unknownOperationError(input.Operation, compactReadOperations(s.cfg))
 	}
 }
 
@@ -220,10 +229,17 @@ func compactSymbolsOperations(cfg config.Config) []string {
 }
 
 func compactReadOperations(cfg config.Config) []string {
-	if !cfg.Capabilities.GetFileContext {
-		return []string{}
+	operations := []string{}
+	if cfg.Capabilities.GetFileContext {
+		operations = append(operations, "file", "context")
 	}
-	return []string{"file", "context"}
+	if cfg.Capabilities.FileOutline {
+		operations = append(operations, "outline")
+	}
+	if cfg.Capabilities.FileHistory {
+		operations = append(operations, "history")
+	}
+	return operations // read operations
 }
 
 func unknownOperationError(operation string, enabled []string) error {

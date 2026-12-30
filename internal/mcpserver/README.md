@@ -22,6 +22,9 @@ contracts live here; see `docs/tool-contracts.md` for the public MCP surface.
 | `query_hint.go` | Guesses which character or operator broke a rejected query |
 | `symbols.go` | `list_symbols` and symbol validation |
 | `filecontext.go` | `read_file` / `get_file_context` |
+| `annotate.go` | Blame data for file reads |
+| `outline.go` | `get_file_outline` |
+| `history.go` | `get_file_history` |
 | `compound.go` | `search_and_read`, `find_symbol_and_references` |
 | `compact.go` | Compact wrapper handlers |
 | `memory_handlers.go` | Memory tool methods |

@@ -183,7 +183,8 @@ func (c *Client) ListFiles(ctx context.Context, project string, path string) ([]
 
 // ListFilesWithMetadata returns the entries of one directory and whether the
 // server-side safety cap omitted additional entries. OpenGrok reports paths as
-// /<project>/<path>; the entries have them relative to the project.
+// /<project>/<path>; the entries have them relative to the project. A .git
+// directory is left out.
 func (c *Client) ListFilesWithMetadata(ctx context.Context, project string, path string) ([]FileEntry, bool, error) {
 	if slices.Contains(strings.Split(path, "/"), "..") {
 		return nil, false, fmt.Errorf("list files: %w", ErrInvalidFilePath)
@@ -215,16 +216,22 @@ func (c *Client) ListFilesWithMetadata(ctx context.Context, project string, path
 	for i := range entries {
 		entries[i].Path = strings.TrimPrefix(entries[i].Path, "/"+project+"/")
 	}
+	// OpenGrok lists the repository's own data, but does not index it. An
+	// overview would spend its requests on the directories in .git/objects.
+	entries = slices.DeleteFunc(entries, func(e FileEntry) bool {
+		return e.IsDirectory && (e.Path == ".git" || strings.HasSuffix(e.Path, "/.git"))
+	})
 
 	return entries, truncated, nil
 }
 
 // Definition is one symbol that ctags found in a file.
 type Definition struct {
-	Symbol string `json:"symbol"`
-	Type   string `json:"type"`
-	Line   int    `json:"line"`
-	Column int    `json:"lineStart"`
+	Symbol    string `json:"symbol"`
+	Type      string `json:"type"`
+	Signature string `json:"signature"`
+	Line      int    `json:"line"`
+	Column    int    `json:"lineStart"`
 }
 
 // FileDefinitions returns the definitions of one file in source order.
@@ -246,6 +253,88 @@ func (c *Client) FileDefinitions(ctx context.Context, project string, filePath s
 		return cmp.Or(cmp.Compare(a.Line, b.Line), cmp.Compare(a.Column, b.Column), cmp.Compare(a.Symbol, b.Symbol))
 	})
 	return definitions, nil
+}
+
+// AnnotatedLine says which revision last changed a line of a file.
+type AnnotatedLine struct {
+	Revision    string `json:"revision"`
+	Author      string `json:"author"`
+	Description string `json:"description"` // the commit as text, with the author's email address
+}
+
+// Annotation returns one entry per line of a file, or none if the file has no
+// history. OpenGrok computes it from the repository, which can take seconds.
+func (c *Client) Annotation(ctx context.Context, project string, filePath string) ([]AnnotatedLine, error) {
+	if slices.Contains(strings.Split(filePath, "/"), "..") {
+		return nil, fmt.Errorf("annotation: %w", ErrInvalidFilePath)
+	}
+
+	body, err := c.do(ctx, "/annotation", url.Values{"path": {project + "/" + strings.TrimPrefix(filePath, "/")}})
+	if err != nil {
+		return nil, fmt.Errorf("annotation: %w", err)
+	}
+	if len(body) == 0 { // 204
+		return nil, nil
+	}
+	var lines []AnnotatedLine
+	if err := json.Unmarshal(body, &lines); err != nil {
+		return nil, fmt.Errorf("annotation: decode response: %w", err)
+	}
+	return lines, nil
+}
+
+// HistoryEntry is one commit. Author usually includes an email address.
+type HistoryEntry struct {
+	Revision string `json:"revision"`
+	Date     int64  `json:"date"` // milliseconds since 1970
+	Author   string `json:"author"`
+	Message  string `json:"message"`
+}
+
+// History is a page of the commits that changed a path.
+type History struct {
+	Entries []HistoryEntry `json:"entries"`
+	Total   int            `json:"total"`
+}
+
+// History returns up to limit commits that changed a file or directory, newest
+// first. It is empty if OpenGrok has no history for the path.
+func (c *Client) History(ctx context.Context, project string, filePath string, start int, limit int) (History, error) {
+	if slices.Contains(strings.Split(filePath, "/"), "..") {
+		return History{}, fmt.Errorf("history: %w", ErrInvalidFilePath)
+	}
+
+	body, err := c.do(ctx, "/history", url.Values{
+		"path":  {project + "/" + strings.TrimPrefix(filePath, "/")},
+		"start": {strconv.Itoa(start)},
+		"max":   {strconv.Itoa(limit)},
+		// Without this a directory's commits list every file they changed.
+		"withFiles": {"false"},
+	})
+	if err != nil {
+		return History{}, fmt.Errorf("history: %w", err)
+	}
+	var history History
+	if len(body) == 0 { // 204
+		return history, nil
+	}
+	if err := json.Unmarshal(body, &history); err != nil {
+		return History{}, fmt.Errorf("history: decode response: %w", err)
+	}
+	return history, nil
+}
+
+// IndexTime returns when OpenGrok last finished indexing, for the whole server.
+func (c *Client) IndexTime(ctx context.Context) (time.Time, error) {
+	body, err := c.do(ctx, "/system/indextime", nil)
+	if err != nil {
+		return time.Time{}, fmt.Errorf("index time: %w", err)
+	}
+	var indexed time.Time
+	if err := json.Unmarshal(body, &indexed); err != nil {
+		return time.Time{}, fmt.Errorf("index time: decode response: %w", err)
+	}
+	return indexed, nil
 }
 
 func (c *Client) ListProjects(ctx context.Context) ([]string, error) {

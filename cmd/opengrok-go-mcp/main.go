@@ -314,6 +314,8 @@ type capabilityChecker interface {
 	ListFiles(context.Context, string, string) ([]opengrok.FileEntry, error)
 	Search(context.Context, opengrok.SearchRequest) (opengrok.SearchResult, error)
 	FileContent(context.Context, string, string) (string, error)
+	FileDefinitions(context.Context, string, string) ([]opengrok.Definition, error)
+	History(context.Context, string, string, int, int) (opengrok.History, error)
 }
 
 func detectCapabilities(
@@ -379,6 +381,18 @@ func detectCapabilities(
 		logCapability(logf, "list_symbols", true, "enabled via search_symbol_definitions")
 	}
 
+	// Rejected credentials on these requests must not stop the tools that work.
+	optional := opengrok.BackgroundRead(ctx)
+	probeFile := findProbeFile(optional, backend, cfg, probeProjects)
+	caps.FileOutline = probeFileEndpoint(logf, "get_file_outline", probeFile, anyAuthedProbeSucceeded, func(project, path string) error {
+		_, err := backend.FileDefinitions(optional, project, path)
+		return err
+	})
+	caps.FileHistory = probeFileEndpoint(logf, "get_file_history", probeFile, anyAuthedProbeSucceeded, func(project, path string) error {
+		_, err := backend.History(optional, project, path, 0, 1)
+		return err
+	})
+
 	caps.ServerSideSort = probeSortCapability(ctx, backend, probeProjects, logf, anyAuthedProbeSucceeded)
 
 	if !caps.SearchCode && !caps.SearchSymbolDefinitions && !caps.SearchSymbolReferences {
@@ -426,6 +440,8 @@ func authRejectedCapabilities(cfg config.Config) config.Capabilities {
 		SearchSymbolReferences:  true,
 		GetFileContext:          true,
 		ListSymbols:             true,
+		FileHistory:             true,
+		FileOutline:             true,
 		Memory:                  cfg.Capabilities.Memory,
 	}
 }
@@ -535,6 +551,41 @@ func probeFileCapability(
 	}
 
 	logCapability(logf, "get_file_context", true, "")
+	return true
+}
+
+// findProbeFile returns project/path of an indexed file: the configured one, or
+// one that a search returns. It is empty if there is none.
+func findProbeFile(ctx context.Context, backend capabilityChecker, cfg config.Config, projects []string) string {
+	if file := strings.Trim(cfg.ProbeFile, "/"); file != "" {
+		return file
+	}
+	result, err := backend.Search(ctx, opengrok.SearchRequest{Projects: projects, Query: "*", Mode: opengrok.ModeDefinition, Limit: 1})
+	if err != nil || len(result.Hits) == 0 || result.Hits[0].Project == "" || result.Hits[0].AttributionUncertain {
+		return ""
+	}
+	return result.Hits[0].Project + "/" + result.Hits[0].FilePath
+}
+
+// probeFileEndpoint checks an endpoint that needs the path of a file. Without a
+// file to ask for it stays enabled, and a call reports what is wrong.
+func probeFileEndpoint(
+	logf func(string, ...any),
+	name string,
+	probeFile string,
+	anyAuthedProbeSucceeded bool,
+	request func(project, path string) error,
+) bool {
+	project, path, ok := strings.Cut(probeFile, "/")
+	if !ok || project == "" || path == "" {
+		logCapability(logf, name, true, "not checked, because no indexed file is known")
+		return true
+	}
+	if err := request(project, path); err != nil {
+		logCapability(logf, name, false, formatProbeFailure(err, anyAuthedProbeSucceeded))
+		return false
+	}
+	logCapability(logf, name, true, "")
 	return true
 }
 
@@ -670,10 +721,10 @@ func logStartupDiagnostics(cfg config.Config, cacheStats string) {
 	}
 
 	// Enabled capabilities
-	log.Printf("startup config: capabilities list_projects=%t search_code=%t search_symbol_definitions=%t search_symbol_references=%t get_file_context=%t list_symbols=%t list_files=%t server_side_sort=%t memory=%t",
+	log.Printf("startup config: capabilities list_projects=%t search_code=%t search_symbol_definitions=%t search_symbol_references=%t get_file_context=%t list_symbols=%t list_files=%t get_file_history=%t get_file_outline=%t server_side_sort=%t memory=%t",
 		cfg.Capabilities.ListProjects, cfg.Capabilities.SearchCode, cfg.Capabilities.SearchSymbolDefinitions,
 		cfg.Capabilities.SearchSymbolReferences, cfg.Capabilities.GetFileContext, cfg.Capabilities.ListSymbols,
-		cfg.Capabilities.ListFiles, cfg.Capabilities.ServerSideSort, cfg.Capabilities.Memory)
+		cfg.Capabilities.ListFiles, cfg.Capabilities.FileHistory, cfg.Capabilities.FileOutline, cfg.Capabilities.ServerSideSort, cfg.Capabilities.Memory)
 
 	// Tool surface
 	log.Printf("startup config: tool surface=%s", cfg.ToolSurface)

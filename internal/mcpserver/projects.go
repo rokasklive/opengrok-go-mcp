@@ -87,6 +87,7 @@ func (s *Service) ListProjects(ctx context.Context, input ListProjectsInput) (Li
 		NextCursor:        nextCursor,
 		CatalogSource:     projectSourceLabel(s.cfg.ProjectSource),
 		CatalogIsSnapshot: true,
+		IndexUpdatedAt:    s.indexTime(ctx),
 	}, nil
 }
 
@@ -186,7 +187,7 @@ func (s *Service) ListFiles(ctx context.Context, input ListFilesInput) (ListFile
 			NumLines:    entry.NumLines,
 			Loc:         entry.Loc,
 			Size:        entry.Size,
-			Description: entry.Description,
+			Description: withoutEmails(entry.Description),
 			ResourceURI: fileLinks.ResourceURI,
 		}
 		if includeLinks {
@@ -318,7 +319,7 @@ func (s *Service) GetProjectOverview(ctx context.Context, input ProjectOverviewI
 			NumLines:    f.NumLines,
 			Loc:         f.Loc,
 			Size:        f.Size,
-			Description: f.Description,
+			Description: withoutEmails(f.Description),
 			ResourceURI: s.links.File(project, f.Path, 0).ResourceURI,
 		})
 	}
@@ -333,7 +334,7 @@ func (s *Service) GetProjectOverview(ctx context.Context, input ProjectOverviewI
 			NumLines:    d.NumLines,
 			Loc:         d.Loc,
 			Size:        d.Size,
-			Description: d.Description,
+			Description: withoutEmails(d.Description),
 			ResourceURI: s.links.File(project, d.Path, 0).ResourceURI,
 		})
 	}

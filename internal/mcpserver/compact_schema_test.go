@@ -143,7 +143,9 @@ func TestCompactSymbolsSchemaDeclaresSymbolRequired(t *testing.T) {
 }
 
 func TestCompactReadSchemaPreservesFieldDescriptions(t *testing.T) {
-	schema, err := compactReadSchema()
+	cfg := testConfig()
+	cfg.Capabilities = allCapabilities()
+	schema, err := compactReadSchema(cfg)
 	if err != nil {
 		t.Fatalf("compactReadSchema: %v", err)
 	}
@@ -201,7 +203,9 @@ func TestCompactSearchSchemaPreservesFullFieldDescriptions(t *testing.T) {
 }
 
 func TestCompactReadSchemaRequiresLineNumberForContext(t *testing.T) {
-	schema, err := compactReadSchema()
+	cfg := testConfig()
+	cfg.Capabilities = allCapabilities()
+	schema, err := compactReadSchema(cfg)
 	if err != nil {
 		t.Fatalf("compactReadSchema: %v", err)
 	}

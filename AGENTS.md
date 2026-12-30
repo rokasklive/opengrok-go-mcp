@@ -45,5 +45,8 @@ go test -race -count=1 ./...
 git diff --check
 ```
 
-For non-trivial agent-facing changes, give a fresh subagent a realistic task
-with minimal context and fix what confuses it.
+Before opening any PR, always run a fresh subagent with the built binary against
+the Bubbles Lab OpenGrok instance: give it a realistic task and minimal context,
+then fix what confuses it. Ask the maintainer for the address if you do not have
+it. Never put the address, or source code and responses from that server, in this
+repository, issues or PRs. If you cannot reach it, say so in the PR.

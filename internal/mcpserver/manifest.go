@@ -102,6 +102,8 @@ func fullToolCapabilities(cfg config.Config) []config.ToolCapability {
 		{"list_files", cfg.Capabilities.ListFiles, "List files in a project path."},
 		{"get_project_overview", cfg.Capabilities.ListFiles, "Project scale and language breakdown."},
 		{"read_file", cfg.Capabilities.GetFileContext, "Read file content with pagination."},
+		{"get_file_outline", cfg.Capabilities.FileOutline, "Names, kinds, signatures and lines of what a file defines."},
+		{"get_file_history", cfg.Capabilities.FileHistory, "Commits that changed a file or directory."},
 		{"get_file_context", cfg.Capabilities.GetFileContext, "Read a line window in a file."},
 	}
 	out := make([]config.ToolCapability, 0, len(specs))
@@ -156,6 +158,18 @@ func gatedCapabilities(cfg config.Config) []config.GatedCapability {
 			enabled:     cfg.Capabilities.GetFileContext,
 			reason:      "PROBE_FAILED",
 			remediation: "Set OPENGROK_MCP_PROBE_FILE to a readable project/path and restart, or fix raw-file access.",
+		},
+		{
+			name:        "FileOutline",
+			enabled:     cfg.Capabilities.FileOutline,
+			reason:      "PROBE_FAILED",
+			remediation: "Verify access to OpenGrok /file/defs. Set OPENGROK_MCP_API_TOKEN if auth is required, or OPENGROK_MCP_PROBE_FILE to an indexed project/path if the checked file no longer exists, and restart.",
+		},
+		{
+			name:        "FileHistory",
+			enabled:     cfg.Capabilities.FileHistory,
+			reason:      "PROBE_FAILED",
+			remediation: "Verify access to OpenGrok /history. Set OPENGROK_MCP_API_TOKEN if auth is required, or OPENGROK_MCP_PROBE_FILE to an indexed project/path if the checked file no longer exists, and restart.",
 		},
 		{
 			name:        "ListFiles",

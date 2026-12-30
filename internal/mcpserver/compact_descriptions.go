@@ -19,7 +19,7 @@ const (
 
 var compactOperationBlurbs = map[string]map[string]string{
 	"opengrok_projects": {
-		"list":     "operation=list returns indexed projects (paginated; pass next_cursor)",
+		"list":     "operation=list returns indexed projects (paginated; pass next_cursor) and index_updated_at, when OpenGrok last updated its index (the whole server, not each project)",
 		"files":    "operation=files lists files under an optional path in a project (paginated; pass next_cursor)",
 		"overview": "operation=overview returns language breakdown, file/directory counts, and top-level entries — use for \"what languages does project X use?\"",
 	},
@@ -32,13 +32,15 @@ var compactOperationBlurbs = map[string]map[string]string{
 	"opengrok_symbols": {
 		"definitions":     "operation=definitions finds symbol definitions; symbol required",
 		"references":      "operation=references finds symbol references; symbol required",
-		"find":            "operation=find returns a definition with surrounding context plus references in one call; symbol required. " + staleCitationHint,
+		"find":            "operation=find returns the first definition with surrounding context plus references in one call, and where other definitions are; symbol required. " + staleCitationHint,
 		"implementations": "operation=implementations finds candidate implementations (best-effort — OpenGrok has no semantic implementation map); symbol required",
 		"cross_project":   "operation=cross_project finds references across projects, grouped by project; symbol required",
 		"list":            "operation=list lists the name, kind and line of definitions in a path; optional path_prefix, kind (page-local — heed warning; differs by language: a Go method is a func), file_type; set include_snippets=false for broad sweeps",
 	},
 	"opengrok_read": {
 		"file":    "operation=file returns full file content (paginated via next_cursor when truncated; total_lines always returned); file_path required",
+		"outline": "operation=outline lists what a file defines (name, kind, signature, line) — use it before reading a long file, to read only the lines you need; optional kind; file_path required",
+		"history": "operation=history lists the commits that changed a file or directory, or the whole project without file_path, newest first (paginated; pass next_cursor); to search commit messages use opengrok_search with mode=history",
 		"context": "operation=context returns a line window around line_number (tune with before/after); file_path and line_number required",
 	},
 }
@@ -89,18 +91,24 @@ func compactSymbolsDescription(cfg config.Config) string {
 }
 
 func compactReadDescription(cfg config.Config) string {
+	content := ""
+	if cfg.Capabilities.GetFileContext {
+		content = joinDescriptionParts(
+			"Use project + file_path (and line_number for context) from a prior search/symbol result",
+			"No offset/limit params: page a truncated file (truncated=true) with cursor from next_cursor; for a slice use operation=context with line_number + before/after",
+			"Do not WebFetch display_url/raw_url — this tool sends configured auth and falls back to /raw",
+			"Surface citation.markdown (a ready [path:line](url) link) as a clickable citation when you answer about the file",
+		)
+	}
 	return joinDescriptionParts(
 		compactReadLead(cfg),
 		compactClaimSlot("Nature", natureClaimID),
 		strings.Join(operationBlurbsForTool("opengrok_read", compactReadOperations(cfg)), ". "),
 		compactClaimSlot("Supported", defaultProjectClaimID),
-		compactReadExample(),
+		compactReadExample(cfg),
 		compactDefaultProjectSlot(cfg),
 		compactEconomyHint,
-		"Use project + file_path (and line_number for context) from a prior search/symbol result",
-		"No offset/limit params: page a truncated file (truncated=true) with cursor from next_cursor; for a slice use operation=context with line_number + before/after",
-		"Do not WebFetch display_url/raw_url — this tool sends configured auth and falls back to /raw",
-		"Surface citation.markdown (a ready [path:line](url) link) as a clickable citation when you answer about the file",
+		content,
 		compactCapabilitiesSlot(),
 	)
 }
@@ -156,8 +164,12 @@ func compactProjectsExample(cfg config.Config) string {
 
 // compactReadExample renders a copy-pasteable example call valid for the
 // opengrok_read schema; omitting project demonstrates default-project resolution.
-func compactReadExample() string {
-	return `Example: {"operation":"file","file_path":"src/Engine.swift"}`
+func compactReadExample(cfg config.Config) string {
+	operations := compactReadOperations(cfg)
+	if len(operations) == 0 {
+		return ""
+	}
+	return `Example: {"operation":"` + operations[0] + `","file_path":"src/Engine.swift"}`
 }
 
 func operationEnabled(operations []string, operation string) bool {
@@ -177,7 +189,7 @@ func compactDefaultProjectSlot(cfg config.Config) string {
 }
 
 func compactCapabilitiesSlot() string {
-	return "More: opengrok://capabilities carries the full syntax catalog and edge conditions"
+	return "More: the resource opengrok://capabilities lists the enabled operations, and why others are off"
 }
 
 func mustClaim(id string) Claim {

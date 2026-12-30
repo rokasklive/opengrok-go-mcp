@@ -5,6 +5,7 @@ package mcpserver
 import (
 	"context"
 	"slices"
+	"time"
 
 	"github.com/rokasklive/opengrok-go-mcp/internal/cache"
 	"github.com/rokasklive/opengrok-go-mcp/internal/opengrok"
@@ -90,10 +91,17 @@ func (c *CachingBackend) Search(ctx context.Context, req opengrok.SearchRequest)
 	return c.backend.Search(ctx, req)
 }
 
+type freshContentKey struct{}
+
+// withFreshContent makes FileContent skip the cached content and replace it.
+func withFreshContent(ctx context.Context) context.Context {
+	return context.WithValue(ctx, freshContentKey{}, true)
+}
+
 // FileContent returns file content, caching the result.
 func (c *CachingBackend) FileContent(ctx context.Context, project string, filePath string) (string, error) {
 	key := "content:" + project + "\x00" + filePath
-	if val, ok := c.cache.Get(key); ok {
+	if val, ok := c.cache.Get(key); ok && ctx.Value(freshContentKey{}) == nil {
 		if content, ok := val.(string); ok {
 			return content, nil
 		}
@@ -126,6 +134,22 @@ func (c *CachingBackend) FileDefinitions(ctx context.Context, project string, fi
 	c.cache.Set(key, slices.Clone(definitions))
 	c.checkEviction()
 	return definitions, nil
+}
+
+// Annotation is not cached: a large file has an entry with the commit text for
+// every line, and few reads ask for it.
+func (c *CachingBackend) Annotation(ctx context.Context, project string, filePath string) ([]opengrok.AnnotatedLine, error) {
+	return c.backend.Annotation(ctx, project, filePath)
+}
+
+// History is not cached, because each page is a small request of its own.
+func (c *CachingBackend) History(ctx context.Context, project string, filePath string, start int, limit int) (opengrok.History, error) {
+	return c.backend.History(ctx, project, filePath, start, limit)
+}
+
+// IndexTime is cached by the service, also when this cache is off.
+func (c *CachingBackend) IndexTime(ctx context.Context) (time.Time, error) {
+	return c.backend.IndexTime(ctx)
 }
 
 func cloneStrings(values []string) []string {

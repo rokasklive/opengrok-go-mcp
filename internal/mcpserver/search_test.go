@@ -508,9 +508,9 @@ func TestFindSymbolAndReferencesPaginatesReferencesOnly(t *testing.T) {
 		limit  int
 		offset int
 	}{
-		{mode: opengrok.ModeDefinition, limit: 20, offset: 0},
+		{mode: opengrok.ModeDefinition, limit: 100, offset: 0},
 		{mode: opengrok.ModeReference, limit: 7, offset: 0},
-		{mode: opengrok.ModeDefinition, limit: 20, offset: 0},
+		{mode: opengrok.ModeDefinition, limit: 100, offset: 0},
 		{mode: opengrok.ModeReference, limit: 7, offset: 7},
 	}
 	if len(backend.searchRequests) != len(want) {

@@ -1,0 +1,23 @@
+{
+  "entries": [
+    {
+      "revision": "907934d86f301edd4ba7ab5d6b6cff85afe9cc61",
+      "date": 1767348000000,
+      "author": "Bo Example <bo@example.com>",
+      "tags": null,
+      "message": "Limit query results\n\nCo-Authored-By: Ada Example <ada@example.com>",
+      "files": []
+    },
+    {
+      "revision": "34b16ea90be2e4492ddef4f7470d1ea48a9f2cc5",
+      "date": 1767261600000,
+      "author": "Ada Example <ada@example.com>",
+      "tags": null,
+      "message": "Add the billing platform",
+      "files": []
+    }
+  ],
+  "start": 0,
+  "count": 10,
+  "total": 2
+}

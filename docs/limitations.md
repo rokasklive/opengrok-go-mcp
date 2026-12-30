@@ -25,6 +25,9 @@ change before a stable release.
   cannot page beyond that cap. The entries of a directory with more are only
   partly reachable; list its subdirectories by `path`, or use a path search.
 
+- **`.git` is left out of listings.** OpenGrok lists this directory but does not index it, so
+  `list_files` and `get_project_overview` skip it.
+
 - **Project overviews of large projects are partial.** OpenGrok lists one directory per
   request, so `get_project_overview` reads at most 200 directories below the root, for at
   most 5 seconds. `OPENGROK_MCP_CONTEXT_FETCH_CONCURRENCY` sets how many it reads at once.
@@ -46,6 +49,15 @@ change before a stable release.
   `OPENGROK_MCP_CONTEXT_FETCH_CONCURRENCY` sets how many are read at once. If it fails,
   symbols have no `name`, functions with parameters are listed as `argument`, and a warning
   says so.
+
+- **The index time covers the whole server.** `index_updated_at`, in the project list and in
+  `opengrok://capabilities`, is when OpenGrok last finished indexing. It does not say when a
+  single project was last updated or whether its source was fetched before that. It can be a
+  minute old, and is missing if OpenGrok does not report it.
+
+- **Blame can be slow or missing.** OpenGrok computes it from the repository for the whole
+  file. `include_annotations` waits at most 5 seconds and is not cached, so each page of a
+  long file asks again. Without blame, the read returns the content and a warning.
 
 - **`search_implementations` is best-effort.** OpenGrok does not expose
   language-semantic implementation relationships. This operation returns

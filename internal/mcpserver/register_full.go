@@ -91,7 +91,7 @@ func registerFullTools(server *mcp.Server, coercer *scalarCoercer, service *Serv
 		addTool(server, coercer, &mcp.Tool{
 			Name: "find_symbol_and_references",
 			Description: joinDescriptionParts(
-				"Find a symbol's definition and its paginated references in a single call. Pass a bare symbol name such as PaymentProcessor.",
+				"Find a symbol's first definition and its paginated references in a single call, and where other definitions are. Pass a bare symbol name such as PaymentProcessor.",
 				staleCitationHint+".",
 				compactClaimSlot("Nature", natureClaimID),
 				compactClaimSlot("Unsupported and pitfalls", "inheritance", "call-graph"),
@@ -125,6 +125,28 @@ func registerFullTools(server *mcp.Server, coercer *scalarCoercer, service *Serv
 			),
 			Annotations: readOnlyToolAnnotations,
 		}, readFile)
+	}
+
+	if cfg.Capabilities.FileOutline {
+		addTool(server, coercer, &mcp.Tool{
+			Name:        "get_file_outline",
+			Description: "List what one file defines: the name, kind, signature and line of each class, function, field and so on, in source order. Use it before reading a long file, then read the lines you need. Kinds come from ctags and differ by language: a Go method is a func. Function parameters are left out unless kind=argument.",
+			Annotations: readOnlyToolAnnotations,
+		}, func(ctx context.Context, req *mcp.CallToolRequest, input FileOutlineInput) (*mcp.CallToolResult, FileOutlineOutput, error) {
+			output, err := service.GetFileOutline(ctx, input)
+			return nil, output, err
+		})
+	}
+
+	if cfg.Capabilities.FileHistory {
+		addTool(server, coercer, &mcp.Tool{
+			Name:        "get_file_history",
+			Description: "List the commits that changed one file or directory, or the whole project if file_path is omitted, newest first: revision, date, author and message. Use it to learn what changed, when and by whom. To search commit messages across a project, use a code search with mode=history. For the commit behind a single line, read the file with include_annotations=true.",
+			Annotations: readOnlyToolAnnotations,
+		}, func(ctx context.Context, req *mcp.CallToolRequest, input FileHistoryInput) (*mcp.CallToolResult, FileHistoryOutput, error) {
+			output, err := service.GetFileHistory(ctx, input)
+			return nil, output, err
+		})
 	}
 
 	if cfg.Capabilities.ListSymbols {

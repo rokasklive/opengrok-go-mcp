@@ -1,0 +1,158 @@
+// SPDX-License-Identifier: Apache-2.0
+
+package mcpserver
+
+import (
+	"context"
+	"fmt"
+	"maps"
+	"path"
+	"slices"
+	"strings"
+
+	"github.com/rokasklive/opengrok-go-mcp/internal/cursor"
+	"github.com/rokasklive/opengrok-go-mcp/internal/opengrok"
+)
+
+const (
+	outlinePageSize    = 100
+	outlinePageSizeMax = 500
+)
+
+type FileOutlineInput struct {
+	Project  string  `json:"project,omitempty" jsonschema:"optional OpenGrok project override; omit unless the user explicitly names an OpenGrok project"`
+	FilePath string  `json:"file_path" jsonschema:"REQUIRED. Project-relative file path, e.g. a search result's file_path"`
+	Kind     string  `json:"kind,omitempty" jsonschema:"optional ctags kind filter, e.g. class, func, method; differs by language: a Go method is a func; func and function match each other"`
+	PageSize int     `json:"page_size,omitempty" jsonschema:"optional maximum entries per page, up to 500; default 100"`
+	Cursor   *string `json:"cursor,omitempty" jsonschema:"optional pagination cursor from a previous response's next_cursor; repeat file_path and kind"`
+}
+
+type OutlineItem struct {
+	Name       string `json:"name"`
+	Kind       string `json:"kind"`
+	Signature  string `json:"signature,omitempty"`
+	LineNumber int    `json:"line_number"`
+}
+
+type FileOutlineOutput struct {
+	Project     string        `json:"project"`
+	FilePath    string        `json:"file_path"`
+	Definitions []OutlineItem `json:"definitions"`
+	Pagination
+	Truncated   bool     `json:"truncated"`
+	Citation    Citation `json:"citation"`
+	ResourceURI string   `json:"resource_uri"`
+	WarningFields
+}
+
+// GetFileOutline lists the definitions of one file.
+func (s *Service) GetFileOutline(ctx context.Context, input FileOutlineInput) (FileOutlineOutput, error) {
+	projects, err := s.resolveProjects(input.Project, nil, false)
+	if err != nil {
+		return FileOutlineOutput{}, err
+	}
+	project := projects[0]
+	filePath, err := requiredFilePath(input.FilePath)
+	if err != nil {
+		return FileOutlineOutput{}, err
+	}
+	cursorKey := "outline:" + input.Kind + ":" + filePath
+	offset, pageSize, err := pageOf(input.Cursor, project, cursorKey, input.PageSize, outlinePageSize, outlinePageSizeMax)
+	if err != nil {
+		return FileOutlineOutput{}, err
+	}
+
+	all, err := s.backend.FileDefinitions(ctx, project, filePath)
+	if err != nil {
+		return FileOutlineOutput{}, mapFileContentError(err)
+	}
+	definitions := slices.DeleteFunc(slices.Clone(all), func(d opengrok.Definition) bool {
+		if input.Kind == "" {
+			return d.Type == "argument"
+		}
+		return !sameKind(d.Type, input.Kind)
+	})
+
+	total := len(definitions)
+	start := min(offset, total)
+	page := definitions[start:min(start+pageSize, total)]
+	items := make([]OutlineItem, 0, len(page))
+	for _, d := range page {
+		item := OutlineItem{Name: d.Symbol, Kind: d.Type, LineNumber: d.Line}
+		// OpenGrok 1.14.14 has the owning type here for fields and Go methods.
+		if strings.HasPrefix(d.Signature, "(") {
+			item.Signature = d.Signature
+		}
+		items = append(items, item)
+	}
+	nextCursor, err := nextPage(project, cursorKey, start+len(page), pageSize, total)
+	if err != nil {
+		return FileOutlineOutput{}, err
+	}
+
+	warnings := newWarningSet()
+	if nextCursor != nil {
+		warnings.add(warnOutlineTruncated, fmt.Sprintf(
+			"This page has %d of %d definitions. Pass next_cursor for more, or set kind to narrow.", len(page), total))
+	}
+	if total == 0 {
+		message := "OpenGrok has no definitions for this file. ctags may not support its language."
+		if len(all) > 0 {
+			kinds := map[string]bool{}
+			for _, d := range all {
+				kind, _, _ := strings.Cut(d.Type, " in ")
+				kinds[kind] = true
+			}
+			message = fmt.Sprintf("Nothing to list, but the file has definitions of kind %s. Set kind to one of them.",
+				strings.Join(slices.Sorted(maps.Keys(kinds)), ", "))
+		}
+		warnings.add(warnNoDefinitionFound, message)
+	}
+	fileLinks := s.links.File(project, filePath, 0)
+	return FileOutlineOutput{
+		Project:       project,
+		FilePath:      filePath,
+		Definitions:   items,
+		Pagination:    newPagination(start, pageSize, total, len(items), nextCursor),
+		Truncated:     nextCursor != nil,
+		Citation:      citation(path.Base(filePath), fileLinks.DisplayURL, 0),
+		ResourceURI:   fileLinks.ResourceURI,
+		WarningFields: warnings.fields(),
+	}, nil
+}
+
+func requiredFilePath(filePath string) (string, error) {
+	filePath = strings.Trim(filePath, "/")
+	if filePath == "" {
+		return "", &Error{Code: codeInvalidFilePath, Message: "file_path is required.", Suggestion: "Pass a path relative to the project root, as a search returned it."}
+	}
+	return filePath, nil
+}
+
+// pageOf returns the offset and size of the requested page. key ties a cursor
+// to the operation and its arguments.
+func pageOf(value *string, project, key string, requested, defaultSize, maxSize int) (offset, size int, err error) {
+	if value != nil && *value != "" {
+		state, err := cursor.DecodeFileList(*value)
+		if err != nil || state.Project != project || state.Path != key {
+			return 0, 0, invalidCursorError()
+		}
+		return state.Offset, min(state.PageSize, maxSize), nil
+	}
+	if requested <= 0 {
+		requested = defaultSize
+	}
+	return 0, min(requested, maxSize), nil
+}
+
+// nextPage returns the cursor for the page at offset, or nil after the last one.
+func nextPage(project, key string, offset, size, total int) (*string, error) {
+	if offset >= total {
+		return nil, nil
+	}
+	encoded, err := cursor.EncodeFileList(cursor.FileListState{Project: project, Path: key, Offset: offset, PageSize: size})
+	if err != nil {
+		return nil, fmt.Errorf("next page cursor: %w", err)
+	}
+	return &encoded, nil
+}

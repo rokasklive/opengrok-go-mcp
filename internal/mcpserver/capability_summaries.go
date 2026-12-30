@@ -87,7 +87,17 @@ func summarizeReadSummary(ops []string) string {
 	if len(ops) == 0 {
 		return "file read (no operations enabled)."
 	}
-	return "read a known file or line window."
+	parts := make([]string, 0, 3)
+	if hasOp(ops, "file") {
+		parts = append(parts, "read a known file or line window")
+	}
+	if hasOp(ops, "outline") {
+		parts = append(parts, "outline its definitions")
+	}
+	if hasOp(ops, "history") {
+		parts = append(parts, "list its commits")
+	}
+	return strings.Join(parts, "; ") + "."
 }
 
 func compactProjectsLead(cfg config.Config) string {

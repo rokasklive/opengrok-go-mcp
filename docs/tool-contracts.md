@@ -112,6 +112,45 @@ agent-success gate.
   this and `total_hits` are different units and need not agree. OpenGrok reports
   no global line count, so there is no global counterpart to this field.
 
+**`list_projects`** and `opengrok://capabilities` carry `index_updated_at` (RFC 3339, UTC):
+when OpenGrok last updated its index, for the whole server. It is fetched at most once a
+minute, never by a search, and left out if OpenGrok does not report it. Compare it with
+the date of a change to tell whether results can include it.
+
+**`get_file_outline`** (`opengrok_read` with `operation=outline`, `file.outline` in the
+gateway) lists what one file defines, in source order: `name`, `kind`, `signature` and
+`line_number`. `signature` is left out if OpenGrok has no parameters for it, as for Go methods in 1.14.14.
+`kind` filters as in `list_symbols`; without it, function parameters
+(`argument`) are left out. A page has 100 definitions by default and 500 at most;
+`truncated=true` comes with `OUTLINE_TRUNCATED` and `next_cursor`, and `total_hits` counts
+definitions. If nothing matches, `NO_DEFINITION_FOUND` names the kinds the file has. The
+operation is hidden if `/file/defs` failed a check at startup. The check uses
+`OPENGROK_MCP_PROBE_FILE`, or a file that a search returns.
+
+**`get_file_history`** (`opengrok_read` with `operation=history`, `file.history` in the
+gateway) lists the commits that changed a file or directory, or the whole project without
+`file_path`, newest first: `revision`,
+`date`, `author` and `message`. A page has 10 commits by default and 100 at most; pass
+`next_cursor` for more. Here `total_hits` counts commits. Messages are cut at 500
+characters with `COMMIT_MESSAGES_SHORTENED`. The email addresses of authors are
+removed, also from trailers such as `Co-Authored-By`; others in a message stay. `NO_HISTORY` means that OpenGrok has none for this path. The
+operation is hidden if `/history` failed the same check at startup.
+
+**File reads with `include_annotations=true`** also return `annotations`: for each revision
+its `lines` (such as `1-12,20`), `author`, `date` and the first line of the message as
+`summary`. They cover only the returned lines. The email addresses of authors
+are removed.
+`annotations_available` is true only if there are any. Blame takes one more request, for
+at most 5 seconds; if it fails or covers only some of the lines, the read succeeds with
+`ANNOTATIONS_UNAVAILABLE`. The content is then read again, not taken from the cache.
+
+**`find_symbol_and_references`** returns the first `definition` with its source.
+`definition_count` says how many there are, and `other_definitions` has the project, file,
+line, kind and snippet of up to 10 more. Only the first 100 matches are looked at; if OpenGrok has more, a warning says so.
+Parameters do not count as definitions. OpenGrok tags some methods as `argument` too, so the
+server checks such lines with the definitions of the file, one more request per file. If they
+cannot be read, the lines are left out with `SYMBOL_NAMES_UNAVAILABLE`.
+
 **Symbols from `list_symbols`** carry the `name`, `kind` and `line_number` of each
 definition. The search result has only one kind per line and no name, so the server reads
 the definitions of each file on the page from `/file/defs`: one request per file, for at
@@ -279,7 +318,12 @@ should be interpreted.
 | `HIGH_HIT_COUNT` | `total_hits` above advisory threshold |
 | `SORT_UNSUPPORTED` | OpenGrok did not sort a test search at startup; sorting needs 1.14.5 or later. With `sort=date` the results are in relevance order. With `sort=path` they are sorted only within each page. |
 | `KIND_FILTER_PAGE_LOCAL` | `list_symbols` kind filter applied page-locally |
-| `SYMBOL_NAMES_UNAVAILABLE` | Definitions of some files could not be read, so their lines in `list_symbols` have no `name` and may have the wrong `kind` |
+| `NO_HISTORY` | OpenGrok has no history for the path of a history request |
+| `COMMIT_MESSAGES_SHORTENED` | Commit messages longer than 500 characters were cut |
+| `OUTLINE_TRUNCATED` | A file outline has more definitions than the page; the rest follow via `next_cursor` |
+| `ANNOTATIONS_UNAVAILABLE` | A file read has no blame data, or only for some lines, because OpenGrok has no more, failed, or took longer than 5 seconds. The content is complete. |
+| `AMBIGUOUS_SYMBOL` | `find_symbol_and_references` found several definitions and returned the first; the others are in `other_definitions` |
+| `SYMBOL_NAMES_UNAVAILABLE` | Definitions of some files could not be read, so their lines in `list_symbols` have no `name` and may have the wrong `kind`, or `find_symbol_and_references` may miss a definition |
 | `LARGE_SYMBOL_LIST` | Large definition set; narrowing advised |
 | `FILE_LIST_TRUNCATED` | A listing hit the 5,000-entry `/list` cap, or a project overview did not read every directory or left out top-level entries |
 | `FILE_READ_FAILED` | A compound read keeps the indexed hit without a source window. The warning counts unreadable files once each. If phrase lookup failed, the hit keeps `line_number` 0. |
@@ -464,7 +508,7 @@ omitted from both schema enum and tool description):
 | `opengrok_projects` | `list`, `files`, `overview` |
 | `opengrok_search` | `code`, `read` |
 | `opengrok_symbols` | `definitions`, `references`, `find`, `implementations`, `cross_project`, `list` |
-| `opengrok_read` | `file`, `context` |
+| `opengrok_read` | `file`, `context`, `outline`, `history` |
 
 **Deliberate full-only divergence:** memory tools (`memory_*`) are not registered
 on compact (stdio-only on full). This is the single intentional capability gap
@@ -491,6 +535,10 @@ Examples:
 - If `OPENGROK_MCP_PROBE_FILE` is not configured, the server uses a configured
   web fallback URL to establish the capability; actual failures surface on the
   first real read.
+- The outline and history operations are checked on their own. Rejected credentials there
+  do not stop search. They do stop the other optional requests until a restart (blame, the
+  index time and symbol names), because each rejection can count as a failed login. If the checked file no longer exists they are hidden too; set
+  `OPENGROK_MCP_PROBE_FILE` to a file that does.
 - Gateway mode (`OPENGROK_MCP_TOOL_SURFACE=gateway`) is experimental; its
   manifest and operation names may change before 1.0.
 

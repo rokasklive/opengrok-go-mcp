@@ -14,6 +14,8 @@ type CapabilityReport struct {
 	Tools            []ToolCapability   `json:"tools"`
 	Gated            []GatedCapability  `json:"gated"`
 	ProjectCatalog   ProjectCatalogMeta `json:"project_catalog"`
+	// IndexUpdatedAt is when OpenGrok last updated its index, for the whole server.
+	IndexUpdatedAt string `json:"index_updated_at,omitempty"`
 }
 
 // ToolCapability describes one registered MCP tool and its enabled operations.

@@ -8,6 +8,14 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- `opengrok_read` with `operation=outline` (`get_file_outline`, `file.outline` in the
+  gateway) lists the name, kind, signature and line of what a file defines, 100 per page
+  (#71).
+- `opengrok_read` with `operation=history` (`get_file_history`, `file.history` in the
+  gateway) lists the commits that changed a file, a directory or the project, 10 per page, without email
+  addresses (#72).
+- The project list and `opengrok://capabilities` say when OpenGrok last updated its index, in
+  `index_updated_at`. It covers the whole server, not a single project (#73).
 - `opengrok-go-mcp setup <address>` tests the connection and login, lists the projects and
   saves the address, default project, certificate and TLS settings in
   `~/.config/opengrok-go-mcp/config.json`, which the server then reads in every MCP client.
@@ -106,11 +114,26 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `top_files`, which were always empty, are filled in. Slashes around the requested path
   are ignored, and one that leaves the project fails with `INVALID_FILE_PATH` (#67).
 
+- `include_annotations=true` returns blame data: the revision, author, date and summary for
+  the returned lines, grouped by revision and without email addresses. Before, it returned
+  none and still set `annotations_available`. If OpenGrok has none or takes longer than 5
+  seconds, the read succeeds with the warning `ANNOTATIONS_UNAVAILABLE` (#69).
+- Finding a symbol with its references says when there are several definitions: it adds
+  `definition_count`, up to 10 `other_definitions` and the warning `AMBIGUOUS_SYMBOL`.
+  Before, it returned the first and did not mention the rest. Parameters no longer count
+  as definitions (#65).
 - Listing symbols returns the `name` of each symbol, and `kind=func` finds functions with
   parameters, which were listed as `argument`. `func` and `function` match each other, and
   `method` matches OpenGrok's `method in Engine`. This takes one more request to OpenGrok
   per file on the page, unless `symbol` is a plain name. If definitions cannot be read, the
   new warning `SYMBOL_NAMES_UNAVAILABLE` says so (#64).
+- File listings and the project overview no longer include the email address of the last
+  commit's author.
+- An operation that is off fails with one clear message that says how to enable it, and the
+  compact tool descriptions say what `opengrok://capabilities` really contains.
+- File listings and the project overview leave out the `.git` directory, which OpenGrok lists
+  but does not index. The overview of a git project spent its requests on it and called
+  itself incomplete.
 - The project overview counts the files, directories and languages of the whole project,
   not only of its root directory. It reads up to 200 directories, for at most 5 seconds,
   which means one request to OpenGrok for each; beyond that the counts are minimums, with

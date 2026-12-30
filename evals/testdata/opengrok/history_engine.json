@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "revision": "34b16ea90be2e4492ddef4f7470d1ea48a9f2cc5",
+      "date": 1767261600000,
+      "author": "Ada Example <ada@example.com>",
+      "tags": null,
+      "message": "Add the billing platform",
+      "files": []
+    }
+  ],
+  "start": 0,
+  "count": 1,
+  "total": 1
+}

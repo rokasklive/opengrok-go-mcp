@@ -866,13 +866,13 @@ func TestListFilesSendsRequestAndDecodesEntries(t *testing.T) {
 		t.Fatalf("ListFiles() error = %v, want nil", err)
 	}
 	if len(root) != 3 {
-		t.Fatalf("len(root) = %d, want 3", len(root))
+		t.Fatalf("len(root) = %d, want 3 without .git", len(root))
 	}
 	if dir := root[1]; dir.Path != "src" || !dir.IsDirectory || dir.Size != nil {
 		t.Errorf("directory = %+v", dir)
 	}
 	size := int64(85)
-	readme := FileEntry{Path: "README.md", NumLines: 4, Loc: 2, Date: 1767225600000, Size: &size}
+	readme := FileEntry{Path: "README.md", NumLines: 4, Loc: 2, Date: 1767261600000, Size: &size, Description: root[2].Description}
 	if !reflect.DeepEqual(root[2], readme) {
 		t.Errorf("file = %+v, want %+v", root[2], readme)
 	}
@@ -1395,18 +1395,89 @@ func TestFileDefinitions(t *testing.T) {
 			t.Errorf("request = %s", r.URL)
 		}
 		fmt.Fprint(w, `[{"symbol":"text","type":"argument","line":17,"lineStart":11},
-			{"symbol":"Parse","type":"func","line":17,"lineStart":5,"namespace":null},
-			{"symbol":"query","type":"package","line":3,"lineStart":8}]`)
+			{"symbol":"Parse","type":"func","signature":"(text string)","line":17,"lineStart":5,"namespace":null},
+			{"symbol":"query","type":"package","signature":null,"line":3,"lineStart":8}]`)
 	}))
 	defer server.Close()
 	client := NewClient(server.URL, server.Client())
 
 	got, err := client.FileDefinitions(context.Background(), "platform", "src/a b.go")
-	want := []Definition{{"query", "package", 3, 8}, {"Parse", "func", 17, 5}, {"text", "argument", 17, 11}}
+	want := []Definition{{"query", "package", "", 3, 8}, {"Parse", "func", "(text string)", 17, 5}, {"text", "argument", "", 17, 11}}
 	if err != nil || !slices.Equal(got, want) {
 		t.Errorf("FileDefinitions() = %+v, %v, want %+v", got, err, want)
 	}
 	if _, err := client.FileDefinitions(context.Background(), "platform", "../secret"); !errors.Is(err, ErrInvalidFilePath) {
 		t.Errorf("error = %v, want ErrInvalidFilePath", err)
+	}
+}
+
+func TestAnnotation(t *testing.T) {
+	status, body := 200, `[{"revision":"a","author":"Ada","description":"changeset: a","version":"1/1"}]`
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/annotation" || r.URL.Query().Get("path") != "platform/src/a.go" {
+			t.Errorf("request = %s", r.URL)
+		}
+		w.WriteHeader(status)
+		fmt.Fprint(w, body)
+	}))
+	defer server.Close()
+	client := NewClient(server.URL, server.Client())
+
+	got, err := client.Annotation(context.Background(), "platform", "src/a.go")
+	if err != nil || !slices.Equal(got, []AnnotatedLine{{"a", "Ada", "changeset: a"}}) {
+		t.Errorf("Annotation() = %+v, %v", got, err)
+	}
+	status, body = http.StatusNoContent, ""
+	if got, err := client.Annotation(context.Background(), "platform", "src/a.go"); err != nil || len(got) != 0 {
+		t.Errorf("Annotation() = %+v, %v, want nothing for 204", got, err)
+	}
+	if _, err := client.Annotation(context.Background(), "platform", "../a"); !errors.Is(err, ErrInvalidFilePath) {
+		t.Errorf("error = %v, want ErrInvalidFilePath", err)
+	}
+}
+
+func TestHistory(t *testing.T) {
+	status, body := 200, `{"entries":[{"revision":"a","date":1000,"author":"Ada","tags":null,"message":"m","files":[]}],"start":5,"count":2,"total":6}`
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if got := r.URL.Path + "?" + r.URL.RawQuery; got != "/history?max=2&path=platform%2Fsrc%2Fa.go&start=5&withFiles=false" {
+			t.Errorf("request = %s", got)
+		}
+		w.WriteHeader(status)
+		fmt.Fprint(w, body)
+	}))
+	defer server.Close()
+	client := NewClient(server.URL, server.Client())
+
+	got, err := client.History(context.Background(), "platform", "src/a.go", 5, 2)
+	if err != nil || got.Total != 6 || !slices.Equal(got.Entries, []HistoryEntry{{"a", 1000, "Ada", "m"}}) {
+		t.Errorf("History() = %+v, %v", got, err)
+	}
+	status, body = http.StatusNoContent, ""
+	if got, err := client.History(context.Background(), "platform", "src/a.go", 5, 2); err != nil || got.Total != 0 {
+		t.Errorf("History() = %+v, %v, want nothing for 204", got, err)
+	}
+	if _, err := client.History(context.Background(), "platform", "../a", 5, 2); !errors.Is(err, ErrInvalidFilePath) {
+		t.Errorf("error = %v, want ErrInvalidFilePath", err)
+	}
+}
+
+func TestIndexTime(t *testing.T) {
+	body := `"2026-12-30T17:11:19.193+00:00"`
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/system/indextime" {
+			t.Errorf("request = %s", r.URL)
+		}
+		fmt.Fprint(w, body)
+	}))
+	defer server.Close()
+	client := NewClient(server.URL, server.Client())
+
+	got, err := client.IndexTime(context.Background())
+	if want := time.Date(2026, 12, 30, 17, 11, 19, 193e6, time.UTC); err != nil || !got.Equal(want) {
+		t.Errorf("IndexTime() = %v, %v, want %v", got, err, want)
+	}
+	body = "<html>"
+	if _, err := client.IndexTime(context.Background()); err == nil {
+		t.Error("IndexTime() error = nil for a page that is not JSON")
 	}
 }

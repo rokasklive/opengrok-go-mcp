@@ -76,21 +76,65 @@ func TestRealOpenGrokResponses(t *testing.T) {
 			},
 		},
 		{
-			name:  "find reports other definitions",
-			issue: 65,
-			tool:  "find_symbol_and_references",
-			args:  map[string]any{"symbol": "Error"},
+			name: "project list has the index time",
+			tool: "list_projects",
+			args: map[string]any{"project": nil},
 			check: func(out map[string]any) error {
-				if warnings, _ := out["warnings"].([]any); len(warnings) == 0 {
-					return fmt.Errorf("Error has 2 definitions, but there is no warning")
+				return equal("index_updated_at", []string{fmt.Sprint(out["index_updated_at"])}, "2026-01-03T10:00:00Z")
+			},
+		},
+		{
+			name: "history has the commits of a file",
+			tool: "get_file_history",
+			args: map[string]any{"file_path": "src/query.go"},
+			check: func(out map[string]any) error {
+				if err := equal("messages", column(out, "commits", "message"),
+					"Limit query results\n\nCo-Authored-By: Ada Example", "Add the billing platform"); err != nil {
+					return err
 				}
-				return nil
+				return equal("authors", column(out, "commits", "author"), "Bo Example", "Ada Example")
+			},
+		},
+		{
+			name: "annotations are grouped by revision",
+			tool: "get_file_context",
+			args: map[string]any{"file_path": "src/query.go", "line_number": 20, "before": 5, "after": 5, "include_annotations": true},
+			check: func(out map[string]any) error {
+				if err := equal("lines", column(out, "annotations", "lines"), "15-21", "22-25"); err != nil {
+					return err
+				}
+				if err := equal("dates", column(out, "annotations", "date"), "2026-01-01", "2026-01-02"); err != nil {
+					return err
+				}
+				return equal("summaries", column(out, "annotations", "summary"), "Add the billing platform", "Limit query results")
+			},
+		},
+		{
+			name: "outline lists what a file defines",
+			tool: "get_file_outline",
+			args: map[string]any{"file_path": "src/Engine.java"},
+			check: func(out map[string]any) error {
+				return equal("names", column(out, "definitions", "name"), "com.example.platform", "Engine", "config", "Engine", "run")
+			},
+		},
+		{
+			name: "find reports other definitions",
+			tool: "find_symbol_and_references",
+			args: map[string]any{"symbol": "Error"},
+			check: func(out map[string]any) error {
+				if err := equal("other lines", column(out, "other_definitions", "line_number"), "13"); err != nil {
+					return err
+				}
+				return equal("warnings", column(out, "warnings", "code"), "AMBIGUOUS_SYMBOL")
 			},
 		},
 		{
 			name: "root listing has project-relative paths",
 			tool: "list_files",
 			check: func(out map[string]any) error {
+				if text := fmt.Sprint(out); strings.Contains(text, "@") || !strings.Contains(text, "Ada Example") {
+					return fmt.Errorf("listing = %s, want the author of the last commit without an email address", text)
+				}
 				return equal("paths", column(out, "files", "path"), "docs", "src", "README.md")
 			},
 		},
@@ -142,6 +186,9 @@ func TestRealOpenGrokResponses(t *testing.T) {
 			args := map[string]any{"project": "platform"}
 			for name, value := range tt.args {
 				args[name] = value
+				if value == nil {
+					delete(args, name)
+				}
 			}
 			result, err := h.Session().CallTool(ctx, &mcp.CallToolParams{Name: tt.tool, Arguments: args})
 			if err != nil {
