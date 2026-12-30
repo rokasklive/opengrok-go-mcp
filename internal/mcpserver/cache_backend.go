@@ -128,6 +128,12 @@ func (c *CachingBackend) FileDefinitions(ctx context.Context, project string, fi
 	return definitions, nil
 }
 
+// Annotation is not cached: a large file has an entry with the commit text for
+// every line, and few reads ask for it.
+func (c *CachingBackend) Annotation(ctx context.Context, project string, filePath string) ([]opengrok.AnnotatedLine, error) {
+	return c.backend.Annotation(ctx, project, filePath)
+}
+
 func cloneStrings(values []string) []string {
 	return append([]string{}, values...)
 }

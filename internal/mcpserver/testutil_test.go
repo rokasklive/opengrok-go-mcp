@@ -35,6 +35,10 @@ type fakeBackend struct {
 	defsCallCount atomic.Int64
 	defsBlock     bool // wait for the deadline
 
+	annotation      []opengrok.AnnotatedLine
+	annotationErr   error
+	annotationBlock bool // wait for the deadline
+
 	fileEntries       []opengrok.FileEntry
 	fileListProject   string
 	fileListPath      string
@@ -81,6 +85,14 @@ func (b *fakeBackend) FileContent(_ context.Context, project string, filePath st
 		}
 	}
 	return b.fileContent, nil
+}
+
+func (b *fakeBackend) Annotation(ctx context.Context, _ string, _ string) ([]opengrok.AnnotatedLine, error) {
+	if b.annotationBlock {
+		<-ctx.Done()
+		return nil, ctx.Err()
+	}
+	return b.annotation, b.annotationErr
 }
 
 func (b *fakeBackend) FileDefinitions(ctx context.Context, project string, filePath string) ([]opengrok.Definition, error) {

@@ -152,7 +152,7 @@ type FileContextInput struct {
 	LineNumber         int     `json:"line_number,omitempty" jsonschema:"optional line to center the context window on (e.g. a search result's line_number); omit to read the whole file (paginated via cursor)"`
 	Before             int     `json:"before,omitempty" jsonschema:"optional lines of context before line_number; only applies when line_number is set; 0 uses the budget default"`
 	After              int     `json:"after,omitempty" jsonschema:"optional lines of context after line_number; only applies when line_number is set; 0 uses the budget default"`
-	IncludeAnnotations bool    `json:"include_annotations,omitempty" jsonschema:"optional; set true to include per-line annotation/blame metadata when available"`
+	IncludeAnnotations bool    `json:"include_annotations,omitempty" jsonschema:"optional; set true to also return which commit last changed each returned line (blame), grouped by revision; can take seconds"`
 	IncludeLinks       *bool   `json:"include_links,omitempty" jsonschema:"optional; set false to omit display/raw URLs from the result"`
 	Cursor             *string `json:"cursor,omitempty" jsonschema:"optional pagination cursor from a previous response's next_cursor (for full-file reads); pass the same file_path to continue"`
 	ContextBudget      string  `json:"context_budget,omitempty" jsonschema:"optional context expansion budget tier: minimal (few lines, few results), default (balanced), or maximal (many lines, many results)"`
@@ -163,7 +163,7 @@ type ReadFileInput struct {
 	Project            string  `json:"project,omitempty" jsonschema:"optional project"`
 	FilePath           string  `json:"file_path" jsonschema:"REQUIRED. project-relative path"`
 	Cursor             *string `json:"cursor,omitempty" jsonschema:"pagination cursor from next_cursor"`
-	IncludeAnnotations bool    `json:"include_annotations,omitempty"`
+	IncludeAnnotations bool    `json:"include_annotations,omitempty" jsonschema:"true adds blame: the commit that last changed each returned line; can take seconds"`
 	IncludeLinks       *bool   `json:"include_links,omitempty"`
 	ContextBudget      string  `json:"context_budget,omitempty"`
 }
@@ -175,7 +175,7 @@ type ReadContextInput struct {
 	LineNumber         int    `json:"line_number" jsonschema:"REQUIRED. line from a search or symbol result"`
 	Before             int    `json:"before,omitempty"`
 	After              int    `json:"after,omitempty"`
-	IncludeAnnotations bool   `json:"include_annotations,omitempty"`
+	IncludeAnnotations bool   `json:"include_annotations,omitempty" jsonschema:"true adds blame: the commit that last changed each returned line; can take seconds"`
 	IncludeLinks       *bool  `json:"include_links,omitempty"`
 	ContextBudget      string `json:"context_budget,omitempty"`
 }
@@ -194,8 +194,20 @@ type FileContextOutput struct {
 	Citation             Citation `json:"citation"`
 	NextCursor           *string  `json:"next_cursor,omitempty"`
 	Hint                 *string  `json:"hint,omitempty"`
-	AnnotationsAvailable bool     `json:"annotations_available"`
-	ResourceURI          string   `json:"resource_uri"`
+	AnnotationsAvailable bool     `json:"annotations_available"` // annotations were returned
+	// Annotations covers the returned lines, ordered by the first line of each revision.
+	Annotations []LineAnnotation `json:"annotations,omitempty"`
+	ResourceURI string           `json:"resource_uri"`
+	WarningFields
+}
+
+// LineAnnotation is a revision and the returned lines that it changed last.
+type LineAnnotation struct {
+	Revision string `json:"revision"`
+	Lines    string `json:"lines"` // e.g. "1-12,20"
+	Author   string `json:"author,omitempty"`
+	Date     string `json:"date,omitempty"`
+	Summary  string `json:"summary,omitempty"`
 }
 
 type ListSymbolsInput struct {

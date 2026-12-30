@@ -1410,3 +1410,28 @@ func TestFileDefinitions(t *testing.T) {
 		t.Errorf("error = %v, want ErrInvalidFilePath", err)
 	}
 }
+
+func TestAnnotation(t *testing.T) {
+	status, body := 200, `[{"revision":"a","author":"Ada","description":"changeset: a","version":"1/1"}]`
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/annotation" || r.URL.Query().Get("path") != "platform/src/a.go" {
+			t.Errorf("request = %s", r.URL)
+		}
+		w.WriteHeader(status)
+		fmt.Fprint(w, body)
+	}))
+	defer server.Close()
+	client := NewClient(server.URL, server.Client())
+
+	got, err := client.Annotation(context.Background(), "platform", "src/a.go")
+	if err != nil || !slices.Equal(got, []AnnotatedLine{{"a", "Ada", "changeset: a"}}) {
+		t.Errorf("Annotation() = %+v, %v", got, err)
+	}
+	status, body = http.StatusNoContent, ""
+	if got, err := client.Annotation(context.Background(), "platform", "src/a.go"); err != nil || len(got) != 0 {
+		t.Errorf("Annotation() = %+v, %v, want nothing for 204", got, err)
+	}
+	if _, err := client.Annotation(context.Background(), "platform", "../a"); !errors.Is(err, ErrInvalidFilePath) {
+		t.Errorf("error = %v, want ErrInvalidFilePath", err)
+	}
+}

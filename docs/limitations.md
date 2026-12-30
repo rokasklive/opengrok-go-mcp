@@ -47,6 +47,10 @@ change before a stable release.
   symbols have no `name`, functions with parameters are listed as `argument`, and a warning
   says so.
 
+- **Blame can be slow or missing.** OpenGrok computes it from the repository for the whole
+  file. `include_annotations` waits at most 5 seconds and is not cached, so each page of a
+  long file asks again. Without blame, the read returns the content and a warning.
+
 - **`search_implementations` is best-effort.** OpenGrok does not expose
   language-semantic implementation relationships. This operation returns
   candidate symbol-reference matches, not guaranteed implementations.

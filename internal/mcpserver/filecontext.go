@@ -32,10 +32,18 @@ func (s *Service) GetFileContext(ctx context.Context, input FileContextInput) (F
 		return FileContextOutput{}, mapFileContentError(err)
 	}
 
+	read := s.pagedFileContext
 	if input.LineNumber > 0 {
-		return s.windowedFileContext(projects[0], content, input)
+		read = s.windowedFileContext
 	}
-	return s.pagedFileContext(projects[0], content, input)
+	output, err := read(projects[0], content, input)
+	if err == nil && input.IncludeAnnotations && output.EndLine > 0 {
+		s.annotate(ctx, &output)
+		if ctx.Err() != nil {
+			return FileContextOutput{}, fmt.Errorf("file context: %w", ctx.Err())
+		}
+	}
+	return output, err
 }
 
 func (s *Service) windowedFileContext(project string, content string, input FileContextInput) (FileContextOutput, error) {
@@ -52,20 +60,19 @@ func (s *Service) windowedFileContext(project string, content string, input File
 		hint = &hintText
 	}
 	output := FileContextOutput{
-		Project:              project,
-		FilePath:             input.FilePath,
-		LineNumber:           selectedLine,
-		StartLine:            startLine,
-		EndLine:              endLine,
-		TotalLines:           totalLines,
-		Truncated:            capped,
-		Hint:                 hint,
-		Content:              selectedContent,
-		DisplayURL:           fileLinks.DisplayURL,
-		RawURL:               fileLinks.RawURL,
-		Citation:             citation(displayTitle(input.FilePath, selectedLine), fileLinks.DisplayURL, selectedLine),
-		AnnotationsAvailable: input.IncludeAnnotations,
-		ResourceURI:          fileLinks.ResourceURI,
+		Project:     project,
+		FilePath:    input.FilePath,
+		LineNumber:  selectedLine,
+		StartLine:   startLine,
+		EndLine:     endLine,
+		TotalLines:  totalLines,
+		Truncated:   capped,
+		Hint:        hint,
+		Content:     selectedContent,
+		DisplayURL:  fileLinks.DisplayURL,
+		RawURL:      fileLinks.RawURL,
+		Citation:    citation(displayTitle(input.FilePath, selectedLine), fileLinks.DisplayURL, selectedLine),
+		ResourceURI: fileLinks.ResourceURI,
 	}
 	if !s.includeLinks(input.IncludeLinks) {
 		output.DisplayURL = ""
@@ -136,21 +143,20 @@ func (s *Service) pagedFileContext(project string, content string, input FileCon
 	}
 
 	output := FileContextOutput{
-		Project:              project,
-		FilePath:             input.FilePath,
-		LineNumber:           0,
-		StartLine:            startLine,
-		EndLine:              endLine,
-		TotalLines:           totalLines,
-		Truncated:            truncated,
-		Content:              selectedContent,
-		DisplayURL:           fileLinks.DisplayURL,
-		RawURL:               fileLinks.RawURL,
-		Citation:             citation(displayTitle(input.FilePath, 0), fileLinks.DisplayURL, 0),
-		NextCursor:           nextCursor,
-		Hint:                 hint,
-		AnnotationsAvailable: input.IncludeAnnotations,
-		ResourceURI:          fileLinks.ResourceURI,
+		Project:     project,
+		FilePath:    input.FilePath,
+		LineNumber:  0,
+		StartLine:   startLine,
+		EndLine:     endLine,
+		TotalLines:  totalLines,
+		Truncated:   truncated,
+		Content:     selectedContent,
+		DisplayURL:  fileLinks.DisplayURL,
+		RawURL:      fileLinks.RawURL,
+		Citation:    citation(displayTitle(input.FilePath, 0), fileLinks.DisplayURL, 0),
+		NextCursor:  nextCursor,
+		Hint:        hint,
+		ResourceURI: fileLinks.ResourceURI,
 	}
 	if !s.includeLinks(input.IncludeLinks) {
 		output.DisplayURL = ""

@@ -248,6 +248,34 @@ func (c *Client) FileDefinitions(ctx context.Context, project string, filePath s
 	return definitions, nil
 }
 
+// AnnotatedLine says which revision last changed a line of a file.
+type AnnotatedLine struct {
+	Revision    string `json:"revision"`
+	Author      string `json:"author"`
+	Description string `json:"description"` // the commit as text, with the author's email address
+}
+
+// Annotation returns one entry per line of a file, or none if the file has no
+// history. OpenGrok computes it from the repository, which can take seconds.
+func (c *Client) Annotation(ctx context.Context, project string, filePath string) ([]AnnotatedLine, error) {
+	if slices.Contains(strings.Split(filePath, "/"), "..") {
+		return nil, fmt.Errorf("annotation: %w", ErrInvalidFilePath)
+	}
+
+	body, err := c.do(ctx, "/annotation", url.Values{"path": {project + "/" + strings.TrimPrefix(filePath, "/")}})
+	if err != nil {
+		return nil, fmt.Errorf("annotation: %w", err)
+	}
+	if len(body) == 0 { // 204
+		return nil, nil
+	}
+	var lines []AnnotatedLine
+	if err := json.Unmarshal(body, &lines); err != nil {
+		return nil, fmt.Errorf("annotation: decode response: %w", err)
+	}
+	return lines, nil
+}
+
 func (c *Client) ListProjects(ctx context.Context) ([]string, error) {
 	body, err := c.do(ctx, "/projects/indexed", nil)
 	if err != nil {

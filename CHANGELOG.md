@@ -106,6 +106,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `top_files`, which were always empty, are filled in. Slashes around the requested path
   are ignored, and one that leaves the project fails with `INVALID_FILE_PATH` (#67).
 
+- `include_annotations=true` returns blame data: the revision, author, date and summary for
+  the returned lines, grouped by revision and without email addresses. Before, it returned
+  none and still set `annotations_available`. If OpenGrok has none or takes longer than 5
+  seconds, the read succeeds with the warning `ANNOTATIONS_UNAVAILABLE` (#69).
 - Finding a symbol with its references says when there are several definitions: it adds
   `definition_count`, up to 10 `other_definitions` and the warning `AMBIGUOUS_SYMBOL`.
   Before, it returned the first and did not mention the rest. Parameters no longer count

@@ -112,6 +112,12 @@ agent-success gate.
   this and `total_hits` are different units and need not agree. OpenGrok reports
   no global line count, so there is no global counterpart to this field.
 
+**File reads with `include_annotations=true`** also return `annotations`: for each revision
+its `lines` (such as `1-12,20`), `author`, `date` and the first line of the message as
+`summary`. They cover only the returned lines. Email addresses are removed.
+`annotations_available` is true only if there are any. Blame takes one more request, for
+at most 5 seconds; if it fails, the read succeeds with `ANNOTATIONS_UNAVAILABLE`.
+
 **`find_symbol_and_references`** returns the first `definition` with its source.
 `definition_count` says how many there are, and `other_definitions` has the project, file,
 line, kind and snippet of up to 10 more. Only the first 100 definitions are looked at.
@@ -284,6 +290,7 @@ should be interpreted.
 | `HIGH_HIT_COUNT` | `total_hits` above advisory threshold |
 | `SORT_UNSUPPORTED` | OpenGrok did not sort a test search at startup; sorting needs 1.14.5 or later. With `sort=date` the results are in relevance order. With `sort=path` they are sorted only within each page. |
 | `KIND_FILTER_PAGE_LOCAL` | `list_symbols` kind filter applied page-locally |
+| `ANNOTATIONS_UNAVAILABLE` | A file read has no blame data, because OpenGrok has none, failed, or took longer than 5 seconds. The content is complete. |
 | `AMBIGUOUS_SYMBOL` | `find_symbol_and_references` found several definitions and returned the first; the others are in `other_definitions` |
 | `SYMBOL_NAMES_UNAVAILABLE` | Definitions of some files could not be read, so their lines in `list_symbols` have no `name` and may have the wrong `kind` |
 | `LARGE_SYMBOL_LIST` | Large definition set; narrowing advised |
