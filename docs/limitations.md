@@ -192,9 +192,10 @@ change before a stable release.
   authenticated probe succeeded) is labeled separately from credential failure;
   unsupported search modes (`400`) are distinguished from unauthorized responses.
 
-- **Some Lucene syntax is mode-sensitive.** `date:` constraints only work in
-  OpenGrok history mode; in other modes they are ignored and surfaced through a
-  warning. Wildcards (`*` and `?`) cannot be used inside quoted phrases and only
+- **Some Lucene syntax is mode-sensitive.** Inline fields such as `date:`,
+  `-path:` or `hist:` only work in `full_text` mode; in other modes OpenGrok searches
+  them as text, which a warning says. `date:` is the date of the file, not of a commit.
+  Wildcards (`*` and `?`) cannot be used inside quoted phrases and only
   work within one word: `Trim*` matches, but `strings.Trim*` cannot, so it is
   searched as an exact phrase instead. Use tokenized queries or unquoted Lucene
   syntax when wildcard matching is required.

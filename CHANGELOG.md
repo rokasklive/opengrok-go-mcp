@@ -42,6 +42,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Searches say what they count: `total_hits_unit: "files"`, and `total_pages_is_minimum: true`
   when lines that match in the same file can make the walk longer than `total_pages`. The
   warnings for many hits and for `kind` filters no longer call files hits or definitions (#94).
+- **Breaking:** the warning `DATE_IGNORED_OUTSIDE_HISTORY` is gone. It was wrong: `date:`
+  filters full-text searches, by the date of the file. Inline fields (`date:`, `-path:`,
+  `hist:`, `defs:` and so on) are searched as text in every other mode, history included,
+  and the new warning `INLINE_FIELDS_SEARCHED_AS_TEXT` says so and how to search commits by
+  date. Descriptions and docs no longer claim the opposite (#97).
 - `read` and `find` keep indexed hits when the file cannot be read.
   `FILE_READ_FAILED` counts each unreadable file once, and `find` no longer
   reports an indexed definition as missing (#66).
@@ -72,7 +77,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   sent as written, except that `!word`, boosts (`word^2`), unknown field names and
   wildcards across a dot or hyphen (`strings.Trim*`, which never matched) now
   count as code, as does a space after `type:`, `date:` or `project:` unless a
-  range or, in history mode, a date follows. A leading `*` next to another word is
+  range follows. A leading `*` next to another word is
   a pointer (`return *param`): write `cursor AND *Service` for a wildcard. Write
   `-"10"` to exclude a number of one or two digits. New warning:
   `LOOSE_WORD_SEARCH` when a query is sent as written and its words, or the parts

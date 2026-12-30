@@ -196,8 +196,7 @@ func TestNormalizeCodeQueryEscapesAndModes(t *testing.T) {
 		{`Errorf("a\n", err)`, "full_text", false, `"Errorf(\"a\\n\", err)"`},
 		{"NewClient(", "reference", false, `"NewClient("`},
 		{"fix(search): crash", "history", false, `"fix(search): crash"`},
-		{"date: 2026", "history", false, "date: 2026"},
-		{"cursor date: 2026*", "history", false, "cursor date: 2026*"},
+		{"date: 2026", "history", false, `"date: 2026"`},
 		{"fix date: parse zones", "history", false, `"fix date: parse zones"`},
 		// Definitions are indexed as bare names, and paths as components.
 		{"Service.Search", "definition", false, "Service.Search"},
@@ -295,26 +294,19 @@ func TestIsMultiWord(t *testing.T) {
 	}
 }
 
-func TestQueryHasDateField(t *testing.T) {
-	tests := []struct {
-		query string
-		want  bool
-	}{
-		{"date:[20230101 TO 20261231]", true},
-		{"foo date:20230101", true},
-		{"Engine", false},
-		{"candidate:Foo", false},
-		{"update:bar", false},
-		{"invalidate:x", false},
-		{"", false},
-		{"defs:Foo", false},
-	}
-	for _, tt := range tests {
-		t.Run(tt.query, func(t *testing.T) {
-			if got := queryHasDateField(tt.query); got != tt.want {
-				t.Errorf("queryHasDateField(%q) = %v, want %v", tt.query, got, tt.want)
-			}
-		})
+func TestInlineFields(t *testing.T) {
+	for query, want := range map[string][]string{
+		"date:[20230101 TO 20261231]": {"date:"},
+		"foo date: 2026":              {"date:"},
+		"foo -path:a +path:b (defs:C": {"path:", "defs:"},
+		"candidate:Foo update:bar":    nil,
+		`"see date:2026" foo`:         nil,
+		"fix date: parse zones":       nil,
+		"path::join":                  nil,
+	} {
+		if got := inlineFields(query); !slices.Equal(got, want) {
+			t.Errorf("inlineFields(%q) = %q, want %q", query, got, want)
+		}
 	}
 }
 

@@ -3,6 +3,7 @@
 package mcpserver
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"strconv"
@@ -233,9 +234,7 @@ func (s *Service) search(ctx context.Context, req searchRequest) (SearchOutput, 
 		searched = s.cfg.Projects // every project; empty if they are unknown
 	}
 	warnings.add(warnPathExcludeProject, projectMatchWarning(excludes, searched))
-	if req.userQuery != "" && req.mode != string(opengrok.ModeHistory) && queryHasDateField(req.userQuery) {
-		warnings.add(warnDateIgnored, "date: is only valid in history mode and was ignored in this search.")
-	}
+	warnings.add(warnFieldsAsText, fieldsAsTextWarning(cmp.Or(req.userQuery, query), req.mode))
 	// An unrecognized analyzer name is not an error to OpenGrok — it just
 	// matches nothing. Without this the caller sees an empty result set and
 	// concludes the code does not exist.

@@ -21,7 +21,7 @@ const (
 	warnAutoQuotedQuery      = "AUTO_QUOTED_QUERY"
 	warnLooseWordSearch      = "LOOSE_WORD_SEARCH"
 	warnPathExcludeProject   = "PATH_EXCLUDE_MATCHES_PROJECT"
-	warnDateIgnored          = "DATE_IGNORED_OUTSIDE_HISTORY"
+	warnFieldsAsText         = "INLINE_FIELDS_SEARCHED_AS_TEXT"
 	warnHighHitCount         = "HIGH_HIT_COUNT"
 	warnSortUnsupported      = "SORT_UNSUPPORTED"
 	warnKindFilterPageLocal  = "KIND_FILTER_PAGE_LOCAL"

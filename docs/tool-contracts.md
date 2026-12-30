@@ -319,7 +319,7 @@ should be interpreted.
 | `AUTO_QUOTED_QUERY` | Bare multi-word query, or text that looks like code, auto-wrapped in quotes |
 | `LOOSE_WORD_SEARCH` | Query sent as written, with words or parts of a name that match separately |
 | `PATH_EXCLUDE_MATCHES_PROJECT` | A `path_exclude` value matches the names of searched projects, so nothing from them is returned, or the names satisfy its wildcard, so only the rest of the value counts |
-| `DATE_IGNORED_OUTSIDE_HISTORY` | `date:` ignored outside history mode |
+| `INLINE_FIELDS_SEARCHED_AS_TEXT` | Fields such as `date:` or `-path:` outside `full_text` mode, where OpenGrok searches them as text |
 | `HIGH_HIT_COUNT` | `total_hits` above advisory threshold |
 | `SORT_UNSUPPORTED` | OpenGrok did not sort a test search at startup; sorting needs 1.14.5 or later. With `sort=date` the results are in relevance order. With `sort=path` they are sorted only within each page. |
 | `KIND_FILTER_PAGE_LOCAL` | `list_symbols` kind filter applied page-locally |
@@ -354,8 +354,7 @@ Live warning triggers:
   - when the rest of the query is also valid Lucene: a word with a leading `+` or
     `-`, a quoted phrase, `/regex/`, wildcard within one word (`foo*`), fuzzy term
     (`foo~`), backslash escape, or a space between a field and its value. After
-    `type:`, `date:` and `project:` the space is only accepted before a range, or
-    before a date in `history` mode
+    `type:`, `date:` and `project:` the space is only accepted before a range
 
   A lone `*` is sent as written too and matches every file. In `history` mode it
   shows only one commit per file. To list the commits of a file, set `path_prefix`
@@ -383,9 +382,11 @@ Live warning triggers:
   to search for the literal text instead, or, in `definition` and `reference`
   mode, for the last part of the name. It is not emitted in `path` mode, or for
   `tokenized=true`, which asks for this.
-- **`date:` misuse outside history mode.** `date:` constraints are only
-  meaningful in OpenGrok history mode. In other modes they are ignored and a
-  warning is emitted.
+- **Inline fields outside `full_text` mode.** `full:`, `defs:`, `refs:`, `path:`,
+  `hist:`, `type:`, `date:` and `project:` only work in `full_text` mode. `date:` is when
+  the file was last changed. In `definition`, `reference`, `path` and `history` mode
+  OpenGrok searches them as text, and `INLINE_FIELDS_SEARCHED_AS_TEXT` says so. To find
+  commits by date, search in `history` mode for words of the date, such as `May AND 2026`.
 - **`total_hits > 500`.** High result counts trigger a warning advising the
   agent to narrow with `path_prefix`, `file_type`, or a more specific query.
   Treat this as a signal to iterate rather than paginate through hundreds of
