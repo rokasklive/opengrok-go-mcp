@@ -25,7 +25,7 @@ var compactOperationBlurbs = map[string]map[string]string{
 	},
 	"opengrok_search": {
 		"code": "operation=code searches text, file paths (mode=path), or commit messages (mode=history). " +
-			"Fields such as defs:, path: or date: work only without mode, or with mode=full_text. " +
+			"Fields such as defs:, path: or date:[20260101 TO 20261231] (last change of the file) work only without mode, or with mode=full_text. " +
 			"Provide query and use page_size to limit results per page",
 		"read": "operation=read searches and returns file context around matches in one call. " +
 			"Provide query and optionally use max_results to cap matches below page_size. " + staleCitationHint,

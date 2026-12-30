@@ -41,20 +41,27 @@ func (s *Service) warnNoMatches(ctx context.Context, warnings *warningSet, mode,
 		advice = " Each part of a name must match completely: try a wildcard such as client*."
 	case opengrok.ModeHistory:
 		found = "No commits match."
+	default:
+		if plainWord.MatchString(query) {
+			advice = " Words must match completely, so timeout does not find WithTimeout: try a wildcard such as *timeout*."
+		}
+		if slices.Contains(inlineFields(query), "date:") {
+			advice = " date: is when the file was last changed, and needs dates without dashes, as in date:[20260101 TO 20261231]."
+		}
 	}
 	if phrase := queryPhrase.FindString(query); mode != string(opengrok.ModePath) && isMultiWord(phrase) {
 		advice += " The words in quotes must follow each other exactly: try fewer of them, or remove the quotes and set tokenized:true where available."
 	}
 
-	message := found + " That does not prove that there are none."
+	message := found
 	if indexed := s.indexTime(ctx); indexed != "" {
-		message += fmt.Sprintf(" OpenGrok last updated its index at %s, so it does not know later changes.", indexed)
+		message += fmt.Sprintf(" OpenGrok last updated its index at %s, but the copy of a project in it can be older: the newest commit in the history of the project shows how old.", indexed)
 	} else {
-		message += " OpenGrok's index may be older than the code."
+		message += " The index may be older than the code: the newest commit in the history of the project shows how old."
 	}
 	message += advice
 	if len(filters) > 0 {
-		message += fmt.Sprintf(" The search was limited by %s: retry without.", strings.Join(filters, " and "))
+		message += fmt.Sprintf(" %s also limited the search.", strings.Join(filters, " and "))
 	}
 	warnings.add(warnNoResults, message)
 }

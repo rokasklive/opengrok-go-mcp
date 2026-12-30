@@ -27,10 +27,11 @@ func TestEmptySearchesSayWhy(t *testing.T) {
 		want []string
 		not  string
 	}{
-		"word":        {code(SearchCodeInput{Query: "authBreaker"}), []string{"No files match", "2026-01-02T03:04:05Z"}, "case-sensitive"},
+		"word":        {code(SearchCodeInput{Query: "authBreaker"}), []string{"No files match", "2026-01-02T03:04:05Z", "*timeout*"}, "case-sensitive"},
 		"auto phrase": {code(SearchCodeInput{Query: "three apart words"}), []string{"tokenized:true"}, "Review these hits"},
 		"own phrase":  {code(SearchCodeInput{Query: `"three apart words"`}), []string{"remove the quotes and set tokenized:true"}, "Review these hits"},
-		"path":        {code(SearchCodeInput{Query: "cli", Mode: "path", PathPrefix: "src"}), []string{"client*", "limited by path_prefix"}, "case-sensitive"},
+		"path":        {code(SearchCodeInput{Query: "cli", Mode: "path", PathPrefix: "src"}), []string{"client*", "path_prefix also limited"}, "case-sensitive"},
+		"date":        {code(SearchCodeInput{Query: "cursor date:[2026-01-01 TO 2026-12-31]"}), []string{"date:[20260101 TO 20261231]"}, "case-sensitive"},
 		"definition": {func() (WarningFields, error) {
 			out, err := service.SearchSymbolDefinitions(ctx, SymbolSearchInput{Symbol: "newclient"})
 			return out.WarningFields, err
@@ -46,7 +47,7 @@ func TestEmptySearchesSayWhy(t *testing.T) {
 		"list all": {func() (WarningFields, error) {
 			out, err := service.ListSymbols(ctx, ListSymbolsInput{PathPrefix: "nowhere"})
 			return out.WarningFields, err
-		}, []string{"limited by path_prefix"}, "case-sensitive"},
+		}, []string{"path_prefix also limited"}, "case-sensitive"},
 	} {
 		warnings, err := tt.call()
 		if err != nil || !hasWarning(warnings, warnNoResults) {

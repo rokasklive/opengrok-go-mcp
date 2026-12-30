@@ -228,7 +228,7 @@ func fieldsAsTextWarning(query, mode string) string {
 	message := fmt.Sprintf("Only full_text mode has inline fields. In %s mode OpenGrok searched %s as text, not as a filter. ",
 		mode, strings.Join(fields, ", "))
 	if mode == string(opengrok.ModeHistory) && slices.Contains(fields, "date:") {
-		return message + "To find commits by date, search for words of the date, such as 2026 or May AND 2026, or list the history of a path, which shows the date of each commit."
+		return message + "To find commits by date, list the history of the project or a path, which shows the date of each commit, newest first. A search for words of the date, such as May AND 2026, repeats a commit for every file."
 	}
 	return message + "Remove them and use path_prefix, path_exclude or file_type where available, or search in full_text mode."
 }

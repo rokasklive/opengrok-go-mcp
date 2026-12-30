@@ -14,7 +14,7 @@ was ignored, because OpenGrok applies it.
 ### P2 Search commits by date
 
 `date:[20260501 TO 20260531]` in `history` mode finds nothing. A warning says that the field
-was searched as text, and suggests `May AND 2026`.
+was searched as text, and suggests the history of the project, which shows dates.
 
 ## Constitution alignment
 

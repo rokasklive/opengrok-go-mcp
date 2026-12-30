@@ -1425,7 +1425,7 @@ func TestFileTypeNoMatchWarning(t *testing.T) {
 	t.Run("no warning for a known file type", func(t *testing.T) {
 		service := NewService(cfg, &fakeBackend{})
 		out, err := service.SearchCode(context.Background(), SearchCodeInput{Query: "func", FileType: "Golang"})
-		if err != nil || hasWarning(out.WarningFields, warnFileTypeNoMatch) || !strings.Contains(*out.Warning, "limited by file_type") {
+		if err != nil || hasWarning(out.WarningFields, warnFileTypeNoMatch) || !strings.Contains(*out.Warning, "file_type also limited") {
 			t.Fatalf("warnings = %+v, err = %v, want only a hint at the filter", out.Warnings, err)
 		}
 	})

@@ -284,6 +284,7 @@ change before a stable release.
   A `FILE_TYPE_NO_MATCH` warning fires when an unknown name yields nothing.
 
 - **An empty search is not proof of absence.** The index may be older than the code,
+  and a project in it older than the last index update. Words must match completely,
   symbol names are case-sensitive, and phrases must match exactly. `NO_RESULTS` says
   when the index was last updated, if OpenGrok tells. The server asks for that at most
   once a minute, for at most 2 seconds, and only when a search is empty.

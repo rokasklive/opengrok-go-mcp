@@ -387,8 +387,9 @@ Live warning triggers:
 - **Inline fields outside `full_text` mode.** `full:`, `defs:`, `refs:`, `path:`,
   `hist:`, `type:`, `date:` and `project:` only work in `full_text` mode. `date:` is when
   the file was last changed. In `definition`, `reference`, `path` and `history` mode
-  OpenGrok searches them as text, and `INLINE_FIELDS_SEARCHED_AS_TEXT` says so. To find
-  commits by date, search in `history` mode for words of the date, such as `May AND 2026`.
+  OpenGrok searches them as text, and `INLINE_FIELDS_SEARCHED_AS_TEXT` says so. It needs
+  dates without dashes, as in `date:[20260101 TO 20261231]`. To find commits by date, list
+  the history of the project or a path.
 - **`total_hits > 500`.** High result counts trigger a warning advising the
   agent to narrow with `path_prefix`, `file_type`, or a more specific query.
   Treat this as a signal to iterate rather than paginate through hundreds of
