@@ -33,8 +33,16 @@ func TestEmptySearchesSayWhy(t *testing.T) {
 		"path":        {code(SearchCodeInput{Query: "cli", Mode: "path", PathPrefix: "src"}), []string{"client*", "*_test, not *_test.go", "path_prefix also limited", "whole directory or file names"}, "case-sensitive"},
 		"proximity":   {code(SearchCodeInput{Query: `"three words"~10`}), []string{"No files match"}, "exactly"},
 		"two phrases": {code(SearchCodeInput{Query: `"foo" AND "three words"`}), []string{"exactly"}, "Review these hits"},
+		"two words":   {code(SearchCodeInput{Query: "foo AND bar"}), []string{"No files match"}, "whole word,"},
 		"date":        {code(SearchCodeInput{Query: "cursor date:[2026-01-01 TO 2026-12-31]"}), []string{"date:[20260101 TO 20261231]"}, "case-sensitive"},
 		"defs field":  {code(SearchCodeInput{Query: "defs:newclient"}), []string{"case-sensitive"}, "newest commit"},
+		"regex":       {code(SearchCodeInput{Query: "/type.*interface/"}), []string{"one whole word", `"type interface"~5`}, "case-sensitive"},
+		"path regex":  {code(SearchCodeInput{Query: "word path:/src.*/"}), []string{"No files match"}, "whole word,"},
+		"quoted":      {code(SearchCodeInput{Query: `"/type.*interface/"`}), []string{"No files match"}, "whole word,"},
+		"symbol regex": {func() (WarningFields, error) {
+			out, err := service.SearchSymbolDefinitions(ctx, SymbolSearchInput{Symbol: "/func New.*/"})
+			return out.WarningFields, err
+		}, []string{"one whole word", "case-sensitive"}, "~5"},
 		"definition": {func() (WarningFields, error) {
 			out, err := service.SearchSymbolDefinitions(ctx, SymbolSearchInput{Symbol: "newclient"})
 			return out.WarningFields, err

@@ -23,7 +23,15 @@ var analyzerNames = strings.Fields(`
 // proximity is a phrase such as "opengrok help"~10, whose words may be apart.
 var proximity = regexp.MustCompile(`"[^"]*"~\d+`)
 
+// pathFieldRegex is a regex for the path field, which the advice on words does not fit.
+var pathFieldRegex = regexp.MustCompile(`path:\s*/\S*`)
+
 const symbolNameAdvice = " Symbol names are case-sensitive and must be complete: try another capitalization, a wildcard such as Client*, or a full_text search, which ignores case."
+
+// hasRegex reports whether query has a regex such as /err.*/ outside quotes.
+func hasRegex(query string) bool {
+	return strings.Contains(maskRegexes(queryPhrase.ReplaceAllString(query, " ")), "\x00")
+}
 
 func knownFileType(fileType string) bool {
 	return slices.Contains(analyzerNames, strings.ToLower(strings.TrimSpace(fileType)))
@@ -72,6 +80,13 @@ func (s *Service) warnNoMatches(ctx context.Context, warnings *warningSet, mode,
 	phrases := queryPhrase.FindAllString(proximity.ReplaceAllString(query, " "), -1)
 	if mode != string(opengrok.ModePath) && slices.ContainsFunc(phrases, isMultiWord) {
 		advice += " The words in quotes must follow each other exactly: try fewer of them, or remove the quotes and set tokenized:true where available."
+	}
+
+	if mode != string(opengrok.ModePath) && hasRegex(pathFieldRegex.ReplaceAllString(query, " ")) {
+		advice += " A regex must match one whole word, so it cannot span several."
+		if mode != string(opengrok.ModeDefinition) && mode != string(opengrok.ModeReference) {
+			advice += " For words near each other, use \"type interface\"~5 instead of /type.*interface/."
+		}
 	}
 
 	message := found

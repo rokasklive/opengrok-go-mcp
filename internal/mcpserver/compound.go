@@ -325,6 +325,7 @@ func (s *Service) FindSymbolAndReferences(ctx context.Context, input FindSymbolA
 		TotalHitsUnit: totalHitsFiles,
 		ResultsOnPage: len(refOutput.Results),
 		TotalRefs:     refOutput.TotalHits,
+		TotalRefsUnit: totalHitsFiles,
 		PageSize:      refOutput.PageSize,
 		NextCursor:    refOutput.NextCursor,
 		WarningFields: warnings.fields(),

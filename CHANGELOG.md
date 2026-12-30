@@ -39,6 +39,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- `total_references` in the result of `find` counts files. The new `total_references_unit` says
+  so (#126).
+- `EXPANSION_BUDGET_HIGH` no longer appears for context that was asked for with
+  `expand_context: true`, or for less than 4 KB (#127).
+- An empty search with a regex says that a regex must match one whole word (#128).
 - Project errors name a tool that exists on the active surface and list up to 50 known
   projects. They mention a default project only if one is set (#84).
 - `HIGH_HIT_COUNT` no longer tells symbol searches to use filters that they do not accept.

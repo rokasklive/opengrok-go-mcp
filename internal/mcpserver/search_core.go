@@ -286,7 +286,9 @@ func (s *Service) search(ctx context.Context, req searchRequest) (SearchOutput, 
 	var expansion *ExpansionDiagnostics
 	if expanding {
 		results, expansion = s.expandResultContextsWithDiagnostics(ctx, results, budget, fetched, warnings)
-		maybeWarnExpansionBudget(warnings, expansion, results)
+		if !req.expandContextSet {
+			maybeWarnExpansionBudget(warnings, expansion, results)
+		}
 	}
 
 	if req.includeSnippets != nil && !*req.includeSnippets {

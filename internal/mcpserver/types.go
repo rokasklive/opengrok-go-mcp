@@ -509,6 +509,7 @@ type FindSymbolAndReferencesOutput struct {
 	TotalHitsUnit    string               `json:"total_hits_unit"`
 	ResultsOnPage    int                  `json:"results_on_page"`  // references in this response
 	TotalRefs        int                  `json:"total_references"` // same as total_hits; kept for compatibility
+	TotalRefsUnit    string               `json:"total_references_unit"`
 	PageSize         int                  `json:"page_size"`
 	NextCursor       *string              `json:"next_cursor,omitempty"`
 	WarningFields

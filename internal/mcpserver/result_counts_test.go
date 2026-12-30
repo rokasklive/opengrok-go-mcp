@@ -138,6 +138,9 @@ func TestFindSymbolAndReferencesReportsPaginationCounts(t *testing.T) {
 	if out.TotalHits != 18 || out.TotalRefs != 18 {
 		t.Fatalf("total_hits = %d, total_references = %d, want both 18", out.TotalHits, out.TotalRefs)
 	}
+	if out.TotalHitsUnit != "files" || out.TotalRefsUnit != "files" {
+		t.Fatalf("units = %q and %q, want files for both", out.TotalHitsUnit, out.TotalRefsUnit)
+	}
 	if out.ResultsOnPage != len(out.References) || out.ResultsOnPage == 0 {
 		t.Fatalf("results_on_page = %d, len(references) = %d, want equal and non-zero", out.ResultsOnPage, len(out.References))
 	}

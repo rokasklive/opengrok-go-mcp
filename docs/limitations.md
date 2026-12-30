@@ -204,7 +204,9 @@ change before a stable release.
 - **Regex must use OpenGrok/Lucene regex syntax.** Bare regex-looking text such
   as `class.*extends` is not a semantic regex search. Use slash-delimited regex
   (`/.../`) where OpenGrok supports it; `path:` regex also requires the path
-  value to start and end with `/`.
+  value to start and end with `/`. A regex is matched against single words and
+  must match one completely, so `/type.*interface/` finds nothing. Use
+  `"type interface"~5` for words near each other.
 
 ## Capability And Response Boundaries
 
