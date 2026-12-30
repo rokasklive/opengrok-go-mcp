@@ -221,10 +221,11 @@ func (c *Client) ListFilesWithMetadata(ctx context.Context, project string, path
 
 // Definition is one symbol that ctags found in a file.
 type Definition struct {
-	Symbol string `json:"symbol"`
-	Type   string `json:"type"`
-	Line   int    `json:"line"`
-	Column int    `json:"lineStart"`
+	Symbol    string `json:"symbol"`
+	Type      string `json:"type"`
+	Signature string `json:"signature"`
+	Line      int    `json:"line"`
+	Column    int    `json:"lineStart"`
 }
 
 // FileDefinitions returns the definitions of one file in source order.

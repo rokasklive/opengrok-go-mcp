@@ -35,6 +35,7 @@ const (
 	warnUncertainAttribution = "ATTRIBUTION_UNCERTAIN"
 	warnNoDefinitionFound    = "NO_DEFINITION_FOUND"
 	warnAmbiguousSymbol      = "AMBIGUOUS_SYMBOL"
+	warnOutlineTruncated     = "OUTLINE_TRUNCATED"
 	warnNoAnnotations        = "ANNOTATIONS_UNAVAILABLE"
 	warnBestEffortImpl       = "BEST_EFFORT_IMPLEMENTATION"
 	warnFileTypeNoMatch      = "FILE_TYPE_NO_MATCH"

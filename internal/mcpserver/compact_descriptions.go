@@ -39,6 +39,7 @@ var compactOperationBlurbs = map[string]map[string]string{
 	},
 	"opengrok_read": {
 		"file":    "operation=file returns full file content (paginated via next_cursor when truncated; total_lines always returned); file_path required",
+		"outline": "operation=outline lists what a file defines (name, kind, signature, line) — use it before reading a long file, then operation=context; optional kind; file_path required",
 		"context": "operation=context returns a line window around line_number (tune with before/after); file_path and line_number required",
 	},
 }
@@ -94,7 +95,7 @@ func compactReadDescription(cfg config.Config) string {
 		compactClaimSlot("Nature", natureClaimID),
 		strings.Join(operationBlurbsForTool("opengrok_read", compactReadOperations(cfg)), ". "),
 		compactClaimSlot("Supported", defaultProjectClaimID),
-		compactReadExample(),
+		compactReadExample(cfg),
 		compactDefaultProjectSlot(cfg),
 		compactEconomyHint,
 		"Use project + file_path (and line_number for context) from a prior search/symbol result",
@@ -156,8 +157,12 @@ func compactProjectsExample(cfg config.Config) string {
 
 // compactReadExample renders a copy-pasteable example call valid for the
 // opengrok_read schema; omitting project demonstrates default-project resolution.
-func compactReadExample() string {
-	return `Example: {"operation":"file","file_path":"src/Engine.swift"}`
+func compactReadExample(cfg config.Config) string {
+	operations := compactReadOperations(cfg)
+	if len(operations) == 0 {
+		return ""
+	}
+	return `Example: {"operation":"` + operations[0] + `","file_path":"src/Engine.swift"}`
 }
 
 func operationEnabled(operations []string, operation string) bool {

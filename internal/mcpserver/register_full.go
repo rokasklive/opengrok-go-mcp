@@ -127,6 +127,17 @@ func registerFullTools(server *mcp.Server, coercer *scalarCoercer, service *Serv
 		}, readFile)
 	}
 
+	if cfg.Capabilities.FileOutline {
+		addTool(server, coercer, &mcp.Tool{
+			Name:        "get_file_outline",
+			Description: "List what one file defines: the name, kind, signature and line of each class, function, field and so on, in source order. Use it before reading a long file, then read the lines you need. Kinds come from ctags and differ by language: a Go method is a func. Function parameters are left out unless kind=argument.",
+			Annotations: readOnlyToolAnnotations,
+		}, func(ctx context.Context, req *mcp.CallToolRequest, input FileOutlineInput) (*mcp.CallToolResult, FileOutlineOutput, error) {
+			output, err := service.GetFileOutline(ctx, input)
+			return nil, output, err
+		})
+	}
+
 	if cfg.Capabilities.ListSymbols {
 		addTool(server, coercer, &mcp.Tool{
 			Name: "list_symbols",

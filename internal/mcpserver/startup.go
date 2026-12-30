@@ -47,6 +47,7 @@ func NewStartingMCPServer(cfg config.Config, backend Backend, version string, co
 		SearchSymbolReferences:  true,
 		GetFileContext:          true,
 		ListSymbols:             true,
+		FileOutline:             true,
 		ListFiles:               true,
 		Memory:                  cfg.Capabilities.Memory,
 	}

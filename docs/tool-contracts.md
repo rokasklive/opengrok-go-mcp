@@ -112,6 +112,15 @@ agent-success gate.
   this and `total_hits` are different units and need not agree. OpenGrok reports
   no global line count, so there is no global counterpart to this field.
 
+**`get_file_outline`** (`opengrok_read` with `operation=outline`, `file.outline` in the
+gateway) lists what one file defines, in source order: `name`, `kind`, `signature` and
+`line_number`. `kind` filters as in `list_symbols`; without it, function parameters
+(`argument`) are left out. A page has 100 definitions by default and 500 at most;
+`truncated=true` comes with `OUTLINE_TRUNCATED` and `next_cursor`, and `total_hits` counts
+definitions. If nothing matches, `NO_DEFINITION_FOUND` names the kinds the file has. The
+operation is hidden if `/file/defs` failed a check at startup. The check uses
+`OPENGROK_MCP_PROBE_FILE`, or a file that a search returns.
+
 **File reads with `include_annotations=true`** also return `annotations`: for each revision
 its `lines` (such as `1-12,20`), `author`, `date` and the first line of the message as
 `summary`. They cover only the returned lines. Email addresses are removed.
@@ -290,6 +299,7 @@ should be interpreted.
 | `HIGH_HIT_COUNT` | `total_hits` above advisory threshold |
 | `SORT_UNSUPPORTED` | OpenGrok did not sort a test search at startup; sorting needs 1.14.5 or later. With `sort=date` the results are in relevance order. With `sort=path` they are sorted only within each page. |
 | `KIND_FILTER_PAGE_LOCAL` | `list_symbols` kind filter applied page-locally |
+| `OUTLINE_TRUNCATED` | A file outline has more definitions than the page; the rest follow via `next_cursor` |
 | `ANNOTATIONS_UNAVAILABLE` | A file read has no blame data, because OpenGrok has none, failed, or took longer than 5 seconds. The content is complete. |
 | `AMBIGUOUS_SYMBOL` | `find_symbol_and_references` found several definitions and returned the first; the others are in `other_definitions` |
 | `SYMBOL_NAMES_UNAVAILABLE` | Definitions of some files could not be read, so their lines in `list_symbols` have no `name` and may have the wrong `kind` |
@@ -477,7 +487,7 @@ omitted from both schema enum and tool description):
 | `opengrok_projects` | `list`, `files`, `overview` |
 | `opengrok_search` | `code`, `read` |
 | `opengrok_symbols` | `definitions`, `references`, `find`, `implementations`, `cross_project`, `list` |
-| `opengrok_read` | `file`, `context` |
+| `opengrok_read` | `file`, `context`, `outline` |
 
 **Deliberate full-only divergence:** memory tools (`memory_*`) are not registered
 on compact (stdio-only on full). This is the single intentional capability gap

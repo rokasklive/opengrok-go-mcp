@@ -121,17 +121,19 @@ func registerCompactRead(server *mcp.Server, coercer *scalarCoercer, validator *
 		return
 	}
 
-	schema, err := compactReadSchema()
+	schema, err := compactReadSchema(cfg)
 	if err != nil {
 		panic(fmt.Sprintf("compact read schema: %v", err))
 	}
 	coercer.registerUnion("opengrok_read",
 		reflect.TypeFor[ReadFileInput](),
 		reflect.TypeFor[ReadContextInput](),
+		reflect.TypeFor[FileOutlineInput](),
 	)
 	validator.registerOperations("opengrok_read", ops, map[string]reflect.Type{
 		"file":    reflect.TypeFor[ReadFileInput](),
 		"context": reflect.TypeFor[ReadContextInput](),
+		"outline": reflect.TypeFor[FileOutlineInput](),
 	})
 	addCompactTool(server, &mcp.Tool{
 		Name:        "opengrok_read",
@@ -238,17 +240,25 @@ func compactSymbolsSchema(cfg config.Config) (*jsonschema.Schema, error) {
 	return composeDiscriminatedSchema(ops)
 }
 
-func compactReadSchema() (*jsonschema.Schema, error) {
-	fileSchema, err := schemaForType[ReadFileInput]()
-	if err != nil {
-		return nil, err
+func compactReadSchema(cfg config.Config) (*jsonschema.Schema, error) {
+	ops := []compactOperationSchema{}
+	if cfg.Capabilities.GetFileContext {
+		fileSchema, err := schemaForType[ReadFileInput]()
+		if err != nil {
+			return nil, err
+		}
+		contextSchema, err := schemaForType[ReadContextInput]()
+		if err != nil {
+			return nil, err
+		}
+		ops = append(ops, compactOperationSchema{Name: "file", Schema: fileSchema}, compactOperationSchema{Name: "context", Schema: contextSchema})
 	}
-	contextSchema, err := schemaForType[ReadContextInput]()
-	if err != nil {
-		return nil, err
+	if cfg.Capabilities.FileOutline {
+		s, err := schemaForType[FileOutlineInput]()
+		if err != nil {
+			return nil, err
+		}
+		ops = append(ops, compactOperationSchema{Name: "outline", Schema: s})
 	}
-	return composeDiscriminatedSchema([]compactOperationSchema{
-		{Name: "file", Schema: fileSchema},
-		{Name: "context", Schema: contextSchema},
-	})
+	return composeDiscriminatedSchema(ops) // read
 }

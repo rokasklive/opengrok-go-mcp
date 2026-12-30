@@ -76,6 +76,14 @@ func TestRealOpenGrokResponses(t *testing.T) {
 			},
 		},
 		{
+			name: "outline lists what a file defines",
+			tool: "get_file_outline",
+			args: map[string]any{"file_path": "src/Engine.java"},
+			check: func(out map[string]any) error {
+				return equal("names", column(out, "definitions", "name"), "com.example.platform", "Engine", "config", "Engine", "run")
+			},
+		},
+		{
 			name: "find reports other definitions",
 			tool: "find_symbol_and_references",
 			args: map[string]any{"symbol": "Error"},

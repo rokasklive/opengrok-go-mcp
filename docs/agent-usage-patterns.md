@@ -146,6 +146,10 @@ Once you've identified files of interest, read them directly:
 
 Or in full mode, use `read_file`.
 
+Before reading a long file, list what it defines with `operation=outline`
+(`get_file_outline` in full mode) and then read the lines you need with
+`operation=context`.
+
 For very large files, use paginated reads: pass `next_cursor` from the response
 to retrieve subsequent pages.
 

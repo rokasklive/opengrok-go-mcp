@@ -102,6 +102,7 @@ func fullToolCapabilities(cfg config.Config) []config.ToolCapability {
 		{"list_files", cfg.Capabilities.ListFiles, "List files in a project path."},
 		{"get_project_overview", cfg.Capabilities.ListFiles, "Project scale and language breakdown."},
 		{"read_file", cfg.Capabilities.GetFileContext, "Read file content with pagination."},
+		{"get_file_outline", cfg.Capabilities.FileOutline, "Names, kinds, signatures and lines of what a file defines."},
 		{"get_file_context", cfg.Capabilities.GetFileContext, "Read a line window in a file."},
 	}
 	out := make([]config.ToolCapability, 0, len(specs))
@@ -156,6 +157,12 @@ func gatedCapabilities(cfg config.Config) []config.GatedCapability {
 			enabled:     cfg.Capabilities.GetFileContext,
 			reason:      "PROBE_FAILED",
 			remediation: "Set OPENGROK_MCP_PROBE_FILE to a readable project/path and restart, or fix raw-file access.",
+		},
+		{
+			name:        "FileOutline",
+			enabled:     cfg.Capabilities.FileOutline,
+			reason:      "PROBE_FAILED",
+			remediation: "Verify access to OpenGrok /file/defs. Set OPENGROK_MCP_API_TOKEN if auth is required and restart.",
 		},
 		{
 			name:        "ListFiles",

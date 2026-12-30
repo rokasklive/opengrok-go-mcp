@@ -1395,14 +1395,14 @@ func TestFileDefinitions(t *testing.T) {
 			t.Errorf("request = %s", r.URL)
 		}
 		fmt.Fprint(w, `[{"symbol":"text","type":"argument","line":17,"lineStart":11},
-			{"symbol":"Parse","type":"func","line":17,"lineStart":5,"namespace":null},
-			{"symbol":"query","type":"package","line":3,"lineStart":8}]`)
+			{"symbol":"Parse","type":"func","signature":"(text string)","line":17,"lineStart":5,"namespace":null},
+			{"symbol":"query","type":"package","signature":null,"line":3,"lineStart":8}]`)
 	}))
 	defer server.Close()
 	client := NewClient(server.URL, server.Client())
 
 	got, err := client.FileDefinitions(context.Background(), "platform", "src/a b.go")
-	want := []Definition{{"query", "package", 3, 8}, {"Parse", "func", 17, 5}, {"text", "argument", 17, 11}}
+	want := []Definition{{"query", "package", "", 3, 8}, {"Parse", "func", "(text string)", 17, 5}, {"text", "argument", "", 17, 11}}
 	if err != nil || !slices.Equal(got, want) {
 		t.Errorf("FileDefinitions() = %+v, %v, want %+v", got, err, want)
 	}

@@ -8,6 +8,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- `opengrok_read` with `operation=outline` (`get_file_outline`, `file.outline` in the
+  gateway) lists the name, kind, signature and line of what a file defines, 100 per page
+  (#71).
 - `opengrok-go-mcp setup <address>` tests the connection and login, lists the projects and
   saves the address, default project, certificate and TLS settings in
   `~/.config/opengrok-go-mcp/config.json`, which the server then reads in every MCP client.
