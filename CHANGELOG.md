@@ -12,7 +12,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   gateway) lists the name, kind, signature and line of what a file defines, 100 per page
   (#71).
 - `opengrok_read` with `operation=history` (`get_file_history`, `file.history` in the
-  gateway) lists the commits that changed a file or directory, 10 per page, without email
+  gateway) lists the commits that changed a file, a directory or the project, 10 per page, without email
   addresses (#72).
 - The project list and `opengrok://capabilities` say when OpenGrok last updated its index, in
   `index_updated_at`. It covers the whole server, not a single project (#73).
@@ -127,6 +127,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `method` matches OpenGrok's `method in Engine`. This takes one more request to OpenGrok
   per file on the page, unless `symbol` is a plain name. If definitions cannot be read, the
   new warning `SYMBOL_NAMES_UNAVAILABLE` says so (#64).
+- File listings and the project overview no longer include the email address of the last
+  commit's author.
+- An operation that is off fails with one clear message that says how to enable it, and the
+  compact tool descriptions say what `opengrok://capabilities` really contains.
 - File listings and the project overview leave out the `.git` directory, which OpenGrok lists
   but does not index. The overview of a git project spent its requests on it and called
   itself incomplete.

@@ -18,7 +18,7 @@ const (
 
 type FileHistoryInput struct {
 	Project  string  `json:"project,omitempty" jsonschema:"optional OpenGrok project override; omit unless the user explicitly names an OpenGrok project"`
-	FilePath string  `json:"file_path" jsonschema:"REQUIRED. Project-relative path of a file or directory, e.g. a search result's file_path"`
+	FilePath string  `json:"file_path,omitempty" jsonschema:"optional project-relative path of a file or directory, e.g. a search result's file_path; omit for the whole project"`
 	PageSize int     `json:"page_size,omitempty" jsonschema:"optional maximum commits per page, up to 100; default 10"`
 	Cursor   *string `json:"cursor,omitempty" jsonschema:"optional pagination cursor from a previous response's next_cursor; repeat file_path"`
 }
@@ -38,16 +38,17 @@ type FileHistoryOutput struct {
 	WarningFields
 }
 
-// GetFileHistory lists the commits that changed a file or directory.
+// GetFileHistory lists the commits that changed a file, a directory or, without
+// a path, the project.
 func (s *Service) GetFileHistory(ctx context.Context, input FileHistoryInput) (FileHistoryOutput, error) {
 	projects, err := s.resolveProjects(input.Project, nil, false)
 	if err != nil {
 		return FileHistoryOutput{}, err
 	}
 	project := projects[0]
-	filePath, err := requiredFilePath(input.FilePath)
-	if err != nil {
-		return FileHistoryOutput{}, err
+	filePath := strings.Trim(input.FilePath, "/")
+	if filePath == "." {
+		filePath = ""
 	}
 	cursorKey := "history:" + filePath
 	offset, pageSize, err := pageOf(input.Cursor, project, cursorKey, input.PageSize, historyPageSize, historyPageSizeMax)
@@ -88,7 +89,7 @@ func (s *Service) GetFileHistory(ctx context.Context, input FileHistoryInput) (F
 	}
 	if shortened > 0 {
 		warnings.add(warnMessagesShortened, fmt.Sprintf(
-			"%d commit messages were cut at %d characters and end with an ellipsis.", shortened, maxCommitMessageLength))
+			"%d of the commit messages on this page were cut at %d characters and end with an ellipsis. For the full text, search for words of the message with mode=history.", shortened, maxCommitMessageLength))
 	}
 	return FileHistoryOutput{
 		Project:       project,

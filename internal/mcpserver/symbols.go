@@ -169,6 +169,28 @@ func (s *Service) ListSymbols(ctx context.Context, input ListSymbolsInput) (List
 	return out, nil
 }
 
+// definitionsByLine returns the definitions of each file by line, or nil for a
+// file whose definitions could not be read in time.
+func (s *Service) definitionsByLine(ctx context.Context, files []fileKey) []map[int][]opengrok.Definition {
+	ctx, cancel := context.WithTimeout(opengrok.BackgroundRead(ctx), symbolNameTimeout)
+	defer cancel()
+	definitions := make([]map[int][]opengrok.Definition, len(files))
+	s.fetchEach(min(len(files), maxSymbolFiles), func(i int) {
+		if ctx.Err() != nil {
+			return
+		}
+		found, err := s.backend.FileDefinitions(ctx, files[i].project, files[i].filePath)
+		if err != nil {
+			return
+		}
+		definitions[i] = map[int][]opengrok.Definition{}
+		for _, d := range found {
+			definitions[i][d.Line] = append(definitions[i][d.Line], d)
+		}
+	})
+	return definitions
+}
+
 // nameSymbols returns the symbols that query matches on the lines of hits, and
 // the number of hits whose definitions are unknown. A search result has no
 // symbol name and only one kind per line, which for a function with parameters
@@ -200,22 +222,7 @@ func (s *Service) nameSymbols(ctx context.Context, query string, project string,
 		return symbols, 0
 	}
 
-	ctx, cancel := context.WithTimeout(opengrok.BackgroundRead(ctx), symbolNameTimeout)
-	defer cancel()
-	definitions := make([]map[int][]opengrok.Definition, len(files))
-	s.fetchEach(min(len(files), maxSymbolFiles), func(i int) {
-		if ctx.Err() != nil {
-			return
-		}
-		found, err := s.backend.FileDefinitions(ctx, files[i].project, files[i].filePath)
-		if err != nil {
-			return
-		}
-		definitions[i] = map[int][]opengrok.Definition{}
-		for _, d := range found {
-			definitions[i][d.Line] = append(definitions[i][d.Line], d)
-		}
-	})
+	definitions := s.definitionsByLine(ctx, files)
 
 	for _, h := range hits {
 		var onLine []opengrok.Definition

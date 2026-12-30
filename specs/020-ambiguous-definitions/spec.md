@@ -14,14 +14,16 @@ its source, the location of the other one, and a warning that the symbol is ambi
 ## Constitution alignment
 
 - **MCP contract**: adds `definition_count`, `other_definitions` and `AMBIGUOUS_SYMBOL`.
-- **Bounded cost**: no extra request. The definition search asks for 100 results instead
+- **Bounded cost**: one request for the definitions of each file with a line tagged
+  `argument`, limited as in `list_symbols`. The definition search asks for 100 results instead
   of the default page, and at most 10 other definitions are returned.
 
 ## Functional requirements
 
 - **FR-001** Return the number of definitions and the location of up to 10 others.
 - **FR-002** Warn with `AMBIGUOUS_SYMBOL` if there is more than one.
-- **FR-003** Do not count lines of the kind `argument`.
+- **FR-003** Do not count parameters. A line tagged `argument` counts only if the definitions
+  of the file have the symbol there as something else.
 
 ## Success criteria
 

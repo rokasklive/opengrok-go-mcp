@@ -42,6 +42,13 @@ func TestFileHistory(t *testing.T) {
 		t.Errorf("error = %v, want %s", err, codeInvalidCursor)
 	}
 
+	for _, path := range []string{"", "/", "."} {
+		output, err := service.GetFileHistory(context.Background(), FileHistoryInput{FilePath: path})
+		if err != nil || output.FilePath != "" || len(output.Commits) != historyPageSize {
+			t.Errorf("history of %q = %+v, %v, want the project's", path, output, err)
+		}
+	}
+
 	backend.history = nil
 	empty, err := service.GetFileHistory(context.Background(), FileHistoryInput{FilePath: "a.go"})
 	if err != nil || len(empty.Commits) != 0 || len(empty.Warnings) != 1 || empty.Warnings[0].Code != warnNoHistory {

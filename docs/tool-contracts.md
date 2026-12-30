@@ -119,7 +119,8 @@ the date of a change to tell whether results can include it.
 
 **`get_file_outline`** (`opengrok_read` with `operation=outline`, `file.outline` in the
 gateway) lists what one file defines, in source order: `name`, `kind`, `signature` and
-`line_number`. `kind` filters as in `list_symbols`; without it, function parameters
+`line_number`. `signature` is left out if OpenGrok has no parameters for it, as for Go methods in 1.14.14.
+`kind` filters as in `list_symbols`; without it, function parameters
 (`argument`) are left out. A page has 100 definitions by default and 500 at most;
 `truncated=true` comes with `OUTLINE_TRUNCATED` and `next_cursor`, and `total_hits` counts
 definitions. If nothing matches, `NO_DEFINITION_FOUND` names the kinds the file has. The
@@ -127,7 +128,8 @@ operation is hidden if `/file/defs` failed a check at startup. The check uses
 `OPENGROK_MCP_PROBE_FILE`, or a file that a search returns.
 
 **`get_file_history`** (`opengrok_read` with `operation=history`, `file.history` in the
-gateway) lists the commits that changed a file or directory, newest first: `revision`,
+gateway) lists the commits that changed a file or directory, or the whole project without
+`file_path`, newest first: `revision`,
 `date`, `author` and `message`. A page has 10 commits by default and 100 at most; pass
 `next_cursor` for more. Here `total_hits` counts commits. Messages are cut at 500
 characters with `COMMIT_MESSAGES_SHORTENED`. The email addresses of authors are
@@ -145,7 +147,9 @@ at most 5 seconds; if it fails or covers only some of the lines, the read succee
 **`find_symbol_and_references`** returns the first `definition` with its source.
 `definition_count` says how many there are, and `other_definitions` has the project, file,
 line, kind and snippet of up to 10 more. Only the first 100 matches are looked at; if OpenGrok has more, a warning says so.
-Lines that OpenGrok tags as `argument` (parameters) do not count as definitions.
+Parameters do not count as definitions. OpenGrok tags some methods as `argument` too, so the
+server checks such lines with the definitions of the file, one more request per file. If they
+cannot be read, the lines are left out with `SYMBOL_NAMES_UNAVAILABLE`.
 
 **Symbols from `list_symbols`** carry the `name`, `kind` and `line_number` of each
 definition. The search result has only one kind per line and no name, so the server reads
@@ -319,7 +323,7 @@ should be interpreted.
 | `OUTLINE_TRUNCATED` | A file outline has more definitions than the page; the rest follow via `next_cursor` |
 | `ANNOTATIONS_UNAVAILABLE` | A file read has no blame data, or only for some lines, because OpenGrok has no more, failed, or took longer than 5 seconds. The content is complete. |
 | `AMBIGUOUS_SYMBOL` | `find_symbol_and_references` found several definitions and returned the first; the others are in `other_definitions` |
-| `SYMBOL_NAMES_UNAVAILABLE` | Definitions of some files could not be read, so their lines in `list_symbols` have no `name` and may have the wrong `kind` |
+| `SYMBOL_NAMES_UNAVAILABLE` | Definitions of some files could not be read, so their lines in `list_symbols` have no `name` and may have the wrong `kind`, or `find_symbol_and_references` may miss a definition |
 | `LARGE_SYMBOL_LIST` | Large definition set; narrowing advised |
 | `FILE_LIST_TRUNCATED` | A listing hit the 5,000-entry `/list` cap, or a project overview did not read every directory or left out top-level entries |
 | `FILE_READ_FAILED` | A compound read keeps the indexed hit without a source window. The warning counts unreadable files once each. If phrase lookup failed, the hit keeps `line_number` 0. |

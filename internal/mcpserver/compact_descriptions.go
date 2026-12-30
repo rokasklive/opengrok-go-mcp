@@ -19,7 +19,7 @@ const (
 
 var compactOperationBlurbs = map[string]map[string]string{
 	"opengrok_projects": {
-		"list":     "operation=list returns indexed projects (paginated; pass next_cursor) and index_updated_at, when the index was last updated",
+		"list":     "operation=list returns indexed projects (paginated; pass next_cursor) and index_updated_at, when OpenGrok last updated its index (the whole server, not each project)",
 		"files":    "operation=files lists files under an optional path in a project (paginated; pass next_cursor)",
 		"overview": "operation=overview returns language breakdown, file/directory counts, and top-level entries — use for \"what languages does project X use?\"",
 	},
@@ -40,7 +40,7 @@ var compactOperationBlurbs = map[string]map[string]string{
 	"opengrok_read": {
 		"file":    "operation=file returns full file content (paginated via next_cursor when truncated; total_lines always returned); file_path required",
 		"outline": "operation=outline lists what a file defines (name, kind, signature, line) — use it before reading a long file, to read only the lines you need; optional kind; file_path required",
-		"history": "operation=history lists the commits that changed a file or directory, newest first (paginated; pass next_cursor); to search commit messages use opengrok_search with mode=history; file_path required",
+		"history": "operation=history lists the commits that changed a file or directory, or the whole project without file_path, newest first (paginated; pass next_cursor); to search commit messages use opengrok_search with mode=history",
 		"context": "operation=context returns a line window around line_number (tune with before/after); file_path and line_number required",
 	},
 }
@@ -189,7 +189,7 @@ func compactDefaultProjectSlot(cfg config.Config) string {
 }
 
 func compactCapabilitiesSlot() string {
-	return "More: opengrok://capabilities carries the full syntax catalog and edge conditions"
+	return "More: the resource opengrok://capabilities lists the enabled operations, and why others are off"
 }
 
 func mustClaim(id string) Claim {

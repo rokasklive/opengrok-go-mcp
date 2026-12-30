@@ -125,6 +125,7 @@ func TestWithoutEmails(t *testing.T) {
 	for text, want := range map[string]string{
 		"Fix\n\nCo-Authored-By: Ada <ada@example.com>\nReviewed-by: Bo bo@example.com": "Fix\n\nCo-Authored-By: Ada\nReviewed-by: Bo",
 		"Signed-off-by: ada@example.com":                                               "Signed-off-by:",
+		"changeset: 1\nuser: Ada (ada@example.com)\ndate: x":                           "changeset: 1\nuser: Ada\ndate: x",
 		"Clone git@example.com:a/b.git":                                                "Clone git@example.com:a/b.git",
 		"Use lodash@4.17.21, fixed by me":                                              "Use lodash@4.17.21, fixed by me",
 	} {

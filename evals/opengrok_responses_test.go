@@ -132,6 +132,9 @@ func TestRealOpenGrokResponses(t *testing.T) {
 			name: "root listing has project-relative paths",
 			tool: "list_files",
 			check: func(out map[string]any) error {
+				if text := fmt.Sprint(out); strings.Contains(text, "@") || !strings.Contains(text, "Ada Example") {
+					return fmt.Errorf("listing = %s, want the author of the last commit without an email address", text)
+				}
 				return equal("paths", column(out, "files", "path"), "docs", "src", "README.md")
 			},
 		},

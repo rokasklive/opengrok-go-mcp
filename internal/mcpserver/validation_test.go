@@ -28,7 +28,7 @@ func TestErrValidationClasses(t *testing.T) {
 			args:           map[string]any{"operation": "read", "file_path": "src/Engine.go"},
 			wantCode:       codeUnknownOperation,
 			wantMessage:    "read",
-			wantSuggestion: "enabled operations",
+			wantSuggestion: "Enabled operations",
 		},
 		{
 			name:           "missing required field",

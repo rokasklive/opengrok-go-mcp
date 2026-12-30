@@ -22,7 +22,8 @@ author and message, and a cursor for older ones.
 
 ## Functional requirements
 
-- **FR-001** Return the commits of a file or directory, newest first.
+- **FR-001** Return the commits of a file, a directory or, without a path, the project, newest
+  first.
 - **FR-002** Page with a cursor that is tied to the path.
 - **FR-003** Say when there is no history, instead of returning an empty list only.
 - **FR-004** Check `/history` at startup and hide the operation if it fails.

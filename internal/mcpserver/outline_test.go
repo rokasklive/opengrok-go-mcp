@@ -24,7 +24,7 @@ func TestFileOutline(t *testing.T) {
 		"platform:src/A.java": {
 			{Symbol: "A", Type: "class", Line: 1},
 			{Symbol: "run", Type: "method in A", Signature: "(int steps)", Line: 2}, {Symbol: "steps", Type: "argument", Line: 2},
-			{Symbol: "stop", Type: "method in A", Signature: "()", Line: 3},
+			{Symbol: "stop", Type: "method in A", Signature: "example.A", Line: 3},
 		},
 		"platform:notes.txt": {},
 	}}
@@ -53,8 +53,12 @@ func TestFileOutline(t *testing.T) {
 			t.Errorf("%s %q: warnings = %+v, want %q", tt.path, tt.kind, output.Warnings, tt.warning)
 		}
 	}
-	if d := get(FileOutlineInput{FilePath: "src/A.java"}).Definitions[1]; d != (OutlineItem{"run", "method in A", "(int steps)", 2}) {
+	definitions := get(FileOutlineInput{FilePath: "src/A.java"}).Definitions
+	if d := definitions[1]; d != (OutlineItem{"run", "method in A", "(int steps)", 2}) {
 		t.Errorf("definition = %+v", d)
+	}
+	if d := definitions[2]; d != (OutlineItem{"stop", "method in A", "", 3}) {
+		t.Errorf("definition = %+v, want no signature when it is a type name", d)
 	}
 
 	first := get(FileOutlineInput{FilePath: "src/A.java", PageSize: 2})

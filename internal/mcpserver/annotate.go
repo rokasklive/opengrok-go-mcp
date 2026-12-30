@@ -28,8 +28,9 @@ var (
 	annotationDate    = regexp.MustCompile(`\ndate: ([^\n]+)\s*$`)
 
 	emailInBrackets = regexp.MustCompile(`\s*<[^<>\s]+@[^<>\s]+>`)
-	// Trailers such as "Co-Authored-By: Ada ada@example.com" name authors too.
-	emailInTrailer = regexp.MustCompile(`(?mi)^([a-z-]+-by:.*?)[ \t]*[(<]?[^\s()<>]+@[^\s()<>]+[)>]?[ \t]*$`)
+	// Trailers such as "Co-Authored-By: Ada ada@example.com" name authors too, and
+	// so does the "user:" line of the commits that OpenGrok describes.
+	emailInTrailer = regexp.MustCompile(`(?mi)^((?:[a-z-]+-by|user):.*?)[ \t]*[(<]?[^\s()<>]+@[^\s()<>]+[)>]?[ \t]*$`)
 	// An author field has no other use for a word with an @ inside.
 	emailInAuthor = regexp.MustCompile(`\S+@\S+`)
 )

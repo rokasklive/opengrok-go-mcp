@@ -22,7 +22,7 @@ const (
 type FileOutlineInput struct {
 	Project  string  `json:"project,omitempty" jsonschema:"optional OpenGrok project override; omit unless the user explicitly names an OpenGrok project"`
 	FilePath string  `json:"file_path" jsonschema:"REQUIRED. Project-relative file path, e.g. a search result's file_path"`
-	Kind     string  `json:"kind,omitempty" jsonschema:"optional ctags kind filter, e.g. class, func, method; differs by language; func and function match each other"`
+	Kind     string  `json:"kind,omitempty" jsonschema:"optional ctags kind filter, e.g. class, func, method; differs by language: a Go method is a func; func and function match each other"`
 	PageSize int     `json:"page_size,omitempty" jsonschema:"optional maximum entries per page, up to 500; default 100"`
 	Cursor   *string `json:"cursor,omitempty" jsonschema:"optional pagination cursor from a previous response's next_cursor; repeat file_path and kind"`
 }
@@ -78,7 +78,12 @@ func (s *Service) GetFileOutline(ctx context.Context, input FileOutlineInput) (F
 	page := definitions[start:min(start+pageSize, total)]
 	items := make([]OutlineItem, 0, len(page))
 	for _, d := range page {
-		items = append(items, OutlineItem{Name: d.Symbol, Kind: d.Type, Signature: d.Signature, LineNumber: d.Line})
+		item := OutlineItem{Name: d.Symbol, Kind: d.Type, LineNumber: d.Line}
+		// OpenGrok 1.14.14 has the owning type here for fields and Go methods.
+		if strings.HasPrefix(d.Signature, "(") {
+			item.Signature = d.Signature
+		}
+		items = append(items, item)
 	}
 	nextCursor, err := nextPage(project, cursorKey, start+len(page), pageSize, total)
 	if err != nil {
