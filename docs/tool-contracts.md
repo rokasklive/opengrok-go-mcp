@@ -119,8 +119,8 @@ agent-success gate.
 
 **`list_projects`** and `opengrok://capabilities` carry `index_updated_at` (RFC 3339, UTC):
 when OpenGrok last updated its index, for the whole server. It is fetched at most once a
-minute, and left out if OpenGrok does not report it. Compare it with
-the date of a change to tell whether results can include it.
+minute, and left out if OpenGrok does not report it. Results cannot include a later
+change. A project can be older than that: its history shows the newest indexed commit.
 
 **`get_file_outline`** (`opengrok_read` with `operation=outline`, `file.outline` in the
 gateway) lists what one file defines, in source order: `name`, `kind`, `signature` and
@@ -320,7 +320,7 @@ should be interpreted.
 | `LOOSE_WORD_SEARCH` | Query sent as written, with words or parts of a name that match separately |
 | `PATH_EXCLUDE_MATCHES_PROJECT` | A `path_exclude` value matches the names of searched projects, so nothing from them is returned, or the names satisfy its wildcard, so only the rest of the value counts |
 | `INLINE_FIELDS_SEARCHED_AS_TEXT` | Fields such as `date:` or `-path:` outside `full_text` mode, where OpenGrok searches them as text |
-| `NO_RESULTS` | Nothing matched. Says when the index was last updated, if known, and what may be too strict: case-sensitive symbol names, a phrase, or a filter |
+| `NO_RESULTS` | Nothing matched. Says when the index was last updated, if known, and what may be too strict: whole words, case-sensitive symbol names, a phrase, a date format, or a filter |
 | `FILE_TYPE_NO_MATCH` | Nothing matched, and `file_type` is not a known analyzer name |
 | `HIGH_HIT_COUNT` | `total_hits` above advisory threshold |
 | `SORT_UNSUPPORTED` | OpenGrok did not sort a test search at startup; sorting needs 1.14.5 or later. With `sort=date` the results are in relevance order. With `sort=path` they are sorted only within each page. |
@@ -386,10 +386,10 @@ Live warning triggers:
   `tokenized=true`, which asks for this.
 - **Inline fields outside `full_text` mode.** `full:`, `defs:`, `refs:`, `path:`,
   `hist:`, `type:`, `date:` and `project:` only work in `full_text` mode. `date:` is when
-  the file was last changed. In `definition`, `reference`, `path` and `history` mode
-  OpenGrok searches them as text, and `INLINE_FIELDS_SEARCHED_AS_TEXT` says so. It needs
-  dates without dashes, as in `date:[20260101 TO 20261231]`. To find commits by date, list
-  the history of the project or a path.
+  the file was last changed, and needs dates without dashes, as in
+  `date:[20260101 TO 20261231]`. In `definition`, `reference`, `path` and `history` mode
+  OpenGrok searches them as text, and `INLINE_FIELDS_SEARCHED_AS_TEXT` says so. To find
+  commits by date, list the history of the project or a path.
 - **`total_hits > 500`.** High result counts trigger a warning advising the
   agent to narrow with `path_prefix`, `file_type`, or a more specific query.
   Treat this as a signal to iterate rather than paginate through hundreds of

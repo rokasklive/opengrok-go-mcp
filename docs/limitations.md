@@ -286,8 +286,8 @@ change before a stable release.
 - **An empty search is not proof of absence.** The index may be older than the code,
   and a project in it older than the last index update. Words must match completely,
   symbol names are case-sensitive, and phrases must match exactly. `NO_RESULTS` says
-  when the index was last updated, if OpenGrok tells. The server asks for that at most
-  once a minute, for at most 2 seconds, and only when a search is empty.
+  when the index was last updated, if OpenGrok tells. A search asks for that
+  only when it is empty, at most once a minute and for at most 2 seconds.
 
 - **`total_hits` counts matching files; `results[]` contains matching lines.**
   OpenGrok reports a file count, which the server flattens into one result per
@@ -302,8 +302,8 @@ change before a stable release.
   line-dense file spans several pages. The surplus is not lost — `next_cursor`
   resumes inside the same file window (`PAGE_SIZE_TRUNCATED` says so) — but
   `total_pages` counts *file* pages and is therefore a **lower bound** on the
-  pages a full walk takes, which `total_pages_is_minimum: true` marks. Use `has_more`/`next_cursor`, not `total_pages`, to
-  decide when to stop. Search-and-read's `max_results` caps the lines per call
+  pages a full walk takes, which `total_pages_is_minimum: true` marks.
+  Use `has_more`/`next_cursor`, not `total_pages`, to decide when to stop. Search-and-read's `max_results` caps the lines per call
   the same way; the results beyond it stay reachable through `next_cursor`.
 
 - **Cursor integrity depends on transport.** Pagination cursors encode query

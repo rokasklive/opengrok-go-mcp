@@ -156,6 +156,7 @@ func (s *Service) ListSymbols(ctx context.Context, input ListSymbolsInput) (List
 		))
 	}
 
+	warnings.add(warnFieldsAsText, fieldsAsTextWarning(query, string(opengrok.ModeDefinition), false))
 	if result.TotalHits == 0 {
 		s.warnNoMatches(ctx, warnings, string(opengrok.ModeDefinition), query, usedFilters(input.PathPrefix, "", input.FileType))
 	}

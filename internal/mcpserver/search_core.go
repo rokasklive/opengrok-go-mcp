@@ -234,7 +234,7 @@ func (s *Service) search(ctx context.Context, req searchRequest) (SearchOutput, 
 		searched = s.cfg.Projects // every project; empty if they are unknown
 	}
 	warnings.add(warnPathExcludeProject, projectMatchWarning(excludes, searched))
-	warnings.add(warnFieldsAsText, fieldsAsTextWarning(cmp.Or(req.userQuery, query), req.mode))
+	warnings.add(warnFieldsAsText, fieldsAsTextWarning(cmp.Or(req.userQuery, query), req.mode, s.cfg.Capabilities.FileHistory))
 	// An unrecognized analyzer name is not an error to OpenGrok — it just
 	// matches nothing. Without this the caller sees an empty result set and
 	// concludes the code does not exist.

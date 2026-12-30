@@ -19,6 +19,8 @@ var analyzerNames = strings.Fields(`
 	mandoc ocaml pascal perl php plain plsql powershell python r ruby rust scala sh
 	sql swift tar tcl terraform troff typescript uuencode vb verilog xml yaml zip`)
 
+const symbolNameAdvice = " Symbol names are case-sensitive and must be complete: try another capitalization, a wildcard such as Client*, or a full_text search, which ignores case."
+
 func knownFileType(fileType string) bool {
 	return slices.Contains(analyzerNames, strings.ToLower(strings.TrimSpace(fileType)))
 }
@@ -34,7 +36,7 @@ func (s *Service) warnNoMatches(ctx context.Context, warnings *warningSet, mode,
 			found = "No references match."
 		}
 		if query != "*" {
-			advice = " Symbol names are case-sensitive and must be complete: try another capitalization, a wildcard such as Client*, or a full_text search, which ignores case."
+			advice = symbolNameAdvice
 		}
 	case opengrok.ModePath:
 		found = "No file paths match."
@@ -45,8 +47,12 @@ func (s *Service) warnNoMatches(ctx context.Context, warnings *warningSet, mode,
 		if plainWord.MatchString(query) {
 			advice = " Words must match completely, so timeout does not find WithTimeout: try a wildcard such as *timeout*."
 		}
-		if slices.Contains(inlineFields(query), "date:") {
-			advice = " date: is when the file was last changed, and needs dates without dashes, as in date:[20260101 TO 20261231]."
+		fields := inlineFields(query)
+		if slices.Contains(fields, "defs:") || slices.Contains(fields, "refs:") {
+			advice = symbolNameAdvice
+		}
+		if slices.Contains(fields, "date:") {
+			advice += " date: is when the file was last changed, and needs dates without dashes, as in date:[20260101 TO 20261231]."
 		}
 	}
 	if phrase := queryPhrase.FindString(query); mode != string(opengrok.ModePath) && isMultiWord(phrase) {
@@ -55,9 +61,12 @@ func (s *Service) warnNoMatches(ctx context.Context, warnings *warningSet, mode,
 
 	message := found
 	if indexed := s.indexTime(ctx); indexed != "" {
-		message += fmt.Sprintf(" OpenGrok last updated its index at %s, but the copy of a project in it can be older: the newest commit in the history of the project shows how old.", indexed)
+		message += fmt.Sprintf(" OpenGrok last updated its index at %s, but the copy of a project in it can be older.", indexed)
 	} else {
-		message += " The index may be older than the code: the newest commit in the history of the project shows how old."
+		message += " The index may be older than the code."
+	}
+	if s.cfg.Capabilities.FileHistory {
+		message += " The newest commit in the history of the project shows how old."
 	}
 	message += advice
 	if len(filters) > 0 {

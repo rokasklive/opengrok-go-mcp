@@ -32,6 +32,7 @@ func TestEmptySearchesSayWhy(t *testing.T) {
 		"own phrase":  {code(SearchCodeInput{Query: `"three apart words"`}), []string{"remove the quotes and set tokenized:true"}, "Review these hits"},
 		"path":        {code(SearchCodeInput{Query: "cli", Mode: "path", PathPrefix: "src"}), []string{"client*", "path_prefix also limited"}, "case-sensitive"},
 		"date":        {code(SearchCodeInput{Query: "cursor date:[2026-01-01 TO 2026-12-31]"}), []string{"date:[20260101 TO 20261231]"}, "case-sensitive"},
+		"defs field":  {code(SearchCodeInput{Query: "defs:newclient"}), []string{"case-sensitive"}, "newest commit"},
 		"definition": {func() (WarningFields, error) {
 			out, err := service.SearchSymbolDefinitions(ctx, SymbolSearchInput{Symbol: "newclient"})
 			return out.WarningFields, err
@@ -44,6 +45,10 @@ func TestEmptySearchesSayWhy(t *testing.T) {
 			out, err := service.ListSymbols(ctx, ListSymbolsInput{Symbol: "newclient"})
 			return out.WarningFields, err
 		}, []string{"No definitions match", "case-sensitive"}, "tokenized"},
+		"list with a field": {func() (WarningFields, error) {
+			out, err := service.ListSymbols(ctx, ListSymbolsInput{Symbol: "defs:Foo"})
+			return out.WarningFields, err
+		}, []string{"searched defs: as text"}, "newest commit"},
 		"list all": {func() (WarningFields, error) {
 			out, err := service.ListSymbols(ctx, ListSymbolsInput{PathPrefix: "nowhere"})
 			return out.WarningFields, err
@@ -62,6 +67,11 @@ func TestEmptySearchesSayWhy(t *testing.T) {
 		if strings.Contains(*warnings.Warning, tt.not) {
 			t.Errorf("%s: warning = %q, want no %q", name, *warnings.Warning, tt.not)
 		}
+	}
+	service.cfg.Capabilities.FileHistory = true
+	if warnings, err := code(SearchCodeInput{Query: "date:2026", Mode: "history"})(); err != nil ||
+		!strings.Contains(*warnings.Warning, "newest commit") || !strings.Contains(*warnings.Warning, "Better, list the history") {
+		t.Errorf("with history: warnings = %+v, err = %v, want advice to use it", warnings.Warnings, err)
 	}
 	if backend.indexTimeCalls != 1 {
 		t.Errorf("index time requests = %d, want 1 for all searches", backend.indexTimeCalls)

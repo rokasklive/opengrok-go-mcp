@@ -220,7 +220,7 @@ func inlineFields(query string) []string {
 
 // fieldsAsTextWarning explains inline fields in a mode where OpenGrok escapes
 // the colon and searches them as text. It is empty when there are none.
-func fieldsAsTextWarning(query, mode string) string {
+func fieldsAsTextWarning(query, mode string, canListHistory bool) string {
 	fields := inlineFields(query)
 	if mode == string(opengrok.ModeFullText) || len(fields) == 0 {
 		return ""
@@ -228,7 +228,11 @@ func fieldsAsTextWarning(query, mode string) string {
 	message := fmt.Sprintf("Only full_text mode has inline fields. In %s mode OpenGrok searched %s as text, not as a filter. ",
 		mode, strings.Join(fields, ", "))
 	if mode == string(opengrok.ModeHistory) && slices.Contains(fields, "date:") {
-		return message + "To find commits by date, list the history of the project or a path, which shows the date of each commit, newest first. A search for words of the date, such as May AND 2026, repeats a commit for every file."
+		message += "To find commits by date, search for words of the date, such as May AND 2026. That repeats a commit for every file."
+		if canListHistory {
+			message += " Better, list the history of the project or a path, which shows the date of each commit, newest first."
+		}
+		return message
 	}
 	return message + "Remove them and use path_prefix, path_exclude or file_type where available, or search in full_text mode."
 }
