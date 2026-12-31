@@ -60,7 +60,8 @@ type Pagination struct {
 	// TotalHitsUnit is only set for searches. Elsewhere total_hits counts the same items
 	// as the results, and total_pages is exact.
 	TotalHitsUnit string `json:"total_hits_unit,omitempty"`
-	// TotalResults is only set for searches, and only if all results are on this page.
+	// TotalResults is only set for searches, and only if all results are on this page
+	// and no warning says that matches are missing.
 	TotalResults  int     `json:"total_results,omitempty"`
 	ResultsOnPage int     `json:"results_on_page"` // len(results) in this response
 	HasMore       bool    `json:"has_more"`        // true when more pages exist (next_cursor != nil)

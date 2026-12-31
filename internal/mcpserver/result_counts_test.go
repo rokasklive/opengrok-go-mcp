@@ -5,6 +5,7 @@ package mcpserver
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -179,4 +180,32 @@ func TestTotalResultsNeedsAllResultsOnThePage(t *testing.T) {
 	}
 	firstList, err := service.ListSymbols(ctx, ListSymbolsInput{PageSize: 1})
 	check("first list page", firstList.ResultsOnPage, firstList.TotalResults, 0, firstList.NextCursor, err)
+}
+
+// If a warning says that matches are missing, there is no total.
+func TestTotalResultsIsLeftOutIfMatchesAreMissing(t *testing.T) {
+	commits := make([]opengrok.Hit, commitsPerFile)
+	for i := range commits {
+		commits[i] = opengrok.Hit{Project: "platform", FilePath: "a.go", Snippet: strPtr(fmt.Sprintf("r%d Wed Apr 22 17:24:39 UTC 2026 Ada fix", i))}
+	}
+	noLine := []opengrok.Hit{{Project: "platform", FilePath: "a.go", Snippet: strPtr("...")}}
+	for name, tt := range map[string]struct {
+		input   SearchCodeInput
+		hits    []opengrok.Hit
+		content string
+		warning string
+		want    int
+	}{
+		"commit limit":       {SearchCodeInput{Query: "fix", Mode: "history"}, commits, "", warnCommitsLimited, 0},
+		"fewer commits":      {SearchCodeInput{Query: "fix", Mode: "history"}, commits[1:], "", "", commitsPerFile - 1},
+		"first match only":   {SearchCodeInput{Query: `"a(b"`}, noLine, "a(b\na(b\n", warnFirstMatchOnly, 0},
+		"single match":       {SearchCodeInput{Query: `"a(b"`}, noLine, "a(b\n", "", 1},
+		"position not known": {SearchCodeInput{Query: `"a(b"`}, noLine, "other\n", warnLineNumberUnknown, 0},
+	} {
+		service := NewService(testConfig(), &fakeBackend{searchResult: opengrok.SearchResult{TotalHits: 1, Hits: tt.hits}, fileContent: tt.content})
+		out, err := service.SearchCode(context.Background(), tt.input)
+		if err != nil || out.TotalResults != tt.want || tt.warning != "" && !hasWarning(out.WarningFields, tt.warning) {
+			t.Errorf("%s: total_results = %d, want %d with %q, %+v, %v", name, out.TotalResults, tt.want, tt.warning, out.Warnings, err)
+		}
+	}
 }

@@ -29,4 +29,6 @@ An agent that reads a directory as a file learns that it can be one, and how to 
 - **FR-001** `operations` follows from the code that registers the operations, so that it cannot differ from it.
 - **FR-002** `ProjectList` and `ServerSideSort` have no `operations`, because these still work in part.
 - **FR-003** `total_results` is only there if the first page has all results. It equals `results_on_page`.
+  It is left out if a warning says that OpenGrok did not return all matches or that they have no position.
 - **FR-004** The error does not claim that the path is a directory, because OpenGrok gives the same answer for a file that does not exist.
+  An outline of a directory is empty, and its warning says the same.

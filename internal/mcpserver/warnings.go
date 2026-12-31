@@ -3,6 +3,7 @@
 package mcpserver
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/rokasklive/opengrok-go-mcp/internal/config"
@@ -93,6 +94,10 @@ func (w *warningSet) addOnce(code, message string) {
 		}
 	}
 	w.add(code, message)
+}
+
+func (w *warningSet) hasAny(codes ...string) bool {
+	return slices.ContainsFunc(w.items, func(item Warning) bool { return slices.Contains(codes, item.Code) })
 }
 
 func (w *warningSet) merge(other WarningFields) {

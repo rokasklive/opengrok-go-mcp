@@ -140,7 +140,8 @@ answered for the first time, they can name a tool that turns out not to be avail
   counts the results themselves: file listings and file outlines, and commits in the
   history of a path.
 - `total_results` (integer, optional) — in searches and symbol lists, the number of results if all of them are on this
-  page. It is left out if there are more pages, and on later pages.
+  page. It is left out if there are more pages, on later pages, and if `COMMITS_PER_FILE_LIMITED`, `FIRST_MATCH_ONLY` or
+  `LINE_NUMBER_UNKNOWN` says that matches are missing or have no position.
 - `remaining_in_files` (integer, optional) — in searches and symbol lists, how many results the files of
   this page have left. `next_cursor` continues with them before it goes on to further files. It is no
   total: how many results the files of later pages have is not known.
