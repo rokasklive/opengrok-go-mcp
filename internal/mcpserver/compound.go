@@ -70,24 +70,29 @@ func (s *Service) SearchAndRead(ctx context.Context, input SearchAndReadInput) (
 
 	readResults := make([]SearchAndReadResult, 0, len(results))
 	warnings := newWarningSet()
+	var missing []fileKey
+	for _, result := range results {
+		key := fileKey{project: result.Project, filePath: result.FilePath}
+		if _, ok := fetched[key]; !ok && !result.AttributionUncertain && result.LineNumber > 0 && !slices.Contains(missing, key) {
+			missing = append(missing, key)
+		}
+	}
+	s.fetchFiles(ctx, missing, fetched)
+	// Phrase lookup reports the reads that failed there.
 	failedReads := 0
+	for _, key := range missing {
+		if fetched[key].err != nil {
+			failedReads++
+		}
+	}
 	cappedWindows := 0
 	for _, result := range results {
 		if result.AttributionUncertain || result.LineNumber <= 0 {
 			readResults = append(readResults, compoundSearchHit(result, ResultContext{}))
 			continue
 		}
-		key := fileKey{project: result.Project, filePath: result.FilePath}
-		read, ok := fetched[key]
-		if !ok {
-			read.content, read.err = s.backend.FileContent(ctx, result.Project, result.FilePath)
-			fetched[key] = read
-		}
+		read := fetched[fileKey{project: result.Project, filePath: result.FilePath}]
 		if read.err != nil {
-			// Count the fetch once. Phrase lookup reports its own failed reads.
-			if !ok {
-				failedReads++
-			}
 			readResults = append(readResults, compoundSearchHit(result, ResultContext{}))
 			continue
 		}
@@ -128,17 +133,18 @@ func (s *Service) SearchAndRead(ctx context.Context, input SearchAndReadInput) (
 	}
 
 	return SearchAndReadOutput{
-		Project:       searchOutput.Project,
-		Mode:          searchOutput.Mode,
-		Query:         searchOutput.Query,
-		TotalHits:     searchOutput.TotalHits,
-		TotalHitsUnit: totalHitsFiles,
-		ResultsOnPage: len(readResults),
-		Results:       readResults,
-		PageSize:      searchOutput.PageSize,
-		NextCursor:    searchOutput.NextCursor,
-		WarningFields: warningFields,
-		Diagnostics:   searchOutput.Diagnostics,
+		Project:          searchOutput.Project,
+		Mode:             searchOutput.Mode,
+		Query:            searchOutput.Query,
+		TotalHits:        searchOutput.TotalHits,
+		TotalHitsUnit:    totalHitsFiles,
+		RemainingInFiles: searchOutput.RemainingInFiles,
+		ResultsOnPage:    len(readResults),
+		Results:          readResults,
+		PageSize:         searchOutput.PageSize,
+		NextCursor:       searchOutput.NextCursor,
+		WarningFields:    warningFields,
+		Diagnostics:      searchOutput.Diagnostics,
 	}, nil
 }
 
@@ -207,6 +213,36 @@ const (
 	maxOtherDefinitions = 10
 )
 
+// typeKinds are the ctags kinds of types in the languages that OpenGrok knows.
+var typeKinds = strings.Fields("class struct interface enum union trait type typedef typealias alias talias record annotation object protocol")
+
+// typeRank orders types before other definitions.
+func typeRank(kind string) int {
+	kind, _, _ = strings.Cut(kind, " in ")
+	if slices.Contains(typeKinds, kind) {
+		return 0
+	}
+	return 1
+}
+
+// fewFilesWarning says how to list the files that use a symbol, if the references in a
+// few of them fill the page. It is empty otherwise.
+func fewFilesWarning(references SearchOutput, pathExclude string) string {
+	files := map[fileKey]bool{}
+	for _, r := range references.Results {
+		files[fileKey{project: r.Project, filePath: r.FilePath}] = true
+	}
+	const linesPerFile = 5
+	if !references.HasMore || len(files) == 0 || len(references.Results) < linesPerFile*len(files) || references.TotalHits <= len(files) {
+		return ""
+	}
+	message := fmt.Sprintf("The references on this page are in only %d of %d files. To list the files that use the symbol, search for its references with max_hits_per_file 1.", len(files), references.TotalHits)
+	if strings.TrimSpace(pathExclude) == "" {
+		message += " To leave out files such as tests, set path_exclude."
+	}
+	return message
+}
+
 func (s *Service) FindSymbolAndReferences(ctx context.Context, input FindSymbolAndReferencesInput) (FindSymbolAndReferencesOutput, error) {
 	budget, err := s.resolveBudgetTier(input.ContextBudget)
 	if err != nil {
@@ -261,6 +297,8 @@ func (s *Service) FindSymbolAndReferences(ctx context.Context, input FindSymbolA
 			uncheckedLines+" They are left out, but one may define %q. A definition search returns them.",
 			unchecked, input.Symbol))
 	}
+	// A name is more often looked up for the type than for a method with the same name.
+	slices.SortStableFunc(candidates, func(a, b Result) int { return cmp.Compare(typeRank(a.Kind), typeRank(b.Kind)) })
 	if len(candidates) > 0 {
 		defResult := candidates[0]
 		var window ResultContext
@@ -307,12 +345,15 @@ func (s *Service) FindSymbolAndReferences(ctx context.Context, input FindSymbolA
 	switch {
 	case len(candidates) > 0 && defOutput.NextCursor != nil:
 		warnings.add(warnAmbiguousSymbol, fmt.Sprintf(
-			"%q has at least %d definitions, and definition is only the first. OpenGrok has more matches than find looks at. Check that it is the one you mean: other_definitions holds %d more, and a definition search pages through all of them.",
+			"%q has at least %d definitions, and definition is only one of them, a type if there is one. OpenGrok has more matches than find looks at. Check that it is the one you mean: other_definitions holds %d more, and a definition search pages through all of them.",
 			input.Symbol, len(candidates), len(others)))
 	case len(candidates) > 1:
 		warnings.add(warnAmbiguousSymbol, fmt.Sprintf(
-			"%q has %d definitions, and definition is only the first. Check in other_definitions, which holds %d more, that it is the one you mean. A definition search returns all of them.",
+			"%q has %d definitions, and definition is only one of them, a type if there is one. Check in other_definitions, which holds %d more, that it is the one you mean. A definition search returns all of them.",
 			input.Symbol, len(candidates), len(others)))
+	}
+	if input.Cursor == nil || *input.Cursor == "" {
+		warnings.add(warnFewFiles, fewFilesWarning(refOutput, input.PathExclude))
 	}
 	warnings.merge(refOutput.WarningFields)
 	if staleDefinition {
@@ -341,15 +382,16 @@ func (s *Service) FindSymbolAndReferences(ctx context.Context, input FindSymbolA
 		DefinitionCount:  len(candidates),
 		OtherDefinitions: others,
 
-		References:    refOutput.Results,
-		TotalHits:     refOutput.TotalHits,
-		TotalHitsUnit: totalHitsFiles,
-		ResultsOnPage: len(refOutput.Results),
-		TotalRefs:     refOutput.TotalHits,
-		TotalRefsUnit: totalHitsFiles,
-		PageSize:      refOutput.PageSize,
-		NextCursor:    refOutput.NextCursor,
-		WarningFields: warningFields,
-		Diagnostics:   refOutput.Diagnostics,
+		References:       refOutput.Results,
+		TotalHits:        refOutput.TotalHits,
+		TotalHitsUnit:    totalHitsFiles,
+		RemainingInFiles: refOutput.RemainingInFiles,
+		ResultsOnPage:    len(refOutput.Results),
+		TotalRefs:        refOutput.TotalHits,
+		TotalRefsUnit:    totalHitsFiles,
+		PageSize:         refOutput.PageSize,
+		NextCursor:       refOutput.NextCursor,
+		WarningFields:    warningFields,
+		Diagnostics:      refOutput.Diagnostics,
 	}, nil
 }

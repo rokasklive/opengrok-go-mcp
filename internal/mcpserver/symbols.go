@@ -194,7 +194,7 @@ func (s *Service) ListSymbols(ctx context.Context, input ListSymbolsInput) (List
 		for i := range lines {
 			omitted[i] = !kept[i]
 		}
-		warnings.add(warnParametersOmitted, parametersOmittedWarning(query, lines, omitted, false, len(symbols) == 0 && nextCursor != nil))
+		addOmittedWarnings(warnings, query, lines, omitted, false, len(symbols) == 0 && nextCursor != nil)
 	}
 	if input.Kind != "" && nextCursor != nil {
 		warnings.add(warnKindFilterPageLocal, fmt.Sprintf(
@@ -236,6 +236,7 @@ func (s *Service) ListSymbols(ctx context.Context, input ListSymbolsInput) (List
 		WarningFields: s.warningFields(warnings),
 	}
 	out.TotalHitsUnit = totalHitsFiles
+	out.RemainingInFiles = len(remaining)
 	// See search: a file with many symbols can fill several pages.
 	out.TotalPagesIsMinimum = out.HasMore || hasCursor
 	if len(remaining) > 0 || lineOffset > 0 {

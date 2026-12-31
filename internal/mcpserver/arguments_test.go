@@ -58,7 +58,7 @@ func TestDefinitionSearchLeavesOutParameters(t *testing.T) {
 		if got := resultLines(output.Results); got != want {
 			t.Errorf("%s: results =\n%s\nwant\n%s", symbol, got, want)
 		}
-		if got := warningCodes(output.WarningFields); !slices.Equal(got, []string{warnParametersOmitted, warnSymbolNamesMissing}) {
+		if got := warningCodes(output.WarningFields); !slices.Equal(got, []string{warnMembersOmitted, warnSymbolNamesMissing}) {
 			t.Errorf("%s: warnings = %v", symbol, got)
 		}
 	}
@@ -82,7 +82,7 @@ func TestDefinitionPagesDoNotDependOnReads(t *testing.T) {
 	if len(first.Results) != 2 || len(second.Results) != 2 || second.Results[0].LineNumber != 84 {
 		t.Errorf("pages =\n%s\n\n%s", resultLines(first.Results), resultLines(second.Results))
 	}
-	if hasWarning(second.WarningFields, warnParametersOmitted) {
+	if hasWarning(second.WarningFields, warnMembersOmitted) {
 		t.Error("the second page reports a line of the first")
 	}
 }
@@ -150,8 +150,8 @@ func TestListSymbolsLeavesOutParameters(t *testing.T) {
 		if strings.Join(got, " ") != tt.want {
 			t.Errorf("%+v: symbols = %v", tt, got)
 		}
-		if omitted := hasWarning(output.WarningFields, warnParametersOmitted); omitted != (tt.kind == "") {
-			t.Errorf("%+v: PARAMETERS_OMITTED = %t", tt, omitted)
+		if omitted := hasWarning(output.WarningFields, warnMembersOmitted); omitted != (tt.kind == "") {
+			t.Errorf("%+v: MEMBERS_OMITTED = %t", tt, omitted)
 		}
 	}
 }
@@ -173,7 +173,7 @@ func TestReferenceSearchChecksKinds(t *testing.T) {
 		if got := resultLines(output.Results); got != want {
 			t.Errorf("%s: results =\n%s\nwant\n%s", symbol, got, want)
 		}
-		if got := warningCodes(output.WarningFields); !slices.Equal(got, []string{warnParametersOmitted, warnSymbolNamesMissing}) {
+		if got := warningCodes(output.WarningFields); !slices.Equal(got, []string{warnMembersOmitted, warnSymbolNamesMissing}) {
 			t.Errorf("%s: warnings = %v", symbol, got)
 		}
 	}
@@ -261,23 +261,33 @@ func TestWildcardListHidesArgumentsOnTheirOwnLine(t *testing.T) {
 	}
 }
 
-func TestParametersOmittedWarning(t *testing.T) {
+func TestOmittedWarnings(t *testing.T) {
 	member, parameter := opengrok.Hit{}, opengrok.Hit{Snippet: strPtr("x")}
 	for _, tt := range []struct {
-		hits      []opengrok.Hit
-		want, not string
+		hits  []opengrok.Hit
+		codes []string
 	}{
-		{[]opengrok.Hit{member}, "struct fields: 1.", "parameter"},
-		{[]opengrok.Hit{parameter, parameter}, "a parameter: 2.", "struct fields"},
-		{[]opengrok.Hit{member, parameter}, "a parameter: 1, or are members of it, such as struct fields: 1.", "next_cursor"},
+		{[]opengrok.Hit{member}, []string{warnMembersOmitted}},
+		{[]opengrok.Hit{parameter, parameter}, []string{warnParametersOmitted}},
+		{[]opengrok.Hit{member, parameter}, []string{warnParametersOmitted, warnMembersOmitted}},
 	} {
-		got := parametersOmittedWarning("Error", tt.hits, []bool{true, true}[:len(tt.hits)], false, false)
-		if !strings.Contains(got, tt.want) || strings.Contains(got, tt.not) {
-			t.Errorf("message = %q, want %q and not %q", got, tt.want, tt.not)
+		for _, emptyPage := range []bool{true, false} {
+			warnings := newWarningSet()
+			addOmittedWarnings(warnings, "Error", tt.hits, []bool{true, true}[:len(tt.hits)], false, emptyPage)
+			if got := warningCodes(warnings.fields()); !slices.Equal(got, tt.codes) {
+				t.Errorf("codes = %v, want %v", got, tt.codes)
+			}
+			for _, w := range warnings.items {
+				if strings.Contains(w.Message, "next_cursor") != emptyPage || !strings.Contains(w.Message, "total_hits still counts") {
+					t.Errorf("empty page %t: %s", emptyPage, w.Message)
+				}
+			}
 		}
 	}
-	if got := parametersOmittedWarning("Error", []opengrok.Hit{member}, []bool{false}, false, false); got != "" {
-		t.Errorf("message = %q, want none", got)
+	warnings := newWarningSet()
+	addOmittedWarnings(warnings, "Error", []opengrok.Hit{member}, []bool{false}, false, false)
+	if len(warnings.items) != 0 {
+		t.Errorf("warnings = %+v, want none", warnings.items)
 	}
 }
 

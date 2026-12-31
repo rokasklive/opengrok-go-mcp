@@ -38,10 +38,10 @@ var compactOperationBlurbs = map[string]map[string]string{
 	"opengrok_symbols": {
 		"definitions":     "operation=definitions finds symbol definitions; symbol required",
 		"references":      "operation=references finds symbol references; symbol required",
-		"find":            "operation=find returns the first definition with surrounding context plus references in one call, and where other definitions are; symbol required. " + staleCitationHint,
+		"find":            "operation=find returns the definition (a type before others) with context plus references in one call, and where other definitions are; symbol required. " + staleCitationHint,
 		"implementations": "operation=implementations finds candidate implementations (best-effort — OpenGrok has no semantic implementation map); symbol required",
 		"cross_project":   "operation=cross_project finds references across projects, grouped by project; symbol required",
-		"list":            "operation=list lists the name, kind and line of definitions in a path; optional path_prefix, kind (page-local — heed warnings), file_type; set include_snippets=false for broad sweeps",
+		"list":            "operation=list lists the name, kind and line of definitions in a path; optional path_prefix, kind (page-local — heed warnings), file_type; types declared inside functions can be missing; include_snippets=false for broad sweeps",
 	},
 	"opengrok_read": {
 		"file":    "operation=file returns a file, or its lines from start_line to end_line, up to 500 per call; file_path required",

@@ -188,6 +188,18 @@ func TestProjectListsShareLookups(t *testing.T) {
 	}
 }
 
+func TestNewestCommitKeepsLookupsThatAreAboutToStart(t *testing.T) {
+	cfg := testConfig()
+	cfg.Capabilities = allCapabilities()
+	service := NewService(cfg, &fakeBackend{})
+	starting, old := &checkedTime{}, &checkedTime{checked: time.Now().Add(-indexTimeTTL)}
+	service.newestCommits = map[string]*checkedTime{"starting": starting, "old": old}
+	service.newestCommit(context.Background(), "other", time.Now().Add(time.Second))
+	if service.newestCommits["starting"] != starting || service.newestCommits["old"] != nil {
+		t.Errorf("entries = %v, want starting and other", service.newestCommits)
+	}
+}
+
 func TestNewestCommitShowsAgeOfProject(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		ctx := context.Background()

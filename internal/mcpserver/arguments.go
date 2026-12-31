@@ -166,10 +166,10 @@ func symbolMatcher(query string) func(name string) bool {
 	}
 }
 
-// parametersOmittedWarning says which lines a search for a symbol left out. It is
-// empty when there are none. hits are as OpenGrok sent them: members of the symbol
-// have no source text there.
-func parametersOmittedWarning(query string, hits []opengrok.Hit, omitted []bool, isReference, emptyPage bool) string {
+// addOmittedWarnings says which lines a search for a symbol left out: those that have it
+// as a parameter, and members of it. hits are as OpenGrok sent them: members of the
+// symbol have no source text there.
+func addOmittedWarnings(warnings *warningSet, query string, hits []opengrok.Hit, omitted []bool, isReference, emptyPage bool) {
 	parameters, members := 0, 0
 	for i, hit := range hits {
 		switch {
@@ -180,28 +180,20 @@ func parametersOmittedWarning(query string, hits []opengrok.Hit, omitted []bool,
 			parameters++
 		}
 	}
-	if parameters+members == 0 {
-		return ""
-	}
-	var message string
-	switch {
-	case isReference:
-		message = fmt.Sprintf("Left out members of %s, such as struct fields, on lines that do not contain the name: %d.", query, members)
-	case parameters == 0:
-		message = fmt.Sprintf("Left out lines that do not define %s but are members of it, such as struct fields: %d.", query, members)
-	case members == 0:
-		message = fmt.Sprintf("Left out lines that do not define %s but have it as the name or type of a parameter: %d.", query, parameters)
-	default:
-		message = fmt.Sprintf("Left out lines that do not define %s but have it as the name or type of a parameter: %d, or are members of it, such as struct fields: %d.", query, parameters, members)
-	}
-	message += " total_hits still counts their files."
-	if parameters > 0 {
-		message += " A reference search includes the parameters."
-	}
+	end := " total_hits still counts their files."
 	if emptyPage {
-		message += " Nothing else matched on this page, so follow next_cursor."
+		end += " Nothing else matched on this page, so follow next_cursor."
 	}
-	return message
+	if parameters > 0 {
+		warnings.add(warnParametersOmitted, fmt.Sprintf("Left out lines that do not define %s but have it as the name or type of a parameter: %d. A reference search includes them.", query, parameters)+end)
+	}
+	if members > 0 {
+		where := ""
+		if isReference {
+			where = ", on lines that do not contain the name"
+		}
+		warnings.add(warnMembersOmitted, fmt.Sprintf("Left out members of %s, such as struct fields%s: %d. They have other names themselves.", query, where, members)+end)
+	}
 }
 
 func countTrue(values []bool) int {

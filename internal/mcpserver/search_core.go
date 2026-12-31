@@ -161,6 +161,11 @@ func (s *Service) search(ctx context.Context, req searchRequest) (SearchOutput, 
 	if isReference || req.mode == string(opengrok.ModeDefinition) {
 		windowHits, omitted, unchecked = s.checkArguments(ctx, query, project, windowHits, isReference)
 	}
+	isHistory := req.mode == string(opengrok.ModeHistory)
+	commitsChecked := false
+	if isHistory {
+		omitted, commitsChecked = commitsWithoutAllWords(query, windowHits)
+	}
 	warnings := newWarningSet()
 	if req.cursor == "" {
 		s.warnPageSizeCapped(warnings, req.pageSize)
@@ -177,7 +182,8 @@ func (s *Service) search(ctx context.Context, req searchRequest) (SearchOutput, 
 	lines, before := selectLines(windowHits, omitted, maxHitsPerFile, lineOffset, fileHits)
 	pageEnd := len(windowHits)
 	windowExhausted := true
-	if cut, remaining := cutPage(windowHits, lines, lineCap, req); remaining > 0 {
+	cut, remaining := cutPage(windowHits, lines, lineCap, req)
+	if remaining > 0 {
 		pageEnd, fileHits = lines[cut], before[cut]
 		lines = lines[:cut]
 		windowExhausted = false
@@ -225,8 +231,14 @@ func (s *Service) search(ctx context.Context, req searchRequest) (SearchOutput, 
 		return emptySearchOutput(req.mode, query), fmt.Errorf("search cursor: %w", err)
 	}
 
-	if omitted != nil {
-		warnings.add(warnParametersOmitted, parametersOmittedWarning(query, rawHits[lineOffset:pageEnd], omitted[lineOffset:pageEnd], isReference, len(hits) == 0 && nextCursor != nil))
+	if lineOffset == 0 {
+		warnings.add(warnCommitsLimited, s.commitsLimitedWarning(req, windowHits))
+	}
+	emptyPage := len(hits) == 0 && nextCursor != nil
+	if isHistory && omitted != nil {
+		warnings.add(warnCommitsOmitted, commitsOmittedWarning(windowHits[lineOffset:pageEnd], omitted[lineOffset:pageEnd], emptyPage))
+	} else if omitted != nil {
+		addOmittedWarnings(warnings, query, rawHits[lineOffset:pageEnd], omitted[lineOffset:pageEnd], isReference, emptyPage)
 		n := countTrue(unchecked[lineOffset:pageEnd])
 		switch {
 		case n > 0 && isReference:
@@ -253,7 +265,14 @@ func (s *Service) search(ctx context.Context, req searchRequest) (SearchOutput, 
 		}
 		warnings.add(warnAutoQuotedQuery, msg)
 	}
-	if req.loose {
+	if isHistory {
+		if req.cursor == "" {
+			warnings.add(warnCommonWords, ignoredWordsWarning(query))
+		}
+		if !commitsChecked && (isMultiWord(query) || strings.ContainsAny(query, "@&|")) {
+			warnings.add(warnLooseWordSearch, "OpenGrok applies the query to the whole history of a file, so a commit may have only some of the words, and NOT or -word leaves out every commit of a file. For commits that have all words, search for the words alone, without other syntax, and set tokenized:true.")
+		}
+	} else if req.loose {
 		advice := "To find literal text, put it in double quotes, as in \"http.Client\" -path:test, and write any quote or backslash inside as \\\" or \\\\."
 		if req.mode == string(opengrok.ModeDefinition) || req.mode == string(opengrok.ModeReference) {
 			advice = "Symbols are indexed by their own name: search for the last part alone, such as Client instead of http.Client. Quoting the whole name can miss the symbol."
@@ -282,6 +301,13 @@ func (s *Service) search(ctx context.Context, req searchRequest) (SearchOutput, 
 		case sortOrder == "path" && result.TotalHits > pageSize:
 			warnings.add(warnSortUnsupported, reason+"Results are sorted by path only within each page, and the pages are in relevance order.")
 		}
+	}
+	if sortOrder == "date" && s.cfg.Capabilities.ServerSideSort && req.cursor == "" && result.TotalHits > 1 {
+		message := "Sorted by the time of each file on the OpenGrok server, newest first. This can be when OpenGrok got the file, not when it was last changed. The results do not have the time."
+		if s.cfg.Capabilities.FileHistory {
+			message += " For the dates of commits, read the history of a file or directory."
+		}
+		warnings.add(warnSortFileTime, message)
 	}
 	if result.TotalHits > searchWarnThreshold {
 		msg := fmt.Sprintf("Query matched %d files. Consider narrowing with path_prefix, file_type, or a more specific query.", result.TotalHits)
@@ -352,6 +378,7 @@ func (s *Service) search(ctx context.Context, req searchRequest) (SearchOutput, 
 
 	pagination := newPagination(offset, pageSize, totalHits, len(results), nextCursor)
 	pagination.TotalHitsUnit = totalHitsFiles
+	pagination.RemainingInFiles = remaining
 	// A file with many matching lines can fill several pages. Only a search that
 	// fits on its first page has an exact total.
 	pagination.TotalPagesIsMinimum = pagination.HasMore || req.cursor != ""
