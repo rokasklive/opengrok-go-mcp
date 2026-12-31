@@ -32,10 +32,13 @@ for logins that do not parse as URL user info.
   `OPENGROK_MCP_WEB_BASE_URL`, and in the matching flags. A password with a
   reserved character can make URL parsing fail or hide the login in the path, so
   the check does not depend on parsing.
-- **FR-002** Usage output does not print an address with `@` as a default. A
-  flag with a clean address still replaces it.
+- **FR-002** Usage output does not print the addresses that are set, because a
+  mistyped login does not always contain `@`. A flag with a clean address still replaces it.
 - **FR-003** Never include the URL or the login in the error.
-- **FR-004** The same applies to addresses in the settings file.
+- **FR-004** The same applies to addresses in the settings file. The error then
+  says how to correct the file.
+- **FR-005** The error says that the login is sent to both addresses, and how to
+  write an `@` that belongs to a path.
 
 ## Success criteria
 

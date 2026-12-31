@@ -11,7 +11,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Breaking:** a login in an OpenGrok address, such as `https://user:password@host`, is refused, whether it comes from
   `OPENGROK_MCP_BASE_URL`, `OPENGROK_MCP_WEB_BASE_URL`, the matching flags or the settings file. That form worked, but the
   password was included in citation links returned to the agent, in the startup log and in usage output. Set
-  `OPENGROK_MCP_API_TOKEN` to `Basic <user>:<password>` instead, and change any password that was used this way.
+  `OPENGROK_MCP_API_TOKEN` to `Basic <user>:<password>` instead, and change any password that was used this way. It is sent to both the API and the web
+  address, if they differ. `--help` no longer shows the addresses that are set.
 
 ### Added
 

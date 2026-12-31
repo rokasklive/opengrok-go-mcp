@@ -252,12 +252,9 @@ func (c *Config) RegisterFlags(fs *flag.FlagSet) error {
 	fs.DurationVar(&c.WriteTimeout, "write-timeout", c.WriteTimeout, "server write timeout")
 	fs.StringVar(&c.LogLevel, "log-level", c.LogLevel, "log level")
 
-	// Usage output prints the defaults. Validate refuses a login, but comes later.
-	for _, name := range []string{"base-url", "web-base-url"} {
-		if f := fs.Lookup(name); strings.Contains(f.DefValue, "@") {
-			f.DefValue = ""
-		}
-	}
+	// Usage output prints the defaults before Validate can refuse a login.
+	fs.Lookup("base-url").DefValue = ""
+	fs.Lookup("web-base-url").DefValue = ""
 	return nil
 }
 

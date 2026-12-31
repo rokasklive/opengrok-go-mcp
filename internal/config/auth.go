@@ -67,7 +67,7 @@ func rejectURLLogin(c *Config) error {
 	} {
 		if strings.Contains(setting.value, "@") {
 			return fmt.Errorf(
-				`%s must not contain "@": remove the login from the URL and set OPENGROK_MCP_API_TOKEN to "Basic <user>:<password>"`,
+				`%s must not contain "@". Move a login to OPENGROK_MCP_API_TOKEN, as "Basic <user>:<password>", which is sent to both the API and the web address. Write an "@" in a path as %%40`,
 				setting.name,
 			)
 		}

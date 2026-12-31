@@ -60,7 +60,12 @@ func newInvalidConfigServer(cfg config.Config, cause error) *mcp.Server {
 		cfg.ToolSurface = config.ToolSurfaceCompact // the invalid setting may be this one
 	}
 	return mcpserver.NewStartingMCPServer(cfg, nil, version, func() (config.Config, error) {
-		return cfg, configProblem(cause)
+		problem := configProblem(cause)
+		if cfg.SettingsFile != "" { // the cause names the file
+			problem.Suggestion = strings.Replace(problem.Suggestion, "in the MCP client's configuration",
+				"in the settings file, by running \"opengrok-go-mcp setup <address>\" again, or in the MCP client's configuration if it is set there", 1)
+		}
+		return cfg, problem
 	})
 }
 
@@ -86,7 +91,7 @@ func connect(cfg config.Config, client *opengrok.Client, backend mcpserver.Backe
 	return cfg, nil
 }
 
-func configProblem(err error) error {
+func configProblem(err error) *mcpserver.Error {
 	cause := strings.TrimPrefix(err.Error(), "validate config: ")
 	return &mcpserver.Error{
 		Code:    mcpserver.CodeConfigInvalid,
