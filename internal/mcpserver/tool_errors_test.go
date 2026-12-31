@@ -36,7 +36,7 @@ func TestMapToolErrorFileNotFound(t *testing.T) {
 }
 
 func TestMapFileContentError(t *testing.T) {
-	err := NewService(testConfig(), &fakeBackend{}).fileError(&opengrok.StatusError{
+	err := NewService(testConfig(), &fakeBackend{}).fileError(t.Context(), "platform", "src/missing.go", &opengrok.StatusError{
 		Code:   http.StatusNotFound,
 		Path:   "/raw/platform/src/missing.go",
 		Status: "404 Not Found",

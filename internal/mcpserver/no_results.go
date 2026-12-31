@@ -30,7 +30,22 @@ var proximity = regexp.MustCompile(`"[^"]*"~\d+`)
 // pathFieldRegex is a regex for the path field, which the advice on words does not fit.
 var pathFieldRegex = regexp.MustCompile(`path:\s*\(?/\S*`)
 
-const symbolNameAdvice = " Symbol names are case-sensitive and must be complete: try another capitalization, a wildcard such as Client*, or a full_text search, which ignores case."
+// symbolNameAdvice leaves out the advice on wildcards if query has one.
+func symbolNameAdvice(query string) string {
+	if strings.ContainsAny(query, "*?") {
+		return " Symbol names are case-sensitive: try another capitalization, or a full_text search, which ignores case."
+	}
+	return " Symbol names are case-sensitive and must be complete: try another capitalization, a wildcard such as Client*, or a full_text search, which ignores case."
+}
+
+// copyAge says how old the copy of a project in the index is, or "" if OpenGrok does not say.
+func (s *Service) copyAge(ctx context.Context, project string) string {
+	newest := s.newestCommit(ctx, project, time.Now().Add(indexTimeTimeout))
+	if newest == "" {
+		return ""
+	}
+	return fmt.Sprintf(" The newest commit in the copy of %s is from %s. Changes since then, if any, are missing.", project, newest)
+}
 
 // hasRegex reports whether query has a regex such as /err.*/ outside quotes.
 func hasRegex(query string) bool {
@@ -64,7 +79,7 @@ func (s *Service) warnNoMatches(ctx context.Context, warnings *warningSet, proje
 			found = "No references match."
 		}
 		if query != "*" {
-			advice = symbolNameAdvice
+			advice = symbolNameAdvice(query)
 		}
 	case opengrok.ModePath:
 		found = "No file paths match."
@@ -84,7 +99,7 @@ func (s *Service) warnNoMatches(ctx context.Context, warnings *warningSet, proje
 		fields := inlineFields(query, false)
 		if slices.Contains(fields, "defs:") || slices.Contains(fields, "refs:") {
 			isSymbol = true
-			advice = symbolNameAdvice
+			advice = symbolNameAdvice(query)
 		}
 		if slices.Contains(fields, "date:") {
 			advice += " date: is the time of the file on the OpenGrok server, which can be later than its last commit, and needs dates without dashes, as in date:[20260101 TO 20261231]."
@@ -111,9 +126,9 @@ func (s *Service) warnNoMatches(ctx context.Context, warnings *warningSet, proje
 		}
 	}
 
-	newest := ""
+	age := ""
 	if len(projects) == 1 {
-		newest = s.newestCommit(ctx, projects[0], time.Now().Add(indexTimeTimeout))
+		age = s.copyAge(ctx, projects[0])
 	}
 	message := found
 	if indexed := s.indexTime(ctx); indexed != "" {
@@ -121,10 +136,10 @@ func (s *Service) warnNoMatches(ctx context.Context, warnings *warningSet, proje
 	} else {
 		message += " The index may be older than the code."
 	}
-	if newest != "" {
-		message += fmt.Sprintf(" The newest commit in the copy of %s is from %s. Changes since then, if any, are missing.", projects[0], newest)
+	if age != "" {
+		message += age
 	} else if s.cfg.Capabilities.FileHistory {
-		message += " The newest commit in the history of the project shows how old."
+		message += " The newest commit in the history of a project shows how old its copy is."
 	}
 	message += advice
 	var filters []string

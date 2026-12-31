@@ -485,15 +485,15 @@ func (op operationValidation) fixes(operation string, unknownFields []string, ot
 }
 
 func unknownOperationBody(tool string, operation string, enabled []string) ToolErrorBody {
+	message := fmt.Sprintf("Operation %q is not valid for %s.", operation, tool)
+	if _, known := compactOperationBlurbs[tool][operation]; known {
+		message = fmt.Sprintf("Operation %q of %s is off on this server.", operation, tool)
+	}
 	return ToolErrorBody{
 		ErrorCode: codeUnknownOperation,
-		Message: fmt.Sprintf(
-			"Operation %q is not valid for %s.",
-			operation,
-			tool,
-		),
+		Message:   message,
 		Suggestion: fmt.Sprintf(
-			"Enabled operations: %s. If the tool description names others, this OpenGrok server failed the check for them; the resource opengrok://capabilities says how to enable them.",
+			"Enabled operations: %s. The resource opengrok://capabilities says why others are off and how to enable them.",
 			strings.Join(enabled, ", "),
 		),
 		Details: map[string]any{

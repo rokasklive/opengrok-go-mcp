@@ -21,7 +21,8 @@ An agent that reads a directory as a file learns that it can be one, and how to 
 ## Constitution alignment
 
 - **MCP contract**: adds `total_results`, and `operations` in `gated`. The message of `FILE_NOT_FOUND` changes, its code does not.
-- **Resource bounds**: no new requests. The response grows by at most one number.
+- **Resource bounds**: an error for a path looks up the newest commit of the project, for at most 2 seconds and once a minute.
+  The response grows by at most one number.
 - **Surfaces**: the same on all three.
 
 ## Functional requirements
@@ -35,3 +36,5 @@ An agent that reads a directory as a file learns that it can be one, and how to 
   An outline of a directory is empty, and its warning says the same.
 - **FR-005** The advice for a path only names a search or file list that works.
 - **FR-006** `tools` has an entry for each memory tool, because each is a tool of its own.
+- **FR-007** The error names the path, the project and the date of its newest commit, and only a failed raw read names the request.
+- **FR-008** An operation that exists but is off is not called invalid.

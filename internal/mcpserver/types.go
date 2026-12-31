@@ -8,7 +8,7 @@ type SearchCodeInput struct {
 	Project          string   `json:"project,omitempty" jsonschema:"OpenGrok project; omit to use the default, if one is configured"`
 	Projects         []string `json:"projects,omitempty" jsonschema:"several OpenGrok projects; omit unless the user explicitly names them"`
 	Query            string   `json:"query" jsonschema:"REQUIRED. Several words, or text copied from code such as fmt.Errorf(, match as an exact phrase unless tokenized=true. In full_text mode, Lucene fields such as -path:legacy or defs:ClassName work. Case only matters in mode=definition and reference."`
-	Mode             string   `json:"mode,omitempty" jsonschema:"full_text (default), path (file names), history (commit messages), definition, or reference"`
+	Mode             string   `json:"mode,omitempty" jsonschema:"full_text (default), path (files, or a directory), history (commit messages), definition, or reference"`
 	PathPrefix       string   `json:"path_prefix,omitempty" jsonschema:"only results under this path: whole directory or file names, such as \"src/\" or \"api/client_test.go\", not part of a name"`
 	FileType         string   `json:"file_type,omitempty" jsonschema:"OpenGrok analyzer name, NOT a file extension: golang not go, csharp not cs; a wrong value matches nothing"`
 	Tokenized        *bool    `json:"tokenized,omitempty" jsonschema:"true finds files or commits that have all words of the query, in any place, instead of the exact phrase"`
@@ -458,7 +458,7 @@ type SearchAndReadInput struct {
 	Project          string   `json:"project,omitempty" jsonschema:"OpenGrok project; omit to use the default, if one is configured"`
 	Projects         []string `json:"projects,omitempty" jsonschema:"several OpenGrok projects; omit unless the user explicitly names them"`
 	Query            string   `json:"query" jsonschema:"REQUIRED. Several words, or text copied from code such as fmt.Errorf(, match as an exact phrase unless tokenized=true. In full_text mode, Lucene fields such as -path:legacy or defs:ClassName work. Case only matters in mode=definition and reference."`
-	Mode             string   `json:"mode,omitempty" jsonschema:"full_text (default), path (file names), history (commit messages), definition, or reference"`
+	Mode             string   `json:"mode,omitempty" jsonschema:"full_text (default), path (files, or a directory), history (commit messages), definition, or reference"`
 	PathPrefix       string   `json:"path_prefix,omitempty" jsonschema:"only results under this path: whole directory or file names, such as \"src/\" or \"api/client_test.go\", not part of a name"`
 	FileType         string   `json:"file_type,omitempty" jsonschema:"OpenGrok analyzer name, NOT a file extension: golang not go, csharp not cs; a wrong value matches nothing"`
 	Tokenized        *bool    `json:"tokenized,omitempty" jsonschema:"true finds files or commits that have all words of the query, in any place, instead of the exact phrase"`

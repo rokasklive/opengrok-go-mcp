@@ -36,6 +36,7 @@ func TestEmptySearchesSayWhy(t *testing.T) {
 		"two words":   {code(SearchCodeInput{Query: "foo AND bar"}), []string{"No files match"}, "whole word and"},
 		"date":        {code(SearchCodeInput{Query: "cursor date:[2026-01-01 TO 2026-12-31]"}), []string{"date:[20260101 TO 20261231]"}, "case-sensitive"},
 		"defs field":  {code(SearchCodeInput{Query: "defs:newclient"}), []string{"case-sensitive"}, "newest commit"},
+		"defs wild":   {code(SearchCodeInput{Query: "defs:newcl*"}), []string{"case-sensitive"}, "a wildcard such as"},
 		"regex":       {code(SearchCodeInput{Query: "/type.*interface/"}), []string{"one whole word", "/.*rror.*/", `"type interface"~5`}, "case-sensitive"},
 		"path regex":  {code(SearchCodeInput{Query: "word path:/src.*/"}), []string{"No files match"}, "whole word and"},
 		"path group":  {code(SearchCodeInput{Query: "word AND path:(/src.*/)"}), []string{"No files match"}, "whole word and"},

@@ -66,7 +66,7 @@ func (s *Service) GetFileOutline(ctx context.Context, input FileOutlineInput) (F
 
 	all, err := s.backend.FileDefinitions(ctx, project, filePath)
 	if err != nil {
-		return FileOutlineOutput{}, s.fileError(err)
+		return FileOutlineOutput{}, s.fileError(ctx, project, filePath, err)
 	}
 	definitions := slices.DeleteFunc(slices.Clone(all), func(d opengrok.Definition) bool {
 		if input.Kind == "" {

@@ -147,16 +147,8 @@ func mapToolError(err error) ToolErrorBody {
 				"Resource not found at %s. Verify project and file_path from a search result, or narrow the query.",
 				status.Path,
 			)
-			switch {
-			case status.Path == "/list":
+			if status.Path == "/list" {
 				message = "No such directory in this project. Pass a path relative to the project root, without the project name, or omit path to list the root."
-			case status.Path == "/history":
-				message = "OpenGrok has no such path in its copy of this project, which can be older than the file."
-			case status.Path == "/file/defs", status.Path == "/file/content", strings.HasPrefix(status.Path, "/raw/"):
-				message = "OpenGrok found no such file (request: " + status.Path + "). Its copy of this project can be older than the file, or the path is a directory."
-				if strings.HasPrefix(status.Path, "/raw/") {
-					message += " If no file can be read, the web address of OpenGrok is wrong: check OPENGROK_MCP_WEB_BASE_URL."
-				}
 			}
 		case http.StatusBadRequest:
 			code = codeQueryParserFailed
@@ -215,11 +207,24 @@ func (s *Service) pathAdvice() string {
 	return ""
 }
 
-// fileError maps an error of a request for the path of a file or directory.
-func (s *Service) fileError(err error) error {
+// fileError maps an error of a request for a file, or for the history of a path.
+// OpenGrok gives the same answer for a directory and for a file that does not exist.
+func (s *Service) fileError(ctx context.Context, project, path string, err error) error {
 	switch mapped := mapToolError(err); mapped.ErrorCode {
 	case codeFileNotFound:
-		return &Error{Code: mapped.ErrorCode, Message: mapped.Message + s.pathAdvice()}
+		var status *opengrok.StatusError
+		if path == "" || !errors.As(err, &status) {
+			return &Error{Code: mapped.ErrorCode, Message: mapped.Message}
+		}
+		message := fmt.Sprintf("OpenGrok has no file %s in its copy of %s, or it is a directory.", path, project)
+		if status.Path == "/history" {
+			message = fmt.Sprintf("OpenGrok has no path %s in its copy of %s.", path, project)
+		}
+		message += s.copyAge(ctx, project) + s.pathAdvice()
+		if strings.HasPrefix(status.Path, "/raw/") {
+			message += fmt.Sprintf(" If every read fails, check OPENGROK_MCP_WEB_BASE_URL (request: %s).", status.Path)
+		}
+		return &Error{Code: mapped.ErrorCode, Message: message}
 	case codeUpstreamHTTP:
 		return &Error{Code: mapped.ErrorCode, Message: mapped.Message}
 	case codeInvalidFilePath:

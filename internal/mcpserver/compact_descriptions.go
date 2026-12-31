@@ -30,7 +30,7 @@ var compactOperationBlurbs = map[string]map[string]string{
 		"overview": "operation=overview returns language breakdown, file/directory counts, and top-level entries — use for \"what languages does project X use?\", and newest_commit_at",
 	},
 	"opengrok_search": {
-		"code": "operation=code searches text, file paths (mode=path), or commit messages (mode=history, one result per commit). " +
+		"code": "operation=code searches text, file paths (mode=path; a directory finds its files), or commit messages (mode=history, one result per commit). " +
 			"Fields such as defs:, path: or date:[20260101 TO 20261231] (file time on the server, not the commit date) work only without mode, or with mode=full_text",
 		"read": "operation=read searches and returns the numbered lines around matches in one call. Lines that matches share come once: same_content_as_line names the result that has them. " +
 			staleCitationHint,
@@ -45,7 +45,7 @@ var compactOperationBlurbs = map[string]map[string]string{
 	},
 	"opengrok_read": {
 		"file":    "operation=file returns a file, or its lines from start_line to end_line, up to 500 per call; file_path required",
-		"outline": "operation=outline lists what a file defines (name, kind, signature without return type, receiver, line) — use it before reading a long file, to read only the lines you need; optional kind; file_path required",
+		"outline": "operation=outline lists what a file defines (name, kind, signature without return type, receiver, line) — use it before a long file; optional kind; file_path required",
 		"history": "operation=history lists the commits that changed a file or directory, or the whole project without file_path, newest first, with a url of the change for a file, else up to 10 of its files (paginated; pass next_cursor); to search messages use opengrok_search with mode=history",
 		"context": "operation=context returns a line window around line_number (tune with before/after); file_path and line_number required",
 	},

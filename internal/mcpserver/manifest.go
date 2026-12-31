@@ -243,7 +243,7 @@ func gatedCapabilities(cfg config.Config) []config.GatedCapability {
 		case !slices.Contains(cfg.Capabilities.Refused, g.probe):
 		case cfg.OpenGrokAuthHeader == "":
 			g.reason = "LOGIN_REQUIRED"
-			g.remediation = "OpenGrok did not allow this without a login. Set OPENGROK_MCP_API_TOKEN and restart."
+			g.remediation = "OpenGrok did not allow this without a login. Set OPENGROK_MCP_API_TOKEN to an API token or a login for OpenGrok, in the configuration of this MCP server, and restart the MCP server."
 		default:
 			g.reason = "LOGIN_REFUSED"
 			g.remediation = "OpenGrok refused the login in OPENGROK_MCP_API_TOKEN for this or an earlier check, even if other requests work. Check the login and its permissions, and restart."
