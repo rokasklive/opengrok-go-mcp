@@ -159,7 +159,7 @@ func TestCompactSchemasDescribeEachFieldOnce(t *testing.T) {
 			if prop.Type == "" && len(prop.Types) == 0 {
 				t.Errorf("%s: %s has no type", name, field)
 			}
-			if prop.Description == "" && name != "projects" || strings.Contains(prop.Description, "{page") || strings.Contains(prop.Description, "{response") {
+			if prop.Description == "" || strings.Contains(prop.Description, "{page") || strings.Contains(prop.Description, "{response") {
 				t.Errorf("%s: %s description = %q", name, field, prop.Description)
 			}
 			if field == "page_size" && !strings.Contains(prop.Description, "maximum") {

@@ -147,3 +147,23 @@ func TestCodeSearchKeepsAddresses(t *testing.T) {
 		t.Errorf("results = %+v, want the source unchanged", output.Results)
 	}
 }
+
+func TestCommitSnippetAuthors(t *testing.T) {
+	const head = "a95706f6 Wed Apr 22 17:24:39 UTC 2026 "
+	for text, want := range map[string]string{
+		"Ada <ada@example.com> fix":                                     "Ada fix",
+		"Ada B. van Lovelace <ada@example.com> fix":                     "Ada B. van Lovelace fix",
+		"Ada (ada@example.com) fix":                                     "Ada fix",
+		"Ada ada@example.com fix":                                       "Ada fix",
+		"ada@example.com fix":                                           "ada fix",
+		"ada@example.com <ada@example.com> fix":                         "ada fix",
+		"bot[bot] <1+bot[bot]@example.com> fix":                         "bot[bot] fix",
+		"Ada <ada@example.com> fix: git@example.com:org/repo.git":       "Ada fix: git@example.com:org/repo.git",
+		"Ada <ada@example.com> fix  Reported-by: bob@example.com":       "Ada fix  Reported-by:",
+		"Ada <ada@example.com> fix the paging of long lists @app.route": "Ada fix the paging of long lists @app.route",
+	} {
+		if got, _ := commitSnippet(head + text); got != head+want {
+			t.Errorf("commitSnippet(%q) = %q, want %q", text, got[len(head):], want)
+		}
+	}
+}

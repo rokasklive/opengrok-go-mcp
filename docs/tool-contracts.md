@@ -218,11 +218,11 @@ When `list_symbols` is called with `kind` set, the response also includes:
 **Response detail** (`response_mode` on search tools; default from agent profile —
 `economy` → `compact`, `rich` → `full`; per-call value overrides):
 
-- `full` (default) — normal result shape including `display_url` / `raw_url`
+- `full` — normal result shape including `display_url` / `raw_url`
   when `include_links` is true, and automatic context expansion when
-  `expand_context` is true (server default).
-- `compact` — skips automatic context expansion (same as `expand_context=false`
-  for that call) and leaves out what repeats. Each hit keeps `file_path`, `line_number`, `kind`,
+  `expand_context` is true, or left out with the `rich` profile.
+- `compact` — skips automatic context expansion, but not that of `expand_context=true`,
+  and leaves out what repeats. Each hit keeps `file_path`, `line_number`, `kind`,
   `snippet`, any source or context, and `citation.url`. Left out are `result_id`, `resource_uri`,
   `symbol`, `attribution_source`, the other fields of `citation`, and the legacy `warning`.
   `project` is only at the top level if all hits have that project, and otherwise in every hit.
@@ -494,7 +494,9 @@ may end before the indexed line. Affected hits have a positive `line_number`
 and no `citation.line`. They keep the indexed location and any search snippet.
 The response emits `STALE_SEARCH_HIT`, omits the
 expanded context or returns an empty compound window with zero bounds, and
-returns file-level URLs and resource URIs with no line anchor. Re-run a
+returns file-level URLs and resource URIs with no line anchor. With
+`response_mode=compact`, which has no `citation.line`, these are the hits whose
+`citation.url` does not end in `#` and the line. Re-run a
 narrow search or read the file to locate the current line before citing it.
 For hits flagged `attribution_uncertain`, `citation.url` is empty, and
 `citation.markdown` and `resource_uri` are absent.

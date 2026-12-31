@@ -112,6 +112,9 @@ var (
 	// commitHead starts a commit in a search result, as in
 	// "a95706f Wed Apr 22 17:24:39 UTC 2026 Ada <ada@example.com> message".
 	commitHead = regexp.MustCompile(`^\S+ [A-Z][a-z]{2} [A-Z][a-z]{2} \d{2} \d{2}:\d{2}:\d{2} \S+ \d{4} `)
+	// authorAddress is the address in an author such as "Ada (ada@example.com)". An
+	// address in the first words of the message goes too if the author has none.
+	authorAddress = regexp.MustCompile(`^((?:[^\s@<>()]+ ){1,5}?)[(<]?[^\s()<>]+@[^\s()<>]+[)>]? ?`)
 	// bareAuthor is an author that is only an address.
 	bareAuthor = regexp.MustCompile(`^<?([^\s@<>]+)@[^\s@<>]+>?`)
 	// OpenGrok sends these commits as one line, so a trailer can be in the middle.
@@ -128,6 +131,7 @@ func isCommit(mode string, snippet *string) bool {
 func commitSnippet(text string) (string, bool) {
 	head := commitHead.FindString(text)
 	rest := bareAuthor.ReplaceAllString(text[len(head):], "$1")
+	rest = authorAddress.ReplaceAllString(rest, "$1")
 	rest = inlineTrailer.ReplaceAllString(withoutEmails(rest), "$1")
 	return shorten(strings.TrimSpace(head+rest), maxCommitSnippetLength)
 }

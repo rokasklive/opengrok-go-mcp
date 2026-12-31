@@ -13,7 +13,7 @@ type SearchCodeInput struct {
 	FileType         string   `json:"file_type,omitempty" jsonschema:"OpenGrok analyzer name, NOT a file extension: golang not go, csharp not cs; a wrong value matches nothing"`
 	Tokenized        *bool    `json:"tokenized,omitempty" jsonschema:"true matches the words of the query separately, not as an exact phrase"`
 	PathExclude      string   `json:"path_exclude,omitempty" jsonschema:"paths to leave OUT, separated by spaces. A plain word drops paths with a name that contains it (test drops query_test.go); with a slash or dot, whole names must match (internal/mcpserver, server.go, .go). * and ? are wildcards within a name (*_test.go), {a,b} lists alternatives (*.{js,ts}), /regex/ matches one name. A name with a wildcard can match anywhere in the path: mock*.go also drops Go files in mocks/. A leading ! is an error."`
-	PageSize         int      `json:"page_size,omitempty" jsonschema:"maximum results per page; {page_size}. More are not lost: follow next_cursor until it is null"`
+	PageSize         int      `json:"page_size,omitempty" jsonschema:"maximum results per page; {page_size}. Follow next_cursor for the rest, until it is null"`
 	Cursor           *string  `json:"cursor,omitempty" jsonschema:"next_cursor from the previous response; repeat the other arguments"`
 	IncludeLinks     *bool    `json:"include_links,omitempty" jsonschema:"whether to return display_url and raw_url"`
 	IncludeSnippets  *bool    `json:"include_snippets,omitempty" jsonschema:"false leaves out the snippets"`
@@ -21,7 +21,7 @@ type SearchCodeInput struct {
 	Sort             string   `json:"sort,omitempty" jsonschema:"relevance (default), path, or date (file time on the server, newest first)"`
 	ExpandContext    *bool    `json:"expand_context,omitempty" jsonschema:"true includes lines of file context around each match"`
 	AllowAllProjects *bool    `json:"allow_all_projects,omitempty" jsonschema:"true searches all projects, not only the configured ones"`
-	ResponseMode     string   `json:"response_mode,omitempty" jsonschema:"full, or compact, which leaves out file context and fields that repeat the location; {response_mode}"`
+	ResponseMode     string   `json:"response_mode,omitempty" jsonschema:"full, or compact, which leaves out fields that repeat the location, and file context that you did not ask for; {response_mode}"`
 	ContextBudget    string   `json:"context_budget,omitempty" jsonschema:"size of file context: minimal, default, or maximal"`
 }
 
@@ -29,7 +29,7 @@ type SymbolSearchInput struct {
 	Project          string   `json:"project,omitempty" jsonschema:"OpenGrok project; omit unless the user explicitly names one"`
 	Projects         []string `json:"projects,omitempty" jsonschema:"several OpenGrok projects; omit unless the user explicitly names them"`
 	Symbol           string   `json:"symbol" jsonschema:"REQUIRED. Symbol name, case-sensitive, without quotes, such as PaymentProcessor or New*"`
-	PageSize         int      `json:"page_size,omitempty" jsonschema:"maximum results per page; {page_size}. More are not lost: follow next_cursor until it is null"`
+	PageSize         int      `json:"page_size,omitempty" jsonschema:"maximum results per page; {page_size}. Follow next_cursor for the rest, until it is null"`
 	Cursor           *string  `json:"cursor,omitempty" jsonschema:"next_cursor from the previous response; repeat the other arguments"`
 	IncludeLinks     *bool    `json:"include_links,omitempty" jsonschema:"whether to return display_url and raw_url"`
 	IncludeSnippets  *bool    `json:"include_snippets,omitempty" jsonschema:"false leaves out the snippets"`
@@ -37,7 +37,7 @@ type SymbolSearchInput struct {
 	Sort             string   `json:"sort,omitempty" jsonschema:"relevance (default), path, or date (file time on the server, newest first)"`
 	ExpandContext    *bool    `json:"expand_context,omitempty" jsonschema:"true includes lines of file context around each match"`
 	AllowAllProjects *bool    `json:"allow_all_projects,omitempty" jsonschema:"true searches all projects, not only the configured ones"`
-	ResponseMode     string   `json:"response_mode,omitempty" jsonschema:"full, or compact, which leaves out file context and fields that repeat the location; {response_mode}"`
+	ResponseMode     string   `json:"response_mode,omitempty" jsonschema:"full, or compact, which leaves out fields that repeat the location, and file context that you did not ask for; {response_mode}"`
 	ContextBudget    string   `json:"context_budget,omitempty" jsonschema:"size of file context: minimal, default, or maximal"`
 }
 
@@ -139,7 +139,7 @@ type ResultContext struct {
 }
 
 type ListProjectsInput struct {
-	Cursor *string `json:"cursor,omitempty"`
+	Cursor *string `json:"cursor,omitempty" jsonschema:"next_cursor from the previous response"`
 }
 
 type ProjectItem struct {
@@ -228,10 +228,10 @@ type ListSymbolsInput struct {
 	Project         string   `json:"project,omitempty" jsonschema:"OpenGrok project; omit unless the user explicitly names one"`
 	Projects        []string `json:"projects,omitempty" jsonschema:"several OpenGrok projects; omit unless the user explicitly names them"`
 	PathPrefix      string   `json:"path_prefix,omitempty" jsonschema:"only results under this path: whole directory or file names, such as \"src/\" or \"api/client_test.go\", not part of a name"`
-	Kind            string   `json:"kind,omitempty" jsonschema:"ctags kind, such as class, interface, struct, func or method; differs by language: a Go method is a func"`
+	Kind            string   `json:"kind,omitempty" jsonschema:"ctags kind, such as class, interface, struct, func or method; differs by language: a Go method is a func; func and function match each other"`
 	Symbol          string   `json:"symbol,omitempty" jsonschema:"Symbol name, case-sensitive, or a wildcard such as New*; omit to list all"`
 	FileType        string   `json:"file_type,omitempty" jsonschema:"OpenGrok analyzer name, NOT a file extension: golang not go, csharp not cs; a wrong value matches nothing"`
-	PageSize        int      `json:"page_size,omitempty" jsonschema:"maximum results per page; {page_size}. More are not lost: follow next_cursor until it is null"`
+	PageSize        int      `json:"page_size,omitempty" jsonschema:"maximum results per page; {page_size}. Follow next_cursor for the rest, until it is null"`
 	IncludeLinks    *bool    `json:"include_links,omitempty" jsonschema:"whether to return display_url and raw_url"`
 	IncludeSnippets *bool    `json:"include_snippets,omitempty" jsonschema:"false leaves out the snippets"`
 	Cursor          *string  `json:"cursor,omitempty" jsonschema:"next_cursor from the previous response; repeat the other arguments"`
@@ -317,28 +317,28 @@ type ImplementationSearchInput struct {
 	Project          string   `json:"project,omitempty" jsonschema:"OpenGrok project; omit unless the user explicitly names one"`
 	Projects         []string `json:"projects,omitempty" jsonschema:"several OpenGrok projects; omit unless the user explicitly names them"`
 	Symbol           string   `json:"symbol" jsonschema:"REQUIRED. Symbol name, case-sensitive, without quotes, such as PaymentProcessor or New*"`
-	PageSize         int      `json:"page_size,omitempty" jsonschema:"maximum results per page; {page_size}. More are not lost: follow next_cursor until it is null"`
+	PageSize         int      `json:"page_size,omitempty" jsonschema:"maximum results per page; {page_size}. Follow next_cursor for the rest, until it is null"`
 	Cursor           *string  `json:"cursor,omitempty" jsonschema:"next_cursor from the previous response; repeat the other arguments"`
 	IncludeLinks     *bool    `json:"include_links,omitempty" jsonschema:"whether to return display_url and raw_url"`
 	ExpandContext    *bool    `json:"expand_context,omitempty" jsonschema:"true includes lines of file context around each match"`
 	MaxHitsPerFile   int      `json:"max_hits_per_file,omitempty" jsonschema:"maximum results per file; 0 means no limit"`
 	Sort             string   `json:"sort,omitempty" jsonschema:"relevance (default), path, or date (file time on the server, newest first)"`
 	AllowAllProjects *bool    `json:"allow_all_projects,omitempty" jsonschema:"true searches all projects, not only the configured ones"`
-	ResponseMode     string   `json:"response_mode,omitempty" jsonschema:"full, or compact, which leaves out file context and fields that repeat the location; {response_mode}"`
+	ResponseMode     string   `json:"response_mode,omitempty" jsonschema:"full, or compact, which leaves out fields that repeat the location, and file context that you did not ask for; {response_mode}"`
 	ContextBudget    string   `json:"context_budget,omitempty" jsonschema:"size of file context: minimal, default, or maximal"`
 }
 
 type CrossProjectReferencesInput struct {
 	Symbol           string   `json:"symbol" jsonschema:"REQUIRED. Symbol name, case-sensitive, without quotes, such as PaymentProcessor or New*"`
 	Projects         []string `json:"projects,omitempty" jsonschema:"several OpenGrok projects; omit unless the user explicitly names them"`
-	PageSize         int      `json:"page_size,omitempty" jsonschema:"maximum results per page; {page_size}. More are not lost: follow next_cursor until it is null"`
+	PageSize         int      `json:"page_size,omitempty" jsonschema:"maximum results per page; {page_size}. Follow next_cursor for the rest, until it is null"`
 	Cursor           *string  `json:"cursor,omitempty" jsonschema:"next_cursor from the previous response; repeat the other arguments"`
 	IncludeLinks     *bool    `json:"include_links,omitempty" jsonschema:"whether to return display_url and raw_url"`
 	ExpandContext    *bool    `json:"expand_context,omitempty" jsonschema:"true includes lines of file context around each match"`
 	MaxHitsPerFile   int      `json:"max_hits_per_file,omitempty" jsonschema:"maximum results per file; 0 means no limit"`
 	Sort             string   `json:"sort,omitempty" jsonschema:"relevance (default), path, or date (file time on the server, newest first)"`
 	AllowAllProjects *bool    `json:"allow_all_projects,omitempty" jsonschema:"true searches all projects, not only the configured ones"`
-	ResponseMode     string   `json:"response_mode,omitempty" jsonschema:"full, or compact, which leaves out file context and fields that repeat the location; {response_mode}"`
+	ResponseMode     string   `json:"response_mode,omitempty" jsonschema:"full, or compact, which leaves out fields that repeat the location, and file context that you did not ask for; {response_mode}"`
 	ContextBudget    string   `json:"context_budget,omitempty" jsonschema:"size of file context: minimal, default, or maximal"`
 }
 
@@ -440,10 +440,10 @@ type SearchAndReadInput struct {
 	LinesAfter       int      `json:"lines_after,omitempty" jsonschema:"lines of context after each match; 0 uses the default of context_budget"`
 	IncludeLinks     *bool    `json:"include_links,omitempty" jsonschema:"whether to return display_url and raw_url"`
 	IncludeSnippets  *bool    `json:"include_snippets,omitempty" jsonschema:"false leaves out the snippets"`
-	ResponseMode     string   `json:"response_mode,omitempty" jsonschema:"full, or compact, which leaves out file context and fields that repeat the location; {response_mode}"`
+	ResponseMode     string   `json:"response_mode,omitempty" jsonschema:"full, or compact, which leaves out fields that repeat the location, and file context that you did not ask for; {response_mode}"`
 	ContextBudget    string   `json:"context_budget,omitempty" jsonschema:"size of file context: minimal, default, or maximal"`
 	Cursor           *string  `json:"cursor,omitempty" jsonschema:"next_cursor from the previous response; repeat the other arguments"`
-	PageSize         int      `json:"page_size,omitempty" jsonschema:"maximum results per page; {page_size}. More are not lost: follow next_cursor until it is null"`
+	PageSize         int      `json:"page_size,omitempty" jsonschema:"maximum results per page; {page_size}. Follow next_cursor for the rest, until it is null"`
 	AllowAllProjects *bool    `json:"allow_all_projects,omitempty" jsonschema:"true searches all projects, not only the configured ones"`
 }
 
@@ -484,11 +484,11 @@ type FindSymbolAndReferencesInput struct {
 	Project          string   `json:"project,omitempty" jsonschema:"OpenGrok project; omit unless the user explicitly names one"`
 	Projects         []string `json:"projects,omitempty" jsonschema:"several OpenGrok projects; omit unless the user explicitly names them"`
 	Symbol           string   `json:"symbol" jsonschema:"REQUIRED. Symbol name, case-sensitive, without quotes, such as PaymentProcessor or New*"`
-	PageSize         int      `json:"page_size,omitempty" jsonschema:"maximum results per page; {page_size}. More are not lost: follow next_cursor until it is null"`
+	PageSize         int      `json:"page_size,omitempty" jsonschema:"maximum results per page; {page_size}. Follow next_cursor for the rest, until it is null"`
 	Cursor           *string  `json:"cursor,omitempty" jsonschema:"next_cursor from the previous response; repeat the other arguments"`
 	IncludeLinks     *bool    `json:"include_links,omitempty" jsonschema:"whether to return display_url and raw_url"`
 	IncludeSnippets  *bool    `json:"include_snippets,omitempty" jsonschema:"false leaves out the snippets"`
-	ResponseMode     string   `json:"response_mode,omitempty" jsonschema:"full, or compact, which leaves out file context and fields that repeat the location; {response_mode}"`
+	ResponseMode     string   `json:"response_mode,omitempty" jsonschema:"full, or compact, which leaves out fields that repeat the location, and file context that you did not ask for; {response_mode}"`
 	ContextBudget    string   `json:"context_budget,omitempty" jsonschema:"size of file context: minimal, default, or maximal"`
 	AllowAllProjects *bool    `json:"allow_all_projects,omitempty" jsonschema:"true searches all projects, not only the configured ones"`
 }
