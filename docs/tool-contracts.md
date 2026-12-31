@@ -152,7 +152,7 @@ when OpenGrok last updated its index, for the whole server. It is fetched at mos
 minute, and left out if OpenGrok does not report it. Results cannot include a later
 change. A project can be older than that. `newest_commit_at` is the date of the newest commit in its
 indexed copy. It is in `get_project_overview`, and for each project in a list of at most 10
-projects. Each date takes one request, for at most 2 seconds, and is kept for a minute. It is left out if OpenGrok
+projects. Each date takes one request. A response waits at most 2 seconds for them, and dates and failures are kept for a minute. It is left out if OpenGrok
 has no history for the project or does not answer in time. `NO_RESULTS` has it too if one project was searched.
 
 **`get_file_outline`** (`opengrok_read` with `operation=outline`, `file.outline` in the
@@ -590,8 +590,8 @@ Known truncation points:
   and context text on the page, `EXPANSION_BUDGET_HIGH` is emitted.
   Never assume every result includes expanded context.
 
-If you add a new cap, you must also add a `truncated=true` indicator and a
-`warning` with a narrowing suggestion. Silent truncation is a contract
+If you add a new cap, you must also add a `truncated=true` indicator and an
+entry in `warnings` with a narrowing suggestion. Silent truncation is a contract
 violation.
 
 ---

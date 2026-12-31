@@ -54,8 +54,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   responses. Before, each of them said page 1 of 1. `total_pages` is also left out if nothing matched (#144).
 - **Breaking:** `line_number` is left out instead of 0, and `snippet` instead of `...`, for files, commits and
   lines that are not known. The `line_number` of a whole-file read is left out too (#147).
-- **Breaking:** with the `economy` profile, the default, no response has the joined `warning` next to `warnings`, and
-  file reads and outlines have only `citation.url` (#147).
+- **Breaking:** with the `economy` profile, the default, lists, outlines, histories, overviews and file reads have no
+  joined `warning` next to `warnings`, as compact searches already did, and file reads and outlines have only `citation.url` (#147).
 - `AUTO_QUOTED_QUERY` is one short sentence if the search found something (#147).
 - Descriptions say that a reference search includes the definition and how to recognize it, and where the
   link to the change of a commit is (#148, #149).

@@ -135,6 +135,38 @@ func (b *countedHistory) History(ctx context.Context, project, filePath string, 
 	return b.fakeBackend.History(ctx, project, filePath, start, limit)
 }
 
+// slowHistory never answers.
+type slowHistory struct{ *fakeBackend }
+
+func (b slowHistory) History(ctx context.Context, _, _ string, _, _ int) (opengrok.History, error) {
+	<-ctx.Done()
+	return opengrok.History{}, ctx.Err()
+}
+
+func TestProjectListWaitsOnceForSlowHistory(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		cfg := testConfig()
+		cfg.Capabilities = allCapabilities()
+		cfg.Projects = []string{"a", "b", "c", "d", "e", "f"}
+		service := NewService(cfg, slowHistory{&fakeBackend{}})
+		for _, want := range []time.Duration{indexTimeTimeout, 0} {
+			start := time.Now()
+			list, err := service.ListProjects(context.Background(), ListProjectsInput{})
+			if err != nil || len(list.Projects) != 6 || time.Since(start) != want {
+				t.Errorf("%d projects after %v, err = %v, want 6 after %v", len(list.Projects), time.Since(start), err, want)
+			}
+		}
+
+		// A client that gives up must not hide the date from the next one.
+		ctx, cancel := context.WithCancel(context.Background())
+		cancel()
+		service.newestCommit(ctx, "g")
+		if _, ok := service.newestCommits["g"]; ok {
+			t.Error("kept a failure of a cancelled call")
+		}
+	})
+}
+
 func TestNewestCommitShowsAgeOfProject(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		ctx := context.Background()

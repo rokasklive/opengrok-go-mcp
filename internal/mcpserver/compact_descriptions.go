@@ -25,7 +25,7 @@ const (
 
 var compactOperationBlurbs = map[string]map[string]string{
 	"opengrok_projects": {
-		"list":     "operation=list returns indexed projects (paginated; pass next_cursor) index_updated_at, when OpenGrok last updated its index, and, for up to 10 projects, newest_commit_at, which shows how old the indexed copy of each is",
+		"list":     "operation=list returns indexed projects (paginated; pass next_cursor), index_updated_at, when OpenGrok last updated its index, and, for up to 10 projects, newest_commit_at, which shows how old the indexed copy of each is",
 		"files":    "operation=files lists files under an optional path in a project (paginated; pass next_cursor)",
 		"overview": "operation=overview returns language breakdown, file/directory counts, and top-level entries — use for \"what languages does project X use?\", and newest_commit_at",
 	},

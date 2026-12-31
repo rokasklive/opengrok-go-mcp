@@ -4,6 +4,7 @@ package mcpserver
 
 import (
 	"context"
+	"errors"
 	"maps"
 	"sync"
 	"time"
@@ -59,8 +60,8 @@ func (s *Service) newestCommit(ctx context.Context, project string) string {
 	request, cancel := context.WithTimeout(opengrok.BackgroundRead(ctx), indexTimeTimeout)
 	defer cancel()
 	history, err := s.backend.History(request, project, "", 0, 1)
-	if ctx.Err() != nil {
-		return "" // says nothing about OpenGrok
+	if errors.Is(ctx.Err(), context.Canceled) {
+		return "" // the client gave up, which says nothing about OpenGrok
 	}
 	value := ""
 	if err == nil && len(history.Entries) > 0 && history.Entries[0].Date > 0 {
@@ -78,6 +79,8 @@ func (s *Service) newestCommit(ctx context.Context, project string) string {
 }
 
 // addNewestCommits dates the projects of a short list, for at most indexTimeTimeout.
+// Projects that get no answer by then count as failures, so that only one list a minute
+// waits for a slow server.
 func (s *Service) addNewestCommits(ctx context.Context, items []ProjectItem) {
 	ctx, cancel := context.WithTimeout(ctx, indexTimeTimeout)
 	defer cancel()
@@ -87,9 +90,7 @@ func (s *Service) addNewestCommits(ctx context.Context, items []ProjectItem) {
 		wg.Go(func() {
 			slots <- struct{}{}
 			defer func() { <-slots }()
-			if ctx.Err() == nil {
-				items[i].NewestCommitAt = s.newestCommit(ctx, items[i].Project)
-			}
+			items[i].NewestCommitAt = s.newestCommit(ctx, items[i].Project)
 		})
 	}
 	wg.Wait()

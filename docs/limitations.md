@@ -117,7 +117,7 @@ change before a stable release.
   wildcard search `cursor *Service` must be written `cursor AND *Service`. A code snippet that contains a standalone
   `AND`, `OR` or `NOT` or starts a word with an OpenGrok field name, such as
   `type:string`, is also read as Lucene; quote it. Agents should still inspect
-  `query` and `warnings` (or legacy `warning`) in the response.
+  `query` and `warnings` in the response.
 
 - **Only a whole query is quoted.** `http.Client` alone is matched exactly, but in
   `http.Client -path:vendor` it is sent as written and its parts match separately,
@@ -339,7 +339,8 @@ change before a stable release.
   line-dense file spans several pages. The surplus is not lost — `next_cursor`
   resumes inside the same file window (`PAGE_SIZE_TRUNCATED` says so) — but
   `total_pages` counts *file* pages and is therefore a **lower bound** on the
-  pages a full walk takes, which `total_pages_is_minimum: true` marks.
+  pages a full walk takes, which `total_pages_is_minimum: true` marks. The responses for such
+  a split window leave out `page` and `total_pages`.
   Use `has_more`/`next_cursor`, not `total_pages`, to decide when to stop. Search-and-read's `max_results` caps the lines per call
   the same way; the results beyond it stay reachable through `next_cursor`.
 
