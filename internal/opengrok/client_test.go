@@ -572,6 +572,21 @@ func TestListProjectsRejectsOversizedResponse(t *testing.T) {
 	}
 }
 
+// Callers ask for less if a response is too large, which does not help with an error.
+func TestOversizedErrorKeepsItsStatus(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusForbidden)
+		_, _ = w.Write(bytes.Repeat([]byte("x"), maxResponseBytes+1))
+	}))
+	defer server.Close()
+
+	_, err := NewClient(server.URL+"/api/v1", server.Client()).History(context.Background(), "platform", "", 0, 1, true)
+	var status *StatusError
+	if !errors.As(err, &status) || status.Code != http.StatusForbidden || errors.Is(err, ErrResponseTooLarge) {
+		t.Errorf("error = %v, want the status 403", err)
+	}
+}
+
 func TestFileContentRawFallbackReturnsJSONSourceVerbatim(t *testing.T) {
 	const packageJSON = "{\"contents\": \"spoof\", \"name\": \"pkg\"}\n"
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

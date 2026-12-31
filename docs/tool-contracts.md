@@ -666,12 +666,13 @@ Examples:
 - If `OPENGROK_MCP_PROBE_FILE` is not configured, the server uses a configured
   web fallback URL to establish the capability; actual failures surface on the
   first real read.
-- The outline and history operations are checked on their own. Rejected credentials there
+- File reads, file lists, outlines and history are checked on their own. Rejected credentials there
   do not stop search. They do stop the other optional requests until a restart (blame, the
   index time and symbol names), because each rejection can count as a failed login. If the checked file no longer exists they are hidden too; set
   `OPENGROK_MCP_PROBE_FILE` to a file that does.
 - `opengrok://capabilities` lists missing capabilities in `gated`, each with a `reason_code` and a `remediation`. `PROBE_FAILED` means that
-  the check failed. `LOGIN_REFUSED` means that OpenGrok answered it with 401 or 403 although a login is set. Other requests can work
+  the check failed. `LOGIN_REFUSED` means that OpenGrok answered it with 401 or 403 although a login is set, or that it was
+  skipped because an earlier check had the login rejected. `ProjectList` and `ServerSideSort` are only listed for this reason: `list_projects` and sorting still work in part. Other requests can work
   even without a valid login, so check the login as well as its permissions.
 - Gateway mode (`OPENGROK_MCP_TOOL_SURFACE=gateway`) is experimental; its
   manifest and operation names may change before 1.0.

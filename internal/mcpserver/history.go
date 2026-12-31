@@ -179,7 +179,8 @@ func commitFiles(project, directory string, files []string) []string {
 	slices.SortFunc(paths, func(a, b string) int {
 		return cmp.Or(outside(a)-outside(b), strings.Compare(a, b))
 	})
-	return paths
+	paths = slices.Compact(paths)
+	return slices.DeleteFunc(paths, func(file string) bool { return file == "" })
 }
 
 // maxCommitSnippetLength caps a commit in a search result, in characters. It is

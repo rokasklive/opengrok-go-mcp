@@ -213,7 +213,7 @@ func report(out io.Writer, server config.SavedServer, cfg config.Config, path st
 		for _, name := range cfg.Capabilities.LoginRefused {
 			missing = append(missing, cmp.Or(checkedFunctions[name], name))
 		}
-		fmt.Fprintf(out, "\nOpenGrok refused this login for: %s. The server can do less without them.\n"+
+		fmt.Fprintf(out, "\nOpenGrok refused this login, so these are missing or limited: %s.\n"+
 			"Other functions can work even without a valid login. Check the login, and whether it has permission for these.\n", strings.Join(missing, ", "))
 	}
 

@@ -77,7 +77,7 @@ func TestDirectoryHistoryHasFiles(t *testing.T) {
 	isDirectory := &opengrok.StatusError{Code: 404}
 	backend := &fakeBackend{fileErr: isDirectory, history: []opengrok.HistoryEntry{
 		{Revision: "2", Files: many},
-		{Revision: "1", Files: []string{"/platform/z.go", "/platform/README.md"}},
+		{Revision: "1", Files: []string{"/platform/z.go", "/platform/README.md", "/platform/z.go", "", "/platform/"}},
 	}}
 	history := func(b Backend, path string) FileHistoryOutput {
 		t.Helper()

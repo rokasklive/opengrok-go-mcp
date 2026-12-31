@@ -188,6 +188,10 @@ func gatedCapabilities(cfg config.Config) []config.GatedCapability {
 			remediation: "Verify OpenGrok /list access for the configured project. Set OPENGROK_MCP_API_TOKEN if auth is required and restart.",
 		},
 	}
+	// These work in part without the check, so they are only listed if the login is the reason.
+	for _, partial := range [][2]string{{"ProjectList", "list_projects"}, {"ServerSideSort", "server_side_sort"}} {
+		gates = append(gates, gate{name: partial[0], probe: partial[1], enabled: !slices.Contains(cfg.Capabilities.LoginRefused, partial[1])})
+	}
 	out := make([]config.GatedCapability, 0)
 	for _, g := range gates {
 		if g.enabled {
@@ -195,7 +199,7 @@ func gatedCapabilities(cfg config.Config) []config.GatedCapability {
 		}
 		if slices.Contains(cfg.Capabilities.LoginRefused, g.probe) {
 			g.reason = "LOGIN_REFUSED"
-			g.remediation = "OpenGrok refused the login in OPENGROK_MCP_API_TOKEN for this, even if other requests work. Check the login and its permissions, and restart."
+			g.remediation = "OpenGrok refused the login in OPENGROK_MCP_API_TOKEN for this or an earlier check, even if other requests work. Check the login and its permissions, and restart."
 		}
 		out = append(out, config.GatedCapability{
 			Capability:  g.name,

@@ -554,7 +554,7 @@ func (c *Client) doGET(ctx context.Context, requestURL string, pathDesc string, 
 		if readErr != nil {
 			return nil, resp.StatusCode, nil, fmt.Errorf("GET %s: read response: %w", pathDesc, readErr)
 		}
-		if len(body) > maxResponseBytes {
+		if len(body) > maxResponseBytes && resp.StatusCode < http.StatusMultipleChoices {
 			return nil, resp.StatusCode, nil, fmt.Errorf("GET %s: %w of %d bytes", pathDesc, ErrResponseTooLarge, maxResponseBytes)
 		}
 

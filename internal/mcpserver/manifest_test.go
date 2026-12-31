@@ -3,6 +3,7 @@
 package mcpserver
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -114,11 +115,24 @@ func TestGatedCapabilitiesRemediationHasNoSecrets(t *testing.T) {
 
 func TestGatedCapabilitySaysThatTheLoginWasRefused(t *testing.T) {
 	cfg := testConfig()
-	cfg.Capabilities = config.Capabilities{SearchCode: true, LoginRefused: []string{"list_files", "get_file_history"}}
+	cfg.Capabilities = config.Capabilities{SearchCode: true, LoginRefused: []string{"list_files", "get_file_history", "list_projects", "server_side_sort"}}
+	want := []string{"FileHistory", "ListFiles", "ProjectList", "ServerSideSort"}
+	var got []string
 	for _, gated := range BuildCapabilityReport(cfg).Gated {
-		refused := gated.Capability == "ListFiles" || gated.Capability == "FileHistory"
+		refused := slices.Contains(want, gated.Capability)
+		if refused {
+			got = append(got, gated.Capability)
+		}
 		if (gated.ReasonCode == "LOGIN_REFUSED") != refused || strings.Contains(gated.Remediation, "Check the login") != refused {
 			t.Errorf("%+v, want LOGIN_REFUSED: %t", gated, refused)
+		}
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("refused = %v, want %v", got, want)
+	}
+	for _, gated := range BuildCapabilityReport(testConfig()).Gated {
+		if gated.Capability == "ProjectList" || gated.Capability == "ServerSideSort" {
+			t.Errorf("%s is gated without a refusal", gated.Capability)
 		}
 	}
 }

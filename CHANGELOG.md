@@ -19,7 +19,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - The history of a directory or project has the `files` that each commit changed, up to 10, with `files_total` and
   `COMMIT_FILES_OMITTED` if there are more (#156).
 - `PROJECT_COPY_MAY_BE_OLD` names projects in the project list whose newest commit is more than 30 days older than the index (#157).
-- `setup` says for which functions OpenGrok refused the login (#159). `opengrok://capabilities` has `LOGIN_REFUSED` for
+- `setup` says which functions are missing or limited because OpenGrok refused the login, and saves the connection if searches work (#159). `opengrok://capabilities` has `LOGIN_REFUSED` for
   them, instead of advice to set a token that is already set (#160).
 - `remaining_in_files` says how many results the files of a page have left, in searches and symbol lists. `total_hits_unit` comes directly
   after `total_hits` (#152).

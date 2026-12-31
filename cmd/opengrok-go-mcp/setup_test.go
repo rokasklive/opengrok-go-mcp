@@ -260,11 +260,11 @@ func TestSetupNamesTheAddressWithALogin(t *testing.T) {
 
 func TestSetupSaysWhatTheLoginMayNotDo(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if strings.HasSuffix(r.URL.Path, "/list") || strings.HasSuffix(r.URL.Path, "/projects/indexed") {
+		if strings.HasSuffix(r.URL.Path, "/projects/indexed") {
 			w.WriteHeader(http.StatusUnauthorized)
 			return
 		}
-		if strings.HasSuffix(r.URL.Path, "/file/defs") || strings.HasSuffix(r.URL.Path, "/history") {
+		if strings.HasSuffix(r.URL.Path, "/list") || strings.HasSuffix(r.URL.Path, "/file/defs") {
 			w.Header().Set("WWW-Authenticate", `Basic realm="files"`) // the client then stops asking
 			w.WriteHeader(http.StatusUnauthorized)
 			return
@@ -287,7 +287,7 @@ func TestSetupSaysWhatTheLoginMayNotDo(t *testing.T) {
 		if err := setup([]string{server.URL + "/source", "--default-project", "platform"}, &out); err != nil {
 			t.Fatal(err)
 		}
-		if got := strings.Contains(out.String(), "refused this login for: file lists and project overviews, file outlines, file history."); got != want {
+		if got := strings.Contains(out.String(), "refused this login, so these are missing or limited: file lists and project overviews, file outlines, file history."); got != want {
 			t.Errorf("login %t: refusal in output = %t:\n%s", token != "", got, out.String())
 		}
 		if _, err := os.Stat(path); err != nil {
@@ -299,16 +299,21 @@ func TestSetupSaysWhatTheLoginMayNotDo(t *testing.T) {
 func TestSetupSaysThatTheProjectListWasRefused(t *testing.T) {
 	setupHome(t)
 	t.Setenv("OPENGROK_MCP_API_TOKEN", "Basic jane:s3cret")
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if strings.HasSuffix(r.URL.Path, "/projects/indexed") {
-			w.WriteHeader(http.StatusForbidden)
-			return
+	for _, refused := range []string{"/source/api/v1/projects/indexed", "/source/"} {
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			switch {
+			case r.URL.Path == refused:
+				w.WriteHeader(http.StatusForbidden)
+			case strings.HasSuffix(r.URL.Path, "/projects/indexed"):
+				_, _ = fmt.Fprint(w, "[]")
+			default:
+				workingOpenGrok(w, r) // the web UI has no list either
+			}
+		}))
+		defer server.Close()
+		var out bytes.Buffer
+		if err := setup([]string{server.URL + "/source"}, &out); err != nil || !strings.Contains(out.String(), "missing or limited: the project list.") {
+			t.Errorf("%s refused: error = %v, output:\n%s", refused, err, out.String())
 		}
-		workingOpenGrok(w, r) // the web UI has no list either
-	}))
-	defer server.Close()
-	var out bytes.Buffer
-	if err := setup([]string{server.URL + "/source"}, &out); err != nil || !strings.Contains(out.String(), "refused this login for: the project list.") {
-		t.Errorf("error = %v, output:\n%s", err, out.String())
 	}
 }

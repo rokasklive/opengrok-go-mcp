@@ -422,6 +422,15 @@ func TestProbeSortCapabilityNeedsAChangedOrder(t *testing.T) {
 	}
 }
 
+// If the unsorted search is refused, nothing is known about sorting.
+func TestProbeSortCapabilityBlamesOnlyASortedSearch(t *testing.T) {
+	backend := &capabilityBackend{searchResults: map[opengrok.Mode]error{opengrok.ModeFullText: &opengrok.StatusError{Code: http.StatusForbidden}}}
+	probes := &probeLog{logf: func(string, ...any) {}}
+	if probeSortCapability(context.Background(), backend, nil, probes, true) || len(probes.refused) != 0 {
+		t.Errorf("refused = %v, want none", probes.refused)
+	}
+}
+
 func (b *capabilityBackend) ListFiles(context.Context, string, string) ([]opengrok.FileEntry, error) {
 	if b.listFilesErr != nil {
 		return nil, b.listFilesErr

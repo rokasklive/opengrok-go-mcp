@@ -259,6 +259,9 @@ func resolveProjectAllowlist(
 	scraped, scrapeErr := resolver.ScrapeProjects(ctx)
 	if scrapeErr != nil {
 		logf("startup config: web-UI project scrape failed: %v", scrapeErr)
+		if refused(scrapeErr) {
+			cfg.Capabilities.LoginRefused = []string{"list_projects"}
+		}
 		cfg.Projects = nil
 		cfg.ProjectSource = config.ProjectSourceNone
 		logf("startup config: project source=%s count=0", cfg.ProjectSource)
@@ -398,16 +401,17 @@ func detectCapabilities(
 		"search_symbol_references",
 		&anyAuthedProbeSucceeded,
 	)
-	caps.GetFileContext = probeFileCapability(ctx, backend, cfg, probes, anyAuthedProbeSucceeded)
-	caps.ListFiles = probeFileListCapability(ctx, backend, cfg, probes, anyAuthedProbeSucceeded)
+
+	// Rejected credentials on these requests must not stop the tools that work.
+	optional := opengrok.BackgroundRead(ctx)
+	probeFile := findProbeFile(optional, backend, cfg, probeProjects)
+	caps.GetFileContext = probeFileCapability(optional, backend, cfg, probes, anyAuthedProbeSucceeded)
+	caps.ListFiles = probeFileListCapability(optional, backend, cfg, probes, anyAuthedProbeSucceeded)
 	caps.ListSymbols = caps.SearchSymbolDefinitions
 	if caps.ListSymbols {
 		logCapability(logf, "list_symbols", true, "enabled via search_symbol_definitions")
 	}
 
-	// Rejected credentials on these requests must not stop the tools that work.
-	optional := opengrok.BackgroundRead(ctx)
-	probeFile := findProbeFile(optional, backend, cfg, probeProjects)
 	caps.FileOutline = probeFileEndpoint(probes, "get_file_outline", probeFile, anyAuthedProbeSucceeded, func(project, path string) error {
 		_, err := backend.FileDefinitions(optional, project, path)
 		return err
@@ -532,6 +536,10 @@ func probeSortCapability(
 			Sort:     sort,
 		})
 		if err != nil {
+			if sort == "" {
+				logCapability(probes.logf, "server_side_sort", false, "not checked, because a search without sorting failed")
+				return false
+			}
 			probes.failed("server_side_sort", err, anyAuthedProbeSucceeded)
 			return false
 		}
