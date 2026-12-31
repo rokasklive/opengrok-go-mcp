@@ -294,7 +294,8 @@ type HistoryEntry struct {
 	Author   string `json:"author"`
 	Message  string `json:"message"`
 	// Files is only set for a directory, and only if it was asked for. The paths start
-	// with the project, and include files outside the directory.
+	// with the project, and include files outside the directory, also ones that
+	// only other commits changed.
 	Files []string `json:"files"`
 }
 

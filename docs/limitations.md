@@ -90,6 +90,9 @@ change before a stable release.
 - **Commits name at most 10 files.** The history of a directory or project has the first ones, and `files_total`.
   A commit search can find others, but can miss some. OpenGrok has no request for a single commit.
 
+- **The history of a directory can leave out merges.** OpenGrok decides which commits it has. The history of the
+  project can have more. For a directory, `files` has only the files in it, because OpenGrok adds files of other commits.
+
 - **Outlines have no last line.** ctags in OpenGrok does not say where a definition ends. The next definition of
   the outline that is not inside it starts after that. `receiver` is only known for Go.
 

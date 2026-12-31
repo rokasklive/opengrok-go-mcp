@@ -59,6 +59,19 @@ func TestFileHistory(t *testing.T) {
 	}
 }
 
+type noSuchPath struct{ Backend }
+
+func (noSuchPath) History(context.Context, string, string, int, int, bool) (opengrok.History, error) {
+	return opengrok.History{}, &opengrok.StatusError{Code: 404, Path: "/history"}
+}
+
+func TestHistoryOfAnUnknownPathSaysHowToFindIt(t *testing.T) {
+	_, err := NewService(testConfig(), noSuchPath{&fakeBackend{}}).GetFileHistory(context.Background(), FileHistoryInput{FilePath: "a.go"})
+	if !IsCode(err, codeFileNotFound) || !strings.Contains(err.Error(), "older than the file") || !strings.Contains(err.Error(), "mode=path") {
+		t.Errorf("error = %v", err)
+	}
+}
+
 // largeHistory has answers with files that exceed the limit.
 type largeHistory struct{ *fakeBackend }
 
@@ -77,7 +90,7 @@ func TestDirectoryHistoryHasFiles(t *testing.T) {
 	isDirectory := &opengrok.StatusError{Code: 404}
 	backend := &fakeBackend{fileErr: isDirectory, history: []opengrok.HistoryEntry{
 		{Revision: "2", Files: many},
-		{Revision: "1", Files: []string{"/platform/z.go", "/platform/README.md", "/platform/z.go", "", "/platform/"}},
+		{Revision: "1", Files: []string{"/platform/src/z.go", "/platform/README.md", "/platform/src/z.go", "/platform/src2/a.go", "", "/platform/"}},
 	}}
 	history := func(b Backend, path string) FileHistoryOutput {
 		t.Helper()
@@ -89,17 +102,21 @@ func TestDirectoryHistoryHasFiles(t *testing.T) {
 	}
 
 	output := history(backend, "src")
-	if first := output.Commits[0]; len(first.Files) != maxCommitFiles || first.Files[0] != "src/00.go" || first.FilesTotal != len(many) {
-		t.Errorf("files = %v of %d, want those in src first", first.Files, first.FilesTotal)
+	if first := output.Commits[0]; len(first.Files) != maxCommitFiles || first.Files[0] != "src/00.go" || first.FilesTotal != maxCommitFiles+1 {
+		t.Errorf("files = %v of %d, want only those in src", first.Files, first.FilesTotal)
 	}
-	if second := output.Commits[1]; !slices.Equal(second.Files, []string{"README.md", "z.go"}) || second.FilesTotal != 0 {
+	if second := output.Commits[1]; !slices.Equal(second.Files, []string{"src/z.go"}) || second.FilesTotal != 0 {
 		t.Errorf("files = %v of %d", second.Files, second.FilesTotal)
 	}
 	if len(output.Warnings) != 1 || output.Warnings[0].Code != warnCommitFilesOmitted || !strings.HasPrefix(output.Warnings[0].Message, "1 of") {
 		t.Errorf("warnings = %+v", output.Warnings)
 	}
-	if first := history(backend, "").Commits[0]; first.Files[0] != "a/x.go" {
-		t.Errorf("project files = %v, want them sorted", first.Files)
+	output = history(backend, "")
+	if first := output.Commits[0]; first.Files[0] != "a/x.go" || first.FilesTotal != len(many) {
+		t.Errorf("project files = %v of %d, want all of them sorted", first.Files, first.FilesTotal)
+	}
+	if second := output.Commits[1]; !slices.Equal(second.Files, []string{"README.md", "src/z.go", "src2/a.go"}) {
+		t.Errorf("project files = %v", second.Files)
 	}
 
 	output = history(largeHistory{backend}, "src")
@@ -292,7 +309,7 @@ func TestDescriptionsSayThatHistoryHasFiles(t *testing.T) {
 	cfg := testConfig()
 	cfg.Capabilities.FileHistory = true
 	gateway := buildGatewayRegistry(NewService(cfg, &fakeBackend{}), cfg)["file.history"].Manifest.Description
-	if !strings.Contains(gateway, "10 of the changed files") {
+	if !strings.Contains(gateway, "10 of the files it changed there") {
 		t.Errorf("gateway: %s", gateway)
 	}
 }

@@ -234,7 +234,7 @@ func resolveProjectAllowlist(
 	} else if apiErr != nil {
 		logf("startup config: projects API unavailable: %v", apiErr)
 		if refused(apiErr) {
-			cfg.Capabilities.LoginRefused = []string{"list_projects"}
+			cfg.Capabilities.Refused = []string{"list_projects"}
 		}
 	}
 	if opengrok.IsAuthRejection(apiErr) {
@@ -260,7 +260,7 @@ func resolveProjectAllowlist(
 	if scrapeErr != nil {
 		logf("startup config: web-UI project scrape failed: %v", scrapeErr)
 		if refused(scrapeErr) {
-			cfg.Capabilities.LoginRefused = []string{"list_projects"}
+			cfg.Capabilities.Refused = []string{"list_projects"}
 		}
 		cfg.Projects = nil
 		cfg.ProjectSource = config.ProjectSourceNone
@@ -283,7 +283,7 @@ func resolveProjectAllowlist(
 	}
 
 	cfg.Projects = scraped
-	cfg.Capabilities.LoginRefused = nil // nothing is missing
+	cfg.Capabilities.Refused = nil // nothing is missing
 	cfg.ProjectSource = config.ProjectSourceScraped
 	logf(
 		"startup config: project source=%s count=%d (web-UI discovery; best-effort project list)",
@@ -350,7 +350,7 @@ func detectCapabilities(
 	logf func(string, ...any),
 ) (config.Capabilities, error) {
 	var caps config.Capabilities
-	probes := &probeLog{logf: logf, refused: cfg.Capabilities.LoginRefused}
+	probes := &probeLog{logf: logf, refused: cfg.Capabilities.Refused}
 	caps.ListProjects = true
 	caps.Memory = cfg.Capabilities.Memory
 	switch cfg.ProjectSource {
@@ -423,9 +423,7 @@ func detectCapabilities(
 
 	caps.ServerSideSort = probeSortCapability(ctx, backend, probeProjects, probes, anyAuthedProbeSucceeded)
 
-	if cfg.OpenGrokAuthHeader != "" {
-		caps.LoginRefused = probes.refused
-	}
+	caps.Refused = probes.refused
 	if !caps.SearchCode && !caps.SearchSymbolDefinitions && !caps.SearchSymbolReferences {
 		return caps, fmt.Errorf("check OpenGrok access: no search capabilities are available: %w", searchErr)
 	}

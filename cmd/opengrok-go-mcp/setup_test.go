@@ -280,15 +280,18 @@ func TestSetupSaysWhatTheLoginMayNotDo(t *testing.T) {
 		workingOpenGrok(w, r)
 	}))
 	defer server.Close()
-	for token, want := range map[string]bool{"Basic jane:s3cret": true, "": false} {
+	for token, want := range map[string]string{
+		"Basic jane:s3cret": "refused this login, so these are missing or limited: file lists and project overviews, file outlines, file history.", // the last was skipped
+		"":                  "these are missing or limited without a login: file lists and project overviews, file outlines.",
+	} {
 		path := setupHome(t)
 		t.Setenv("OPENGROK_MCP_API_TOKEN", token)
 		var out bytes.Buffer
 		if err := setup([]string{server.URL + "/source", "--default-project", "platform"}, &out); err != nil {
 			t.Fatal(err)
 		}
-		if got := strings.Contains(out.String(), "refused this login, so these are missing or limited: file lists and project overviews, file outlines, file history."); got != want {
-			t.Errorf("login %t: refusal in output = %t:\n%s", token != "", got, out.String())
+		if !strings.Contains(out.String(), want) || token == "" && strings.Contains(out.String(), "refused this login") {
+			t.Errorf("login %t: want %q in\n%s", token != "", want, out.String())
 		}
 		if _, err := os.Stat(path); err != nil {
 			t.Errorf("the connection was not saved: %v", err)

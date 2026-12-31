@@ -132,7 +132,7 @@ func fullToolCapabilities(cfg config.Config) []config.ToolCapability {
 func gatedCapabilities(cfg config.Config) []config.GatedCapability {
 	type gate struct {
 		name        string
-		probe       string // its name in LoginRefused
+		probe       string // its name in Refused
 		enabled     bool
 		reason      string
 		remediation string
@@ -190,16 +190,24 @@ func gatedCapabilities(cfg config.Config) []config.GatedCapability {
 	}
 	// These work in part without the check, so they are only listed if the login is the reason.
 	for _, partial := range [][2]string{{"ProjectList", "list_projects"}, {"ServerSideSort", "server_side_sort"}} {
-		gates = append(gates, gate{name: partial[0], probe: partial[1], enabled: !slices.Contains(cfg.Capabilities.LoginRefused, partial[1])})
+		gates = append(gates, gate{name: partial[0], probe: partial[1], enabled: !slices.Contains(cfg.Capabilities.Refused, partial[1])})
 	}
 	out := make([]config.GatedCapability, 0)
 	for _, g := range gates {
 		if g.enabled {
 			continue
 		}
-		if slices.Contains(cfg.Capabilities.LoginRefused, g.probe) {
+		switch {
+		case !slices.Contains(cfg.Capabilities.Refused, g.probe):
+		case cfg.OpenGrokAuthHeader == "":
+			g.reason = "LOGIN_REQUIRED"
+			g.remediation = "OpenGrok did not allow this without a login. Set OPENGROK_MCP_API_TOKEN and restart."
+		default:
 			g.reason = "LOGIN_REFUSED"
 			g.remediation = "OpenGrok refused the login in OPENGROK_MCP_API_TOKEN for this or an earlier check, even if other requests work. Check the login and its permissions, and restart."
+		}
+		if g.name == "ListFiles" && cfg.Capabilities.SearchCode {
+			g.remediation += " Until then there is no file list or project overview, but a search with mode=path finds files."
 		}
 		out = append(out, config.GatedCapability{
 			Capability:  g.name,

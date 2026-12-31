@@ -208,13 +208,18 @@ func report(out io.Writer, server config.SavedServer, cfg config.Config, path st
 		fmt.Fprintln(out, "Projects: OpenGrok did not list any, so project names could not be checked.")
 	}
 
-	if len(cfg.Capabilities.LoginRefused) > 0 {
-		missing := make([]string, 0, len(cfg.Capabilities.LoginRefused))
-		for _, name := range cfg.Capabilities.LoginRefused {
+	if len(cfg.Capabilities.Refused) > 0 {
+		missing := make([]string, 0, len(cfg.Capabilities.Refused))
+		for _, name := range cfg.Capabilities.Refused {
 			missing = append(missing, cmp.Or(checkedFunctions[name], name))
 		}
-		fmt.Fprintf(out, "\nOpenGrok refused this login, so these are missing or limited: %s.\n"+
-			"Other functions can work even without a valid login. Check the login, and whether it has permission for these.\n", strings.Join(missing, ", "))
+		if cfg.OpenGrokAuthHeader == "" {
+			fmt.Fprintf(out, "\nOpenGrok refused some requests, so these are missing or limited without a login: %s.\n"+
+				"If you have a login, set OPENGROK_MCP_API_TOKEN and run setup again to test it.\n", strings.Join(missing, ", "))
+		} else {
+			fmt.Fprintf(out, "\nOpenGrok refused this login, so these are missing or limited: %s.\n"+
+				"Other functions can work even without a valid login. Check the login, and whether it has permission for these.\n", strings.Join(missing, ", "))
+		}
 	}
 
 	fmt.Fprintf(out, "\nSaved to %s (each run replaces what was saved before):\n  address: %s\n", path, server.Address)

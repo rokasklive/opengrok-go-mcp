@@ -115,7 +115,8 @@ func TestGatedCapabilitiesRemediationHasNoSecrets(t *testing.T) {
 
 func TestGatedCapabilitySaysThatTheLoginWasRefused(t *testing.T) {
 	cfg := testConfig()
-	cfg.Capabilities = config.Capabilities{SearchCode: true, LoginRefused: []string{"list_files", "get_file_history", "list_projects", "server_side_sort"}}
+	cfg.OpenGrokAuthHeader = "Basic x"
+	cfg.Capabilities = config.Capabilities{SearchCode: true, Refused: []string{"list_files", "get_file_history", "list_projects", "server_side_sort"}}
 	want := []string{"FileHistory", "ListFiles", "ProjectList", "ServerSideSort"}
 	var got []string
 	for _, gated := range BuildCapabilityReport(cfg).Gated {
@@ -129,6 +130,15 @@ func TestGatedCapabilitySaysThatTheLoginWasRefused(t *testing.T) {
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("refused = %v, want %v", got, want)
+	}
+	cfg.OpenGrokAuthHeader = ""
+	for _, gated := range BuildCapabilityReport(cfg).Gated {
+		if refused := slices.Contains(want, gated.Capability); (gated.ReasonCode == "LOGIN_REQUIRED") != refused {
+			t.Errorf("%+v, want LOGIN_REQUIRED: %t", gated, refused)
+		}
+		if gated.Capability == "ListFiles" && !strings.Contains(gated.Remediation, "mode=path") {
+			t.Errorf("%+v does not say how to find files", gated)
+		}
 	}
 	for _, gated := range BuildCapabilityReport(testConfig()).Gated {
 		if gated.Capability == "ProjectList" || gated.Capability == "ServerSideSort" {

@@ -180,7 +180,8 @@ gateway) lists the commits that changed a file or directory, or the whole projec
 to the commit before it, or for the first commit the file itself. OpenGrok has no web page for a
 whole commit, so commits of a directory or a project have no `url`: list the history of one of the files
 to get one. It is also missing if OpenGrok does not return the current file within 5 seconds, for example because it was deleted. The commits of a directory or a project have `files`
-instead: up to 10 changed files, relative to the project and including deleted ones, with those in the directory first. If there are more, `files_total` is their number and
+instead: up to 10 changed files, relative to the project and including deleted ones. For a directory, these are only the files in it, because
+OpenGrok mixes up the others; the history of the project has all. If there are more, `files_total` is their number and
 `COMMIT_FILES_OMITTED` says how to find them. It also says so if the lists of files are too large to load, and the commits have none.
 A page has 10 commits by default and 100 at most; pass
 `next_cursor` for more. Here `total_hits` counts commits. Messages are cut at 500
@@ -671,8 +672,9 @@ Examples:
   index time and symbol names), because each rejection can count as a failed login. If the checked file no longer exists they are hidden too; set
   `OPENGROK_MCP_PROBE_FILE` to a file that does.
 - `opengrok://capabilities` lists missing capabilities in `gated`, each with a `reason_code` and a `remediation`. `PROBE_FAILED` means that
-  the check failed. `LOGIN_REFUSED` means that OpenGrok answered it with 401 or 403 although a login is set, or that it was
-  skipped because an earlier check had the login rejected. `ProjectList` and `ServerSideSort` are only listed for this reason: `list_projects` and sorting still work in part. Other requests can work
+  the check failed. `LOGIN_REFUSED` means that OpenGrok answered it with 401 or 403 although a login is set, `LOGIN_REQUIRED` the same
+  without one. `LOGIN_REFUSED` can also mean that it was
+  skipped because an earlier check had the login rejected. `ProjectList` and `ServerSideSort` are only listed for these two reasons: `list_projects` and sorting still work in part. Other requests can work
   even without a valid login, so check the login as well as its permissions.
 - Gateway mode (`OPENGROK_MCP_TOOL_SURFACE=gateway`) is experimental; its
   manifest and operation names may change before 1.0.

@@ -3,7 +3,6 @@
 package mcpserver
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -41,8 +40,8 @@ type HistoryItem struct {
 	// URL shows what the commit changed in the file, or for the first commit the file
 	// itself. It is empty for a directory, because OpenGrok has no page for a commit.
 	URL string `json:"url,omitempty"`
-	// Files are the first files that the commit changed, those in the directory first.
-	// FilesTotal is their number if some are left out. Both are empty for a file.
+	// Files are the first files in the directory that the commit changed. FilesTotal is
+	// their number if some are left out. Both are empty for a file.
 	Files      []string `json:"files,omitempty"`
 	FilesTotal int      `json:"files_total,omitempty"`
 }
@@ -150,7 +149,7 @@ func (s *Service) GetFileHistory(ctx context.Context, input FileHistoryInput) (F
 	case withoutFiles && !isFile:
 		warnings.add(warnCommitFilesOmitted, "The commits have no files, because they changed too many. "+moreCommitFiles+" A smaller page_size can help too.")
 	case filesCut > 0:
-		warnings.add(warnCommitFilesOmitted, fmt.Sprintf("%d of the commits on this page changed more than %d files: files has the first ones, and files_total says how many there are. ", filesCut, maxCommitFiles)+moreCommitFiles)
+		warnings.add(warnCommitFilesOmitted, fmt.Sprintf("%d of the commits on this page changed more than %d files here: files has the first ones, and files_total says how many there are. ", filesCut, maxCommitFiles)+moreCommitFiles)
 	}
 	return FileHistoryOutput{
 		Project:       project,
@@ -161,26 +160,21 @@ func (s *Service) GetFileHistory(ctx context.Context, input FileHistoryInput) (F
 	}, nil
 }
 
-const moreCommitFiles = "To find others, search for words of the message with mode=history, which can miss some."
+const moreCommitFiles = "To find others, search for words of the message with mode=history and a large page_size. That can miss some."
 
-// commitFiles returns the files of a commit relative to the project, sorted, those in
-// directory first.
+// commitFiles returns the files of a commit in directory, sorted and relative to the
+// project. In the history of a directory, OpenGrok adds files of other commits, which
+// are all outside it.
 func commitFiles(project, directory string, files []string) []string {
-	paths := make([]string, len(files))
-	for i, file := range files {
-		paths[i] = strings.TrimPrefix(strings.TrimPrefix(file, "/"), project+"/")
-	}
-	outside := func(file string) int {
-		if directory == "" || strings.HasPrefix(file, directory+"/") {
-			return 0
+	var paths []string
+	for _, file := range files {
+		file = strings.TrimPrefix(strings.TrimPrefix(file, "/"), project+"/")
+		if file != "" && (directory == "" || strings.HasPrefix(file, directory+"/")) {
+			paths = append(paths, file)
 		}
-		return 1
 	}
-	slices.SortFunc(paths, func(a, b string) int {
-		return cmp.Or(outside(a)-outside(b), strings.Compare(a, b))
-	})
-	paths = slices.Compact(paths)
-	return slices.DeleteFunc(paths, func(file string) bool { return file == "" })
+	slices.Sort(paths)
+	return slices.Compact(paths)
 }
 
 // maxCommitSnippetLength caps a commit in a search result, in characters. It is
