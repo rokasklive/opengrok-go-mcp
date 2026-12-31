@@ -153,7 +153,10 @@ func mapToolError(err error) ToolErrorBody {
 			case status.Path == "/history":
 				message = "OpenGrok has no such path in its copy of this project, which can be older than the file. To check the path, search for the file name with mode=path."
 			case status.Path == "/file/defs", status.Path == "/file/content", strings.HasPrefix(status.Path, "/raw/"):
-				message = "OpenGrok has no such file in its copy of this project, which can be older than the file. The path can also be a directory. To find the file, or the files of a directory, search for its name or path with mode=path."
+				message = "OpenGrok found no file at " + status.Path + ". Its copy of this project can be older than the file, or the path is a directory. To find the file, or the files of a directory, search for its name or path with mode=path."
+				if strings.HasPrefix(status.Path, "/raw/") {
+					message += " If no file can be read, the web address of OpenGrok is wrong: check OPENGROK_MCP_WEB_BASE_URL."
+				}
 			}
 		case http.StatusBadRequest:
 			code = codeQueryParserFailed

@@ -321,4 +321,9 @@ func TestReadOfAnUnknownPathSaysThatItCanBeADirectory(t *testing.T) {
 			t.Errorf("%s: %s", path, message)
 		}
 	}
+	// If the web address is wrong, no file can be read.
+	message := mapFileContentError(&opengrok.StatusError{Code: 404, Path: "/raw/platform/src"}).Error()
+	if !strings.Contains(message, "/raw/platform/src") || !strings.Contains(message, "OPENGROK_MCP_WEB_BASE_URL") {
+		t.Errorf("raw file: %s", message)
+	}
 }

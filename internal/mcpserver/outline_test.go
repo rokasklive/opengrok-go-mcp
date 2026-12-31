@@ -43,7 +43,7 @@ func TestFileOutline(t *testing.T) {
 		{"/src/A.java", "method", "run stop", ""},
 		{"src/A.java", "argument", "steps", ""},
 		{"src/A.java", "func", "", "argument, class, method"},
-		{"notes.txt", "", "", "or the path is a directory"},
+		{"notes.txt", "", "", "search for the path with mode=path"},
 	} {
 		output := get(FileOutlineInput{FilePath: tt.path, Kind: tt.kind})
 		if got := outlineNames(output); got != tt.want || output.Truncated {

@@ -355,7 +355,7 @@ repeat" loop with two deterministic calls. `operation=implementations`
   verified project before citing the hit.
 - **The `total_hits` field** is returned on every search response. It counts
   matching **files** (`total_hits_unit: "files"`), not results — code-search results are one per matching
-  **line**, so `len(results)` can exceed `total_hits`. `total_results` is their number, if all are on the page. Use `results_on_page` to
+  **line**, so `len(results)` can exceed `total_hits`. `total_results` is their number, if all are on the page and none can be missing. Use `results_on_page` to
   reconcile what you actually received, and `total_hits` to gauge volume before
   paginating.
 - **Walk with `next_cursor`, not `total_pages`.** Paging is file-based while

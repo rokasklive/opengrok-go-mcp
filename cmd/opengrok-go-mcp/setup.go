@@ -202,7 +202,7 @@ var checkedFunctions = map[string]string{
 
 // operationNames is for the words in checkedFunctions, because the names depend on the
 // tool surface of the client.
-const operationNames = "In a client, the resource opengrok://capabilities names the operations that this affects.\n"
+const operationNames = "In a client, the resource opengrok://capabilities explains each and names the operations that are off.\n"
 
 func report(out io.Writer, server config.SavedServer, cfg config.Config, path string) {
 	fmt.Fprintf(out, "Connected to OpenGrok at %s\n", cfg.APIAddress())

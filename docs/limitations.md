@@ -348,7 +348,7 @@ change before a stable release.
   design. There is **no global line count**: OpenGrok's `resultCount` does not
   change with how many results are fetched. Searches say so in
   `total_hits_unit: "files"`, and have `total_results` if all
-  results are on one page and no warning says that matches are missing.
+  results are on one page and none can be missing.
 
 - **A commit can be on several pages.** OpenGrok pages commit searches by file, and this server
   groups the files of a commit only within a page. `COMMITS_SPAN_PAGES` says when there is more than

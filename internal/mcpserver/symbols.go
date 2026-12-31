@@ -237,7 +237,7 @@ func (s *Service) ListSymbols(ctx context.Context, input ListSymbolsInput) (List
 	}
 	out.TotalHitsUnit = totalHitsFiles
 	if !out.HasMore && !hasCursor {
-		out.TotalResults = len(symbols)
+		out.TotalResults = warnings.totalResults(len(symbols))
 	}
 	out.RemainingInFiles = len(remaining)
 	// See search: a file with many symbols can fill several pages.

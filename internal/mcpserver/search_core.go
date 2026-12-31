@@ -378,8 +378,8 @@ func (s *Service) search(ctx context.Context, req searchRequest) (SearchOutput, 
 
 	pagination := newPagination(offset, pageSize, totalHits, len(results), nextCursor)
 	pagination.TotalHitsUnit = totalHitsFiles
-	if !pagination.HasMore && req.cursor == "" && !warnings.hasAny(warnCommitsLimited, warnFirstMatchOnly, warnLineNumberUnknown) {
-		pagination.TotalResults = len(results)
+	if !pagination.HasMore && req.cursor == "" && maxHitsPerFile == 0 {
+		pagination.TotalResults = warnings.totalResults(len(results))
 	}
 	pagination.RemainingInFiles = remaining
 	// A file with many matching lines can fill several pages. Only a search that
