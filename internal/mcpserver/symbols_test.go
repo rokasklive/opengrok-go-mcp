@@ -403,7 +403,7 @@ func TestListSymbolsKeepsToPageSize(t *testing.T) {
 			}
 			pages = append(pages, names)
 			truncated := slices.ContainsFunc(out.Warnings, func(w Warning) bool { return w.Code == warnPageSizeTruncated })
-			if truncated != (out.NextCursor != nil) || out.TotalPagesIsMinimum != (out.HasMore || input.Cursor != nil) {
+			if truncated != (out.NextCursor != nil) || (out.Page == 0) != (out.HasMore || input.Cursor != nil) || (out.TotalPages == 0) != (out.Page == 0) {
 				t.Errorf("%q by %d, page %d: %+v, warnings %+v", tt.kind, tt.size, len(pages), out.Pagination, out.Warnings)
 			}
 			if input.Cursor = out.NextCursor; input.Cursor == nil {

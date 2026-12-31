@@ -449,8 +449,7 @@ func TestCompactDescriptionsIncludeEconomyHintAndDisambiguation(t *testing.T) {
 	cfg.Capabilities = allCapabilities()
 
 	for name, desc := range map[string]string{
-		"search":  compactSearchDescription(cfg),
-		"symbols": compactSymbolsDescription(cfg),
+		"search": compactSearchDescription(cfg),
 	} {
 		t.Run(name, func(t *testing.T) {
 			if !strings.Contains(desc, "OPENGROK_MCP_AGENT_PROFILE defaults to economy") {

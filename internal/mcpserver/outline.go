@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"maps"
 	"path"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -20,7 +21,7 @@ const (
 )
 
 type FileOutlineInput struct {
-	Project  string  `json:"project,omitempty" jsonschema:"OpenGrok project; omit unless the user explicitly names one"`
+	Project  string  `json:"project,omitempty" jsonschema:"OpenGrok project; omit to use the default, if one is configured"`
 	FilePath string  `json:"file_path" jsonschema:"REQUIRED. Project-relative path, such as the file_path of a search result"`
 	Kind     string  `json:"kind,omitempty" jsonschema:"optional ctags kind filter, e.g. class, func, method; differs by language: a Go method is a func; func and function match each other"`
 	PageSize int     `json:"page_size,omitempty" jsonschema:"maximum definitions per page; default 100, maximum 500"`
@@ -31,6 +32,7 @@ type OutlineItem struct {
 	Name       string `json:"name"`
 	Kind       string `json:"kind"`
 	Signature  string `json:"signature,omitempty"`
+	Receiver   string `json:"receiver,omitempty"` // the type of a Go method, such as *Service
 	LineNumber int    `json:"line_number"`
 }
 
@@ -78,10 +80,9 @@ func (s *Service) GetFileOutline(ctx context.Context, input FileOutlineInput) (F
 	page := definitions[start:min(start+pageSize, total)]
 	items := make([]OutlineItem, 0, len(page))
 	for _, d := range page {
-		item := OutlineItem{Name: d.Symbol, Kind: d.Type, LineNumber: d.Line}
-		// OpenGrok 1.14.14 has the owning type here for fields and Go methods.
-		if strings.HasPrefix(d.Signature, "(") {
-			item.Signature = d.Signature
+		item := OutlineItem{Name: d.Symbol, Kind: d.Type, LineNumber: d.Line, Signature: signatureOf(d)}
+		if match := goReceiver.FindStringSubmatch(d.Text); match != nil {
+			item.Receiver = match[1]
 		}
 		items = append(items, item)
 	}
@@ -115,10 +116,50 @@ func (s *Service) GetFileOutline(ctx context.Context, input FileOutlineInput) (F
 		Definitions:   items,
 		Pagination:    newPagination(start, pageSize, total, len(items), nextCursor),
 		Truncated:     nextCursor != nil,
-		Citation:      citation(path.Base(filePath), fileLinks.DisplayURL, 0),
+		Citation:      s.sourceCitation(path.Base(filePath), fileLinks.DisplayURL, 0),
 		ResourceURI:   fileLinks.ResourceURI,
-		WarningFields: warnings.fields(),
+		WarningFields: s.warningFields(warnings),
 	}, nil
+}
+
+// goReceiver finds the type in "func (s *Service) Run() error {".
+var goReceiver = regexp.MustCompile(`^func \((?:[\p{L}_][\p{L}\p{N}_]*\s+)?([^()]+)\)\s*[\p{L}_]`)
+
+// quotedLiteral is a string. A single quote can also start a lifetime in Rust.
+var quotedLiteral = regexp.MustCompile("\"(?:[^\"\\\\]|\\\\.)*\"|`[^`]*`")
+
+// signatureOf returns the parameters of a definition. OpenGrok 1.14.14 has the owning
+// type in Signature for fields and Go methods, so those of a function are taken from its
+// source line. If they go on in the next line, they end with an ellipsis.
+func signatureOf(d opengrok.Definition) string {
+	if strings.HasPrefix(d.Signature, "(") {
+		return d.Signature
+	}
+	kind, _, _ := strings.Cut(d.Type, " in ")
+	if !slices.Contains([]string{"func", "function", "method", "constructor"}, kind) {
+		return ""
+	}
+	start := regexp.MustCompile(`(?:^|[^\p{L}\p{N}_])` + regexp.QuoteMeta(d.Symbol) + `\s*\(`).FindStringIndex(d.Text)
+	if start == nil {
+		return ""
+	}
+	rest := d.Text[start[1]-1:]
+	rest = strings.ToValidUTF8(rest[:min(len(rest), maxLocatedSnippetBytes)], "")
+	// Parentheses in a literal, such as an annotation or a default value, do not count.
+	code := quotedLiteral.ReplaceAllStringFunc(rest, func(literal string) string { return strings.Repeat(" ", len(literal)) })
+	depth := 0
+	for i, r := range code {
+		switch r {
+		case '(':
+			depth++
+		case ')':
+			depth--
+		}
+		if depth == 0 {
+			return rest[:i+1]
+		}
+	}
+	return strings.TrimSpace(rest) + "…"
 }
 
 func requiredFilePath(filePath string) (string, error) {

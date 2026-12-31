@@ -1,0 +1,242 @@
+// SPDX-License-Identifier: Apache-2.0
+
+package mcpserver
+
+import (
+	"context"
+	"encoding/json"
+	"strings"
+	"sync"
+	"testing"
+	"testing/synctest"
+	"time"
+
+	"github.com/rokasklive/opengrok-go-mcp/internal/config"
+	"github.com/rokasklive/opengrok-go-mcp/internal/opengrok"
+)
+
+func TestFirstMatchSuggestsWord(t *testing.T) {
+	for query, want := range map[string]string{
+		"client.Do(":             "Do",
+		`"client.Do("`:           "Do",
+		"return client.Do(":      "Do",
+		"Do(Do(":                 "Do",
+		"func Run(":              "Run",
+		"if (x":                  "",
+		"if(x":                   "",
+		"foo(bar(":               "",
+		"err != nil {":           "",
+		"http.Client":            "",
+		`"client.Do(" -path:a`:   "",
+		`"client.Do(" OR "f(x"`:  "",
+		`client AND (Do OR Run)`: "",
+	} {
+		_, autoQuoted, _ := normalizeCodeQuery(query, defaultSearchMode, false)
+		got := wordHint(searchRequest{userQuery: query, autoQuoted: autoQuoted})
+		if (got != "") != (want != "") || want != "" && !strings.Contains(got, "single word "+want+" ") {
+			t.Errorf("%s: hint = %q, want word %q", query, got, want)
+		}
+	}
+
+	backend := placeholderBackend(1, "x := client.Do(a)\ny := client.Do(b)\n")
+	out, err := NewService(testConfig(), backend).SearchCode(context.Background(), SearchCodeInput{Query: "client.Do(", PathExclude: "test"})
+	if err != nil || out.Warning == nil || !strings.Contains(*out.Warning, "single word Do ") {
+		t.Errorf("warnings = %+v, err = %v, want the hint with path filters too", out.Warnings, err)
+	}
+}
+
+func TestFieldsWithoutContentAreLeftOut(t *testing.T) {
+	marshal := func(value any, err error) string {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+		data, err := json.Marshal(value)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(data)
+	}
+	ctx := context.Background()
+	backend := placeholderBackend(1, "package a\n")
+	backend.definitions = map[string][]opengrok.Definition{"platform:a.go": {{Symbol: "a", Type: "package", Line: 1}, {Symbol: "B", Type: "func", Line: 2}}}
+	for _, profile := range []string{config.AgentProfileEconomy, config.AgentProfileRich} {
+		cfg := testConfig()
+		cfg.AgentProfile = profile
+		service := NewService(cfg, backend)
+
+		found := marshal(service.SearchCode(ctx, SearchCodeInput{Query: "f0*", Mode: "path"}))
+		if strings.Contains(found, "line_number") || strings.Contains(found, `"snippet"`) {
+			t.Errorf("%s: path search = %s, want no line_number and no snippet", profile, found)
+		}
+		outline := marshal(service.GetFileOutline(ctx, FileOutlineInput{FilePath: "a.go", PageSize: 1}))
+		read := marshal(service.GetFileContext(ctx, FileContextInput{FilePath: "a.go"}))
+		if strings.Contains(read, `"line_number"`) {
+			t.Errorf("%s: file = %s, want no line_number", profile, read)
+		}
+		rich := profile == config.AgentProfileRich
+		if strings.Contains(outline, `"warning":`) != rich || !strings.Contains(outline, `"warnings":`) {
+			t.Errorf("%s: outline = %s, want the joined warning only with the rich profile", profile, outline)
+		}
+		if strings.Contains(read, `"markdown"`) != rich || !strings.Contains(read, `"citation":{`) {
+			t.Errorf("%s: file = %s, want the long citation only with the rich profile", profile, read)
+		}
+	}
+}
+
+func TestOutlineOfGoMethods(t *testing.T) {
+	for _, tt := range []struct {
+		definition          opengrok.Definition
+		signature, receiver string
+	}{
+		{opengrok.Definition{Symbol: "Run", Type: "func", Signature: "job.Task", Text: "func (t *Task) Run(ctx context.Context, f func(int) error) (int, error) {"}, "(ctx context.Context, f func(int) error)", "*Task"},
+		{opengrok.Definition{Symbol: "Error", Type: "func", Signature: "()", Text: "func (*Error) Error() string {"}, "()", "*Error"},
+		{opengrok.Definition{Symbol: "Get", Type: "func", Text: "func (l List[K, V]) Get(k K) V {"}, "(k K)", "List[K, V]"},
+		{opengrok.Definition{Symbol: "Long", Type: "func", Text: "func (t Task) Long("}, "(…", "Task"},
+		{opengrok.Definition{Symbol: "Part", Type: "func", Text: "func (t Task) Part(a int,"}, "(a int,…", "Task"},
+		{opengrok.Definition{Symbol: "Run", Type: "func", Text: "func (s *Service) Run (ctx context.Context) error {"}, "(ctx context.Context)", "*Service"},
+		{opengrok.Definition{Symbol: "Get", Type: "func", Text: "func (c Cache) Get(x struct { A int `json:\")\"` }) {"}, "(x struct { A int `json:\")\"` })", "Cache"},
+		{opengrok.Definition{Symbol: "run", Type: "method", Text: `void run(@Pattern(regexp = "\\)") String value) {`}, `(@Pattern(regexp = "\\)") String value)`, ""},
+		{opengrok.Definition{Symbol: "get", Type: "method", Text: "int budget(int a) { return get(a); }"}, "(a)", ""},
+		{opengrok.Definition{Symbol: "Parse", Type: "func", Signature: "(text string)", Text: "func Parse(text string) error {"}, "(text string)", ""},
+		{opengrok.Definition{Symbol: "run", Type: "method in A", Text: "void run(int steps) {"}, "(int steps)", ""},
+		{opengrok.Definition{Symbol: "Name", Type: "member", Signature: "job.Task", Text: "Name string"}, "", ""},
+		{opengrok.Definition{Symbol: "handler", Type: "var", Text: "var handler = handler(1)"}, "", ""},
+	} {
+		tt.definition.Line = 1
+		backend := &fakeBackend{definitions: map[string][]opengrok.Definition{"platform:a.go": {tt.definition}}}
+		out, err := NewService(testConfig(), backend).GetFileOutline(context.Background(), FileOutlineInput{FilePath: "a.go"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := out.Definitions[0]; got.Signature != tt.signature || got.Receiver != tt.receiver {
+			t.Errorf("%s: signature %q, receiver %q, want %q and %q", tt.definition.Text, got.Signature, got.Receiver, tt.signature, tt.receiver)
+		}
+	}
+}
+
+// countedHistory counts the requests for the history, and can fail.
+type countedHistory struct {
+	*fakeBackend
+	mu    sync.Mutex
+	calls int
+	err   error
+	delay time.Duration
+}
+
+func (b *countedHistory) History(ctx context.Context, project, filePath string, start, limit int) (opengrok.History, error) {
+	select {
+	case <-ctx.Done():
+		return opengrok.History{}, ctx.Err()
+	case <-time.After(b.delay):
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.calls++
+	if b.err != nil {
+		return opengrok.History{}, b.err
+	}
+	return b.fakeBackend.History(ctx, project, filePath, start, limit)
+}
+
+// slowHistory never answers.
+type slowHistory struct{ *fakeBackend }
+
+func (b slowHistory) History(ctx context.Context, _, _ string, _, _ int) (opengrok.History, error) {
+	<-ctx.Done()
+	return opengrok.History{}, ctx.Err()
+}
+
+func TestProjectListWaitsOnceForSlowHistory(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		cfg := testConfig()
+		cfg.Capabilities = allCapabilities()
+		cfg.Projects = []string{"a", "b", "c", "d", "e", "f"}
+		service := NewService(cfg, slowHistory{&fakeBackend{}})
+		for _, want := range []time.Duration{indexTimeTimeout, 0} {
+			start := time.Now()
+			list, err := service.ListProjects(context.Background(), ListProjectsInput{})
+			if err != nil || len(list.Projects) != 6 || time.Since(start) != want {
+				t.Errorf("%d projects after %v, err = %v, want 6 after %v", len(list.Projects), time.Since(start), err, want)
+			}
+		}
+	})
+}
+
+// A client that gives up must not hide the dates from others, and clients share a
+// lookup. This uses real time, because synctest does not see who waits for a mutex.
+func TestProjectListsShareLookups(t *testing.T) {
+	cfg := testConfig()
+	cfg.Capabilities = allCapabilities()
+	cfg.Projects = []string{"a", "b", "c", "d", "e", "f"}
+	backend := &countedHistory{delay: 100 * time.Millisecond, fakeBackend: &fakeBackend{history: []opengrok.HistoryEntry{{Revision: "a1", Date: time.Now().UnixMilli()}}}}
+	service := NewService(cfg, backend)
+	short, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	defer cancel()
+	var wg sync.WaitGroup
+	for _, ctx := range []context.Context{short, context.Background()} {
+		wg.Go(func() {
+			list, err := service.ListProjects(ctx, ListProjectsInput{})
+			if err != nil || list.Projects[5].NewestCommitAt == "" {
+				t.Errorf("projects = %+v, err = %v, want dates", list.Projects, err)
+			}
+		})
+	}
+	wg.Wait()
+	if backend.calls != 6 {
+		t.Errorf("history requests = %d, want one per project", backend.calls)
+	}
+}
+
+func TestNewestCommitShowsAgeOfProject(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx := context.Background()
+		backend := &countedHistory{fakeBackend: &fakeBackend{history: []opengrok.HistoryEntry{{Revision: "a1", Date: time.Date(2026, 2, 3, 4, 5, 6, 0, time.UTC).UnixMilli()}}}}
+		cfg := testConfig()
+		cfg.Capabilities = allCapabilities()
+		service := NewService(cfg, backend)
+		const date = "2026-02-03T04:05:06Z"
+
+		overview, err := service.GetProjectOverview(ctx, ProjectOverviewInput{})
+		if err != nil || overview.NewestCommitAt != date {
+			t.Errorf("newest_commit_at = %q, err = %v, want %s", overview.NewestCommitAt, err, date)
+		}
+		empty, err := service.SearchCode(ctx, SearchCodeInput{Query: "word"})
+		if err != nil || empty.Warning == nil || !strings.Contains(*empty.Warning, "platform is from "+date) {
+			t.Errorf("warnings = %+v, err = %v, want the date", empty.Warnings, err)
+		}
+		if backend.calls != 1 {
+			t.Errorf("history requests = %d, want 1 per minute", backend.calls)
+		}
+
+		cfg.Projects = []string{"platform", "infra"}
+		listing := &countedHistory{fakeBackend: backend.fakeBackend}
+		list, err := NewService(cfg, listing).ListProjects(ctx, ListProjectsInput{})
+		if err != nil || list.Projects[0].NewestCommitAt != date || list.Projects[1].NewestCommitAt != date {
+			t.Errorf("projects = %+v, err = %v, want a date for each", list.Projects, err)
+		}
+		listing.calls = 0
+		for len(cfg.Projects) <= maxDatedProjects {
+			cfg.Projects = append(cfg.Projects, "p")
+		}
+		if list, err := NewService(cfg, listing).ListProjects(ctx, ListProjectsInput{}); err != nil || list.Projects[0].NewestCommitAt != "" || listing.calls != 0 {
+			t.Errorf("long list: %+v after %d requests, err = %v, want no dates", list.Projects[0], listing.calls, err)
+		}
+
+		// Several projects have no single date.
+		several, err := service.SearchCode(ctx, SearchCodeInput{Query: "word", Projects: []string{"platform", "infra"}})
+		if err != nil || strings.Contains(*several.Warning, date) || backend.calls != 1 {
+			t.Errorf("warnings = %+v, requests = %d, err = %v", several.Warnings, backend.calls, err)
+		}
+
+		time.Sleep(indexTimeTTL)
+		backend.err = &opengrok.StatusError{Code: 500}
+		if got := service.newestCommit(ctx, "platform", time.Now().Add(indexTimeTimeout)); got != "" || backend.calls != 2 {
+			t.Errorf("date = %q after %d requests, want none after a failure", got, backend.calls)
+		}
+		service.cfg.Capabilities.FileHistory = false
+		if service.newestCommit(ctx, "infra", time.Now().Add(indexTimeTimeout)); backend.calls != 2 {
+			t.Error("asked for a history that OpenGrok does not serve")
+		}
+	})
+}

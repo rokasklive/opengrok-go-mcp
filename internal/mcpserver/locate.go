@@ -146,19 +146,19 @@ func (s *Service) locatePhraseHits(
 		}
 		warnings.add(warnFirstMatchOnly, fmt.Sprintf(
 			"OpenGrok matched this phrase per file, not per line, so each file is listed once, at its first match. "+
-				"Later pages do not return the other matches. Files with more matches: %d (%s). Read a file to see all of its matches.",
-			len(withMore), names,
+				"Later pages do not return the other matches. Files with more matches: %d (%s). Read a file to see all of its matches.%s",
+			len(withMore), names, wordHint(req),
 		))
 	}
 	if failed > 0 {
 		warnings.add(warnFileReadFailed, fmt.Sprintf(
-			"Files that could not be read, or not in time, to find where the phrase matches: %d. Their results have line_number 0. Reading them yourself may fail too.",
+			"Files that could not be read, or not in time, to find where the phrase matches: %d. Their results have no line_number. Reading them yourself may fail too.",
 			failed,
 		))
 	}
 	if filters := onlyFilters(req); unknown > 0 && len(filters) > 0 {
 		message := fmt.Sprintf(
-			"The query has only filters (%s), so whole files matched. Results have line_number 0 because there is no line to find. To get lines, add a word to search for.",
+			"The query has only filters (%s), so whole files matched. Results have no line_number because there is no line to find. To get lines, add a word to search for.",
 			strings.Join(filters, ", "),
 		)
 		warnings.add(warnLineNumberUnknown, message)
@@ -174,11 +174,41 @@ func (s *Service) locatePhraseHits(
 			)
 		}
 		warnings.add(warnLineNumberUnknown, fmt.Sprintf(
-			"Results with line_number 0 and no usable snippet: %d. OpenGrok matched the file but did not say where. The match is real; only its position is unknown.%s",
+			"Results without line_number and snippet: %d. OpenGrok matched the file but did not say where. The match is real; only its position is unknown.%s",
 			unknown, advice,
 		))
 	}
 	return hits
+}
+
+// calledName is a name directly before a parenthesis, as in client.Do(req).
+var calledName = regexp.MustCompile(`([\p{L}_][\p{L}\p{N}_]*)\(`)
+
+// notCalled are keywords that some code style writes directly before a parenthesis.
+var notCalled = strings.Fields("if for foreach while switch catch func function fn return sizeof")
+
+// wordHint suggests a search for one name, which finds every line, if the query of the
+// user is one phrase that has a single name before a parenthesis. A reference search
+// would be more exact, but OpenGrok misses some references.
+func wordHint(req searchRequest) string {
+	query := strings.TrimSpace(req.userQuery)
+	if !req.autoQuoted && queryPhrase.FindString(query) != query {
+		return ""
+	}
+	name := ""
+	for _, match := range calledName.FindAllStringSubmatch(query, -1) {
+		switch {
+		case slices.Contains(notCalled, match[1]) || match[1] == name:
+		case name != "":
+			return ""
+		default:
+			name = match[1]
+		}
+	}
+	if name == "" {
+		return ""
+	}
+	return fmt.Sprintf(" To get every line, search for the single word %s instead, which also finds its other uses, in any case.", name)
 }
 
 // phrasePattern builds a pattern that finds the quoted phrases of a Lucene

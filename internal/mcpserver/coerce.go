@@ -220,6 +220,7 @@ func addTool[In, Out any](server *mcp.Server, tools *toolSet, tool *mcp.Tool, ha
 	tools.coercer.register(tool.Name, reflect.TypeFor[In]())
 	tools.validator.registerTool(tool.Name, reflect.TypeFor[In]())
 	registered := *tool
+	registered.Title = toolTitles[tool.Name]
 	if registered.OutputSchema == nil && reflect.TypeFor[Out]() != reflect.TypeFor[any]() {
 		schema, err := schemaForType[Out]()
 		if err != nil {

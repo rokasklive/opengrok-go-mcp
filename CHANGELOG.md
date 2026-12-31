@@ -8,6 +8,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- The server sends instructions that tell agents when to use OpenGrok and in which order, for the tools of the
+  active surface. Every tool has a `title` (#83).
+- `newest_commit_at` is the date of the newest commit in the indexed copy of a project, in the overview and in lists of up to 10
+  projects. An empty search in one project says it too (#121).
+- Outlines have the parameters of Go methods, and their type in `receiver` (#146).
+- `FIRST_MATCH_ONLY` suggests a search for one word, which returns every line, if the phrase has one name
+  before a parenthesis, such as `client.Do(` (#145).
 - `start_line` and `end_line` read a part of a file, with `operation=file` and the file tools of the
   other surfaces. A range that cannot be read returns `INVALID_LINE_RANGE` (#86).
 - `path_exclude` and `path_prefix` work in every symbol operation, on all surfaces (#136).
@@ -44,6 +51,15 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **Breaking:** `page` and `total_pages` are left out when the matches in the files of one page take several
+  responses. Before, each of them said page 1 of 1. `total_pages` is also left out if nothing matched (#144).
+- **Breaking:** `line_number` is left out instead of 0, and `snippet` instead of `...`, for files, commits and
+  lines that are not known. The `line_number` of a whole-file read is left out too (#147).
+- **Breaking:** with the `economy` profile, the default, lists, outlines, histories, overviews and file reads have no
+  joined `warning` next to `warnings`, as compact searches already did, and file reads and outlines have only `citation.url` (#147).
+- `AUTO_QUOTED_QUERY` is one short sentence if the search found something (#147).
+- Descriptions say that a reference search includes the definition and how to recognize it, and where the
+  link to the change of a commit is (#148, #149).
 - **Breaking:** each line of `content` starts with its line number and `|`, as in `12|text`, in file reads,
   search-and-read, `find`, the `context` of search results and file resources. File reads return the plain
   text with `line_numbers=false`; elsewhere, remove everything up to the first `|` (#95).

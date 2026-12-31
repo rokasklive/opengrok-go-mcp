@@ -25,7 +25,7 @@ func buildGatewayRegistry(service *Service, cfg config.Config) map[string]gatewa
 		registry["projects.list"] = gatewayOperation{
 			Manifest: GatewayOperation{
 				Name:        "projects.list",
-				Description: "List indexed OpenGrok projects.",
+				Description: "List indexed OpenGrok projects. With up to 10 projects, newest_commit_at is the newest commit in the indexed copy of each; later changes are not in it.",
 			},
 			Call: gatewayCall(service.ListProjects),
 		}
@@ -35,7 +35,7 @@ func buildGatewayRegistry(service *Service, cfg config.Config) map[string]gatewa
 		registry["search.code"] = gatewayOperation{
 			Manifest: GatewayOperation{
 				Name:        "search.code",
-				Description: joinDescriptionParts("Search code in OpenGrok (full-text, path, history, definition, or reference).", "Inline fields such as -path:legacy, defs:ClassName or date:[20260101 TO 20261231] (file time on the server, not the commit date) work in full_text mode only.", compactClaimSlot("Nature", natureClaimID), compactClaimSlot("Unsupported and pitfalls", "bare-regex", "wildcard-in-phrase", "inheritance", "call-graph")),
+				Description: joinDescriptionParts("Search code in OpenGrok (full-text, path, history, definition, or reference).", "Inline fields such as -path:legacy, defs:ClassName or date:[20260101 TO 20261231] (file time on the server, not the commit date) work in full_text mode only.", "A commit found with mode=history links to its file; for a link to the change, use file.history on that file if available.", compactClaimSlot("Nature", natureClaimID), compactClaimSlot("Unsupported and pitfalls", "bare-regex", "wildcard-in-phrase", "inheritance", "call-graph")),
 			},
 			Call: gatewayCall(service.SearchCode),
 		}
@@ -55,7 +55,7 @@ func buildGatewayRegistry(service *Service, cfg config.Config) map[string]gatewa
 		registry["search.references"] = gatewayOperation{
 			Manifest: GatewayOperation{
 				Name:        "search.references",
-				Description: joinDescriptionParts("Search symbol references in OpenGrok.", compactClaimSlot("Nature", natureClaimID)),
+				Description: joinDescriptionParts("Search symbol references in OpenGrok.", referenceKindHint+".", compactClaimSlot("Nature", natureClaimID)),
 			},
 			Call: gatewayCall(service.SearchSymbolReferences),
 		}
@@ -83,7 +83,7 @@ func buildGatewayRegistry(service *Service, cfg config.Config) map[string]gatewa
 		registry["project.overview"] = gatewayOperation{
 			Manifest: GatewayOperation{
 				Name:        "project.overview",
-				Description: "Get project overview with file and directory counts.",
+				Description: "Get project overview with file and directory counts, and newest_commit_at, the newest commit in the indexed copy; later changes are not in it.",
 			},
 			Call: gatewayCall(service.GetProjectOverview),
 		}
@@ -93,7 +93,7 @@ func buildGatewayRegistry(service *Service, cfg config.Config) map[string]gatewa
 		registry["search.implementations"] = gatewayOperation{
 			Manifest: GatewayOperation{
 				Name:        "search.implementations",
-				Description: joinDescriptionParts("Search candidate implementations and usages of a symbol.", compactClaimSlot("Nature", natureClaimID), compactClaimSlot("Unsupported and pitfalls", "inheritance", "call-graph")),
+				Description: joinDescriptionParts("Search candidate implementations and usages of a symbol.", referenceKindHint+".", compactClaimSlot("Nature", natureClaimID), compactClaimSlot("Unsupported and pitfalls", "inheritance", "call-graph")),
 			},
 			Call: gatewayCall(service.SearchImplementations),
 		}
@@ -101,7 +101,7 @@ func buildGatewayRegistry(service *Service, cfg config.Config) map[string]gatewa
 		registry["search.cross_project_references"] = gatewayOperation{
 			Manifest: GatewayOperation{
 				Name:        "search.cross_project_references",
-				Description: "Search symbol references across multiple projects.",
+				Description: "Search symbol references across multiple projects. " + referenceKindHint + ".",
 			},
 			Call: gatewayCall(service.SearchCrossProjectReferences),
 		}
@@ -129,7 +129,7 @@ func buildGatewayRegistry(service *Service, cfg config.Config) map[string]gatewa
 		registry["file.outline"] = gatewayOperation{
 			Manifest: GatewayOperation{
 				Name:        "file.outline",
-				Description: "List what one file defines: the name, kind, signature and line of each class, function, field and so on, in source order. Use it before reading a long file, then read the lines you need. Kinds come from ctags and differ by language: a Go method is a func. Function parameters are left out unless kind=argument.",
+				Description: "List what one file defines: the name, kind, signature, receiver and line of each class, function, field and so on, in source order. A signature has no return type, and ends with … if it goes on in the next line. Use it before reading a long file, then read the lines you need. Kinds come from ctags and differ by language: a Go method is a func. Function parameters are left out unless kind=argument.",
 			},
 			Call: gatewayCall(service.GetFileOutline),
 		}
@@ -159,7 +159,7 @@ func buildGatewayRegistry(service *Service, cfg config.Config) map[string]gatewa
 		registry["compound.find_symbol_and_references"] = gatewayOperation{
 			Manifest: GatewayOperation{
 				Name:        "compound.find_symbol_and_references",
-				Description: joinDescriptionParts("Find a symbol's first definition and its paginated references in a single call, and where other definitions are.", staleCitationHint+".", compactClaimSlot("Nature", natureClaimID), compactClaimSlot("Unsupported and pitfalls", "inheritance", "call-graph")),
+				Description: joinDescriptionParts("Find a symbol's first definition and its paginated references in a single call, and where other definitions are.", referenceKindHint+".", staleCitationHint+".", compactClaimSlot("Nature", natureClaimID), compactClaimSlot("Unsupported and pitfalls", "inheritance", "call-graph")),
 			},
 			Call: gatewayCall(service.FindSymbolAndReferences),
 		}

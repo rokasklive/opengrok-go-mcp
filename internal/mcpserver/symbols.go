@@ -227,17 +227,20 @@ func (s *Service) ListSymbols(ctx context.Context, input ListSymbolsInput) (List
 	warnings.add(warnPathExcludeProject, projectMatchWarning(excludes, searched))
 	warnings.add(warnFieldsAsText, fieldsAsTextWarning(query, false, string(opengrok.ModeDefinition), false))
 	if result.TotalHits == 0 {
-		s.warnNoMatches(ctx, warnings, string(opengrok.ModeDefinition), query, input.PathPrefix, input.PathExclude, input.FileType)
+		s.warnNoMatches(ctx, warnings, searched, string(opengrok.ModeDefinition), query, input.PathPrefix, input.PathExclude, input.FileType)
 	}
 
 	out := ListSymbolsOutput{
 		Symbols:       symbols,
 		Pagination:    newPagination(offset, pageSize, result.TotalHits, len(symbols), nextCursor),
-		WarningFields: warnings.fields(),
+		WarningFields: s.warningFields(warnings),
 	}
 	out.TotalHitsUnit = totalHitsFiles
 	// See search: a file with many symbols can fill several pages.
 	out.TotalPagesIsMinimum = out.HasMore || hasCursor
+	if len(remaining) > 0 || lineOffset > 0 {
+		out.splitPage()
+	}
 	if input.Kind != "" {
 		out.KindFilterActive = true
 		out.KindMatchesOnPage = &onPage

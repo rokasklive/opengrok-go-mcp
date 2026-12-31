@@ -39,7 +39,7 @@ var (
 // adds a warning, because the file itself was read.
 func (s *Service) annotate(ctx context.Context, output *FileContextOutput) {
 	warnings := newWarningSet()
-	defer func() { output.WarningFields = warnings.fields() }()
+	defer func() { output.WarningFields = s.warningFields(warnings) }()
 
 	ctx, cancel := context.WithTimeout(opengrok.BackgroundRead(ctx), annotationTimeout)
 	defer cancel()

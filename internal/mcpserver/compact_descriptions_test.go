@@ -37,18 +37,18 @@ func TestCompactToolDescriptionsAreRegistryGrounded(t *testing.T) {
 
 	assertDescriptionReferencesClaims(t, "opengrok_projects", byName["opengrok_projects"], defaultProjectClaimID)
 	assertDescriptionReferencesClaims(t, "opengrok_read", byName["opengrok_read"], defaultProjectClaimID)
-	assertDescriptionReferencesClaims(t, "opengrok_search", byName["opengrok_search"],
+	assertDescriptionReferencesClaims(t, "opengrok_search", byName["opengrok_search"], natureClaimID,
 		"phrase", "auto-quote", "regex", "field-defs", "field-refs", "field-path",
 		"bare-regex", "wildcard-in-phrase", "inheritance", "call-graph",
 	)
-	assertDescriptionReferencesClaims(t, "opengrok_symbols", byName["opengrok_symbols"],
+	assertDescriptionReferencesClaims(t, "opengrok_symbols", byName["opengrok_symbols"], natureClaimID,
 		"inheritance", "call-graph",
 	)
 }
 
 func assertDescriptionHasCommonGrounding(t *testing.T, toolName string, desc string, defaultProject string) {
 	t.Helper()
-	for _, want := range []string{"full-text", "ctags", "not an AST", "Example:", "opengrok://capabilities"} {
+	for _, want := range []string{"Example:", "opengrok://capabilities"} {
 		if !strings.Contains(desc, want) {
 			t.Fatalf("%s description missing %q: %s", toolName, want, desc)
 		}
@@ -56,7 +56,6 @@ func assertDescriptionHasCommonGrounding(t *testing.T, toolName string, desc str
 	if !strings.Contains(desc, `Default project: omitting project uses "`+defaultProject+`"`) {
 		t.Fatalf("%s description missing named default project %q: %s", toolName, defaultProject, desc)
 	}
-	assertDescriptionReferencesClaims(t, toolName, desc, natureClaimID)
 	if strings.Contains(desc, "claim_id") {
 		t.Fatalf("%s description has internal claim IDs: %s", toolName, desc)
 	}

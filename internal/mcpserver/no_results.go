@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/rokasklive/opengrok-go-mcp/internal/opengrok"
 )
@@ -41,8 +42,8 @@ func knownFileType(fileType string) bool {
 }
 
 // warnNoMatches explains an empty search: how old the index is, and what in the
-// request may be too strict.
-func (s *Service) warnNoMatches(ctx context.Context, warnings *warningSet, mode, query, pathPrefix, pathExclude, fileType string) {
+// request may be too strict. projects are those that were searched.
+func (s *Service) warnNoMatches(ctx context.Context, warnings *warningSet, projects []string, mode, query, pathPrefix, pathExclude, fileType string) {
 	// OpenGrok does not reject an unknown analyzer name. It just finds nothing.
 	if fileType != "" && !knownFileType(fileType) {
 		warnings.add(warnFileTypeNoMatch, fmt.Sprintf(
@@ -110,13 +111,19 @@ func (s *Service) warnNoMatches(ctx context.Context, warnings *warningSet, mode,
 		}
 	}
 
+	newest := ""
+	if len(projects) == 1 {
+		newest = s.newestCommit(ctx, projects[0], time.Now().Add(indexTimeTimeout))
+	}
 	message := found
 	if indexed := s.indexTime(ctx); indexed != "" {
 		message += fmt.Sprintf(" OpenGrok last updated its index at %s, but the copy of a project in it can be older.", indexed)
 	} else {
 		message += " The index may be older than the code."
 	}
-	if s.cfg.Capabilities.FileHistory {
+	if newest != "" {
+		message += fmt.Sprintf(" The newest commit in the copy of %s is from %s. Changes since then, if any, are missing.", projects[0], newest)
+	} else if s.cfg.Capabilities.FileHistory {
 		message += " The newest commit in the history of the project shows how old."
 	}
 	message += advice

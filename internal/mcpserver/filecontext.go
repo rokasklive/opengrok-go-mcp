@@ -121,7 +121,7 @@ func (s *Service) windowedFileContext(project string, content string, input File
 		Content:     selectedContent,
 		DisplayURL:  fileLinks.DisplayURL,
 		RawURL:      fileLinks.RawURL,
-		Citation:    citation(displayTitle(input.FilePath, selectedLine), fileLinks.DisplayURL, selectedLine),
+		Citation:    s.sourceCitation(displayTitle(input.FilePath, selectedLine), fileLinks.DisplayURL, selectedLine),
 		ResourceURI: fileLinks.ResourceURI,
 	}
 	if !s.includeLinks(input.IncludeLinks) {
@@ -225,7 +225,7 @@ func (s *Service) pagedFileContext(project string, content string, input FileCon
 		Content:     selectedContent,
 		DisplayURL:  fileLinks.DisplayURL,
 		RawURL:      fileLinks.RawURL,
-		Citation:    citation(displayTitle(input.FilePath, citedLine), fileLinks.DisplayURL, citedLine),
+		Citation:    s.sourceCitation(displayTitle(input.FilePath, citedLine), fileLinks.DisplayURL, citedLine),
 		NextCursor:  nextCursor,
 		Hint:        hint,
 		ResourceURI: fileLinks.ResourceURI,

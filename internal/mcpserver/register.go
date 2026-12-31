@@ -3,6 +3,8 @@
 package mcpserver
 
 import (
+	"sync/atomic"
+
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/rokasklive/opengrok-go-mcp/internal/config"
 )
@@ -26,7 +28,7 @@ func newMCPServer(cfg config.Config, backend Backend, version string) (*mcp.Serv
 	// Coerce string-encoded booleans (e.g. include_links:"true") before the SDK
 	// validates tool arguments, tolerating clients that serialize scalars as
 	// strings.
-	server.AddReceivingMiddleware(tools.coercer.middleware(), tools.validator.middleware())
+	server.AddReceivingMiddleware(tools.coercer.middleware(), tools.validator.middleware(), instructionsMiddleware(&tools.instructions))
 
 	return server, tools
 }
@@ -35,6 +37,8 @@ func newMCPServer(cfg config.Config, backend Backend, version string) (*mcp.Serv
 type toolSet struct {
 	coercer   scalarCoercer
 	validator compactValidator
+	// instructions is a string. A client can read it while register runs.
+	instructions atomic.Value
 }
 
 // register adds the tools and resources for cfg, replacing those with the same
@@ -42,6 +46,7 @@ type toolSet struct {
 func (t *toolSet) register(server *mcp.Server, cfg config.Config, backend Backend) {
 	t.coercer = scalarCoercer{}
 	t.validator = compactValidator{}
+	t.instructions.Store(serverInstructions(cfg))
 	service := NewService(cfg, backend)
 
 	switch cfg.ToolSurface {

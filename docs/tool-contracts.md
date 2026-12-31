@@ -117,6 +117,13 @@ before you raise it. `page_size` and `response_mode` state the configured defaul
 
 ---
 
+## Instructions
+
+The server sends instructions of less than 1,000 characters when a client connects, because some clients
+load only them and the tool names at first. They say when to use OpenGrok, the order that works, the
+default project and the main limit. They name only tools of the active surface. Until OpenGrok has
+answered for the first time, they can name a tool that turns out not to be available. Every tool has a `title`.
+
 ## Outputs
 
 **Search and paginated responses** always carry:
@@ -124,7 +131,7 @@ before you raise it. `page_size` and `response_mode` state the configured defaul
 - `total_hits` (integer) — the count of all matching **files**, *before*
   pagination, and the unit `page_size`/`total_pages` are measured in. Because a
   file can hold more line matches than `page_size`, `total_pages` is a lower
-  bound on the pages a full walk takes; stop on a null `next_cursor`. Use this before deciding
+  bound on the pages a full walk takes, and is left out when a file page is split; stop on a null `next_cursor`. Use this before deciding
   to paginate. It reflects the pre-kind-filter count for tools like
   `list_symbols` where kind filtering is page-local.
 - `total_hits_unit` (`"files"`) — in searches, which count files and return lines or
@@ -143,11 +150,17 @@ before you raise it. `page_size` and `response_mode` state the configured defaul
 **`list_projects`** and `opengrok://capabilities` carry `index_updated_at` (RFC 3339, UTC):
 when OpenGrok last updated its index, for the whole server. It is fetched at most once a
 minute, and left out if OpenGrok does not report it. Results cannot include a later
-change. A project can be older than that: its history shows the newest indexed commit.
+change. A project can be older than that. `newest_commit_at` is the date of the newest commit in its
+indexed copy. It is in `get_project_overview`, and for each project in a list of at most 10
+projects. Each date takes one lookup in the history, with the usual [retries](configuration.md#retry), which
+simultaneous calls share. A response waits at most 2 seconds for them, and dates and failures are kept for a minute. It is left out if OpenGrok
+has no history for the project or does not answer in time. `NO_RESULTS` has it too if one project was searched.
 
 **`get_file_outline`** (`opengrok_read` with `operation=outline`, `file.outline` in the
-gateway) lists what one file defines, in source order: `name`, `kind`, `signature` and
-`line_number`. `signature` is left out if OpenGrok has no parameters for it, as for Go methods in 1.14.14.
+gateway) lists what one file defines, in source order: `name`, `kind`, `signature`, `receiver` and
+`line_number`. `receiver` is the type of a Go method, such as `*Service`. `signature` has the parameters, not the return type. For Go
+methods, which OpenGrok 1.14.14 sends without them, they come from the source line, and end with `…` if they
+go on in the next line or are very long. There is no last line, because OpenGrok does not have it.
 `kind` filters as in `list_symbols`; without it, function parameters
 (`argument`) are left out. A page has 100 definitions by default and 500 at most;
 `truncated=true` comes with `OUTLINE_TRUNCATED` and `next_cursor`, and `total_hits` counts
@@ -229,6 +242,10 @@ When `list_symbols` is called with `kind` set, the response also includes:
 
 **Individual result items** carry:
 
+- `line_number` (integer, optional) — left out if the hit is a file or a commit, or if its line is unknown.
+- `kind` (string, optional) — the ctags kind of the definition on the line. Reference searches include the
+  definition of the symbol: a hit with a kind other than `argument` defines it. `argument` is a line with a parameter
+  that has the symbol as name or type.
 - `snippet` (string, optional) — the matching text as plain text, with OpenGrok's
   HTML decoded: `<`, `>`, `&` and quotes appear as in the source. Matches are not
   marked, so a `<b>` is part of the source. For some definitions, such as struct
@@ -237,7 +254,8 @@ When `list_symbols` is called with `kind` set, the response also includes:
   the OpenGrok web UI. Always preserve this in answers so users can navigate
   to source, as `[path:line](citation.url)`. This is the canonical link field.
 - `citation.markdown` (string, optional) — a ready-to-surface clickable link,
-  `[title](url)`. Not in searches with `response_mode=compact`, and only if a URL is available.
+  `[title](url)`. Not in searches with `response_mode=compact`, nor in file reads and outlines with the
+  `economy` profile, which only have `citation.url`. Only if a URL is available.
   In a commit search it shows the file as the commit left it, and so do `display_url` and `raw_url`. For the change, use the
   `url` of the commit in the history of the file.
 - `other_files` (array of strings, optional) — in a commit search, the other files on this page
@@ -265,7 +283,7 @@ Set `OPENGROK_MCP_AGENT_PROFILE=rich` or `response_mode=full` for answer-ready
 payloads.
 
 **Commit searches** (`mode=history`, or `hist:` in a `full_text` query) return one result per commit
-and page. `snippet` has the revision, date, author and message, `line_number` is 0, `file_path` is
+and page. `snippet` has the revision, date, author and message, `line_number` is left out, `file_path` is
 the first file and `other_files` has the rest. OpenGrok pages by file, so a commit that changed many files can
 be on several pages, each with a part of its files. `page_size` and `max_results` count commits here: further files of a commit on the page do not fill it. `COMMITS_SPAN_PAGES` says so when there is more than one page. The email addresses of authors are removed as in `get_file_history`. If an
 author has none, an address in the first words of the message can be removed instead. Long
@@ -369,7 +387,8 @@ Responses carry structured warnings:
 - `warnings` (array) — `{ "code": "<CODE>", "message": "<text>" }` entries.
   Prefer matching on `code` rather than parsing `message`.
 - `warning` (string, legacy) — space-joined messages from `warnings`; kept for
-  backward compatibility, but not in searches with `response_mode=compact`.
+  backward compatibility, but not in searches with `response_mode=compact`, nor in other responses
+  with the `economy` profile, the default.
 
 Agents must read warnings — they carry information that changes how results
 should be interpreted.
@@ -385,7 +404,7 @@ should be interpreted.
 | `LOOSE_WORD_SEARCH` | Query sent as written, with words or parts of a name that match separately |
 | `PATH_EXCLUDE_MATCHES_PROJECT` | A `path_exclude` value matches the names of searched projects, so nothing from them is returned, or the names satisfy its wildcard, so only the rest of the value counts |
 | `INLINE_FIELDS_SEARCHED_AS_TEXT` | Fields such as `date:` or `-path:` outside `full_text` mode, where OpenGrok searches them as text |
-| `NO_RESULTS` | Nothing matched. Says when the index was last updated, if known, and what may be too strict: whole words, case-sensitive symbol names, a phrase, a regex, a date format, or a filter. For commit searches it also says how to find the commit behind a line of code, if files can be read |
+| `NO_RESULTS` | Nothing matched. Says when the index was last updated and the date of the newest commit in the copy of the project, if known, and what may be too strict: whole words, case-sensitive symbol names, a phrase, a regex, a date format, or a filter. For commit searches it also says how to find the commit behind a line of code, if files can be read |
 | `FILE_TYPE_NO_MATCH` | Nothing matched, and `file_type` is not a known analyzer name |
 | `HIGH_HIT_COUNT` | `total_hits` above advisory threshold |
 | `SORT_UNSUPPORTED` | OpenGrok did not sort a test search at startup; sorting needs 1.14.5 or later. With `sort=date` the results are in relevance order. With `sort=path` they are sorted only within each page. |
@@ -400,12 +419,12 @@ should be interpreted.
 | `INLINE_FIELDS_PICK_FILES` | The query has `defs:` or `refs:`, which pick files. The results are all lines in them that contain the name. |
 | `LARGE_SYMBOL_LIST` | Definitions matched in more than 100 files. Says how many calls the whole list takes, and with the largest `page_size`. Only on the first page |
 | `FILE_LIST_TRUNCATED` | A listing hit the 5,000-entry `/list` cap, or a project overview did not read every directory or left out top-level entries |
-| `FILE_READ_FAILED` | A compound read keeps the indexed hit without a source window. The warning counts unreadable files once each. If phrase lookup failed, the hit keeps `line_number` 0. |
+| `FILE_READ_FAILED` | A compound read keeps the indexed hit without a source window. The warning counts unreadable files once each. If phrase lookup failed, the hit has no `line_number`. |
 | `STALE_SEARCH_HIT` | One or more indexed lines are past EOF in fetched source. Those hits have no source window and link to the file. |
 | `ATTRIBUTION_UNCERTAIN` | One or more hits have uncertain project attribution. Those hits have no source window or links. |
 | `CONTEXT_WINDOW_CAPPED` | Search-and-read context windows were capped at 500 lines |
-| `FIRST_MATCH_ONLY` | OpenGrok matched a phrase per file, not per line. Each file is listed once, at its first match, and at least one file contains more. |
-| `LINE_NUMBER_UNKNOWN` | One or more hits have `line_number` 0 and no usable snippet. The file matches, but the position is unknown, or the query has only filters such as `date:` and there is no line to find. Their citations link to the file. |
+| `FIRST_MATCH_ONLY` | OpenGrok matched a phrase per file, not per line. Each file is listed once, at its first match, and at least one file contains more. If the phrase has one name before a parenthesis, as in `client.Do(`, it suggests a search for that word alone, which returns every line. |
+| `LINE_NUMBER_UNKNOWN` | One or more hits have no `line_number` and no snippet. The file matches, but the position is unknown, or the query has only filters such as `date:` and there is no line to find. Their citations link to the file. |
 | `EXPANSION_BUDGET_HIGH` | Context that was added without `expand_context=true` is at least 4 KB and ~50% of the snippet and context text on the page; use economy profile or `expand_context=false` |
 | `NO_DEFINITION_FOUND` | The definition search returned no hits. |
 | `BEST_EFFORT_IMPLEMENTATION` | Implementation search is heuristic |
@@ -462,7 +481,7 @@ Live warning triggers:
   that contains the name, also calls and comments. `INLINE_FIELDS_PICK_FILES` says so. For
   definitions only, use `mode=definition` or a definition search with the bare name.
 - **Queries with only filters.** `date:`, `path:`, `type:`, `project:` and `hist:` match whole
-  files. Results have `line_number` 0, and `LINE_NUMBER_UNKNOWN` says that there is no line to find,
+  files. Results have no `line_number`, and `LINE_NUMBER_UNKNOWN` says that there is no line to find,
   except with `hist:`, which returns commits.
 - **`total_hits > 500`.** High result counts trigger a warning advising the
   agent to narrow with `path_prefix`, `file_type`, or a more specific query.
@@ -493,9 +512,11 @@ Paginated tools use a `next_cursor` / `cursor` round-trip.
 - `next_cursor` (string) — present when more pages exist; absent or empty when
   there are no more results. Pass the value verbatim as `cursor` on the next
   call.
-- `page` (integer) — current page number (1-based).
-- `total_pages` (integer) — total number of pages for the current query, or the least
-  number if `total_pages_is_minimum` is `true`.
+- `page` (integer, optional) — current page number (1-based).
+- `total_pages` (integer, optional) — total number of pages for the current query, or the least
+  number if `total_pages_is_minimum` is `true`. Left out if nothing matched.
+  Both count pages of files. In searches and symbol lists they are left out, with
+  `total_pages_is_minimum`, when the matches in the files of one page are split over several responses.
 - `has_more` (boolean) — `true` when `next_cursor` is present.
 
 **Cursor internals:** the cursor encodes the original query context — query,
@@ -548,7 +569,7 @@ the requested `path` are ignored, so `/src/` lists `src`. A missing directory fa
 
 ## Truncation
 
-When a response hits a cap, it sets `truncated=true` and emits a `warning`.
+When a response hits a cap, it sets `truncated=true` and adds an entry to `warnings`.
 Truncation is never silent.
 
 Known truncation points:
@@ -570,8 +591,8 @@ Known truncation points:
   and context text on the page, `EXPANSION_BUDGET_HIGH` is emitted.
   Never assume every result includes expanded context.
 
-If you add a new cap, you must also add a `truncated=true` indicator and a
-`warning` with a narrowing suggestion. Silent truncation is a contract
+If you add a new cap, you must also add a `truncated=true` indicator and an
+entry in `warnings` with a narrowing suggestion. Silent truncation is a contract
 violation.
 
 ---

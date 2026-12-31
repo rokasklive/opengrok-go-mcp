@@ -41,6 +41,9 @@ func TestTokenBenchmark(t *testing.T) {
 		if run.ListToolsBytes <= 0 {
 			t.Errorf("scenario %s surface %s: list_tools_bytes should be > 0", run.ScenarioID, run.Surface)
 		}
+		if run.InstructionsBytes <= 0 || run.InstructionsBytes >= 1000 {
+			t.Errorf("scenario %s surface %s: instructions take %d bytes, want 1 to 999", run.ScenarioID, run.Surface, run.InstructionsBytes)
+		}
 		if run.TotalColdBytes <= 0 {
 			t.Errorf("scenario %s surface %s: total_cold_bytes should be > 0", run.ScenarioID, run.Surface)
 		}

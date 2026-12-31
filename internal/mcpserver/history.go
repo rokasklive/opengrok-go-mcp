@@ -22,7 +22,7 @@ const (
 )
 
 type FileHistoryInput struct {
-	Project  string  `json:"project,omitempty" jsonschema:"OpenGrok project; omit unless the user explicitly names one"`
+	Project  string  `json:"project,omitempty" jsonschema:"OpenGrok project; omit to use the default, if one is configured"`
 	FilePath string  `json:"file_path,omitempty" jsonschema:"path of a file or directory; omit for the whole project"`
 	PageSize int     `json:"page_size,omitempty" jsonschema:"maximum commits per page; default 10, maximum 100"`
 	Cursor   *string `json:"cursor,omitempty" jsonschema:"next_cursor from the previous response; repeat the other arguments"`
@@ -125,7 +125,7 @@ func (s *Service) GetFileHistory(ctx context.Context, input FileHistoryInput) (F
 		FilePath:      filePath,
 		Commits:       commits,
 		Pagination:    newPagination(offset, pageSize, total, len(commits), nextCursor),
-		WarningFields: warnings.fields(),
+		WarningFields: s.warningFields(warnings),
 	}, nil
 }
 

@@ -254,7 +254,7 @@ restart the server after projects change on the OpenGrok instance.
 **When to stop paginating:**
 
 - The agent has found the specific information it needs.
-- The query returned a `warning` about high hit counts — narrow the query
+- The query returned a warning about high hit counts — narrow the query
   instead of paginating through hundreds of results.
 
 `truncated: true` in a file listing (`opengrok_projects` with `operation=files`) is no reason to stop. The pages up to the cap of 5,000
@@ -360,7 +360,7 @@ repeat" loop with two deterministic calls. `operation=implementations`
   paginating.
 - **Walk with `next_cursor`, not `total_pages`.** Paging is file-based while
   `page_size` caps lines, so a line-dense file spans several pages and
-  `total_pages` (file units) understates the walk. Following `next_cursor`
+  `total_pages` (file units) understates the walk, and is left out on those pages. Following `next_cursor`
   until it is null yields every result exactly once. That is not every matching line if
   you set `max_hits_per_file`, or if `FIRST_MATCH_ONLY` says that a phrase was only found
   once per file: read those files to see the rest. `page_size` bounds

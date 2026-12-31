@@ -2,7 +2,11 @@
 
 package mcpserver
 
-import "strings"
+import (
+	"strings"
+
+	"github.com/rokasklive/opengrok-go-mcp/internal/config"
+)
 
 // Warning is a structured, machine-readable contract signal (L2).
 type Warning struct {
@@ -101,6 +105,16 @@ func (w *warningSet) fields() WarningFields {
 		Warning:  joinWarningMessages(w.items),
 		Warnings: append([]Warning(nil), w.items...),
 	}
+}
+
+// warningFields leaves out the joined text by default. It repeats the warnings, for
+// clients that do not read them. Searches decide by response_mode instead.
+func (s *Service) warningFields(w *warningSet) WarningFields {
+	fields := w.fields()
+	if config.IsEconomyProfile(s.cfg.AgentProfile) {
+		fields.Warning = nil
+	}
+	return fields
 }
 
 func joinWarningMessages(warnings []Warning) *string {
