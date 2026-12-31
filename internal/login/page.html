@@ -7,19 +7,19 @@
 <style>
 :root { color-scheme: light; --ink: #14101f; --paper: #fbfaf0; --blue: #1b3fae; }
 * { box-sizing: border-box; }
-body { margin: 0; min-height: 100vh; min-height: 100svh; display: flex; align-items: center; font: 1rem/1.5 system-ui, sans-serif; color: var(--ink); background: #ebe9b4; }
+body { margin: 0; min-height: 100vh; min-height: 100svh; display: flex; align-items: center; font: 1rem/1.5 system-ui, sans-serif; color: var(--ink); background: #dcdab0; }
 
 /* A paper sea: flat stickers on planes, one behind another. x, y and w place a
    sticker as seen at rest, and z is only its depth, so it changes nothing until
    the camera moves. All in --u, with the origin at the middle of the sun. */
 #scene { --u: max(1vw, 1.55vh); --middle: 66%; position: fixed; inset: 0; overflow: hidden; perspective: calc(100 * var(--u)); perspective-origin: var(--middle) 34%;
-  background: linear-gradient(#ebe9b4 80%, #28264d 80%); /* below the sheets on tall screens */ }
+  background: linear-gradient(#dcdab0 80%, #15122a 80%); /* below the sheets on tall screens */ }
 #world { position: absolute; left: var(--middle); top: 34%; width: 0; height: 0; transform-style: preserve-3d; }
 #world img { position: absolute; max-width: none; left: calc(var(--x) * var(--u)); top: calc(var(--y) * var(--u)); width: calc(var(--w) * var(--u));
   transform-origin: calc(var(--x) * -1 * var(--u)) calc(var(--y) * -1 * var(--u)); transform: translateZ(calc(var(--z) * var(--u))) scale(calc(1 - var(--z) / 100)); }
 @media (prefers-reduced-motion: no-preference) {
   #world img { animation: sway var(--t, 9s) ease-in-out infinite alternate; }
-  @keyframes sway { from { translate: calc(var(--s, 0) * -1 * var(--u)) 0; } to { translate: calc(var(--s, 0) * var(--u)) calc(var(--b, 0) * var(--u)); } }
+  @keyframes sway { from { translate: calc(var(--s) * -1 * var(--u)) 0; rotate: calc(var(--r) * -1); } to { translate: calc(var(--s) * var(--u)) calc(var(--b) * var(--u)); rotate: var(--r); } }
 }
 
 main { position: relative; width: 25rem; margin: 2rem 0 2rem clamp(1.5rem, 6vw, 8rem); padding: 1.75rem; background: var(--paper); border-radius: 6px; box-shadow: 0 0 0 2px var(--ink), 0 0 0 9px var(--paper), 5px 8px 22px 9px rgb(26 18 51 / .45); }
@@ -50,18 +50,12 @@ button:active { background: #0f2569; }
 </head>
 <body>
 <div id="scene" aria-hidden="true"><div id="world">
-<img src="{{.Picture "sun"}}" alt="" style="--x:-18;--y:-20;--w:36;--z:-160;--t:14s;--s:0;--b:0.4">
-<img src="{{.Picture "far"}}" alt="" style="--x:-76;--y:7;--w:128;--z:-110;--t:11s;--s:0.8;--b:0.3">
-<img src="{{.Picture "back"}}" alt="" style="--x:-76;--y:9;--w:128;--z:-78;--t:9s;--s:-1.1;--b:0.6">
-<img src="{{.Picture "middle"}}" alt="" style="--x:-74;--y:12.5;--w:130;--z:-46;--t:8s;--s:1.2;--b:0.5">
-<img src="{{.Picture "splash1"}}" alt="" style="--x:7;--y:13;--w:8;--z:-18;--t:5s;--s:.3;--b:-1.2">
-<img src="{{.Picture "near"}}" alt="" style="--x:-75;--y:18;--w:126;--z:-14;--t:10s;--s:-0.9;--b:0.8">
-<img src="{{.Picture "splash3"}}" alt="" style="--x:24;--y:25.5;--w:9;--z:10;--t:7s;--s:.4;--b:-1.2">
-<img src="{{.Picture "front"}}" alt="" style="--x:-77;--y:31;--w:130;--z:16;--t:8s;--s:1;--b:0.7">
-<img src="{{.Picture "drop1"}}" alt="" style="--x:-15;--y:1;--w:2.4;--z:8;--t:5s;--s:0.2;--b:-0.7">
-<img src="{{.Picture "drop2"}}" alt="" style="--x:20;--y:-5;--w:1.8;--z:-30;--t:6s;--s:0.2;--b:-0.6">
-<img src="{{.Picture "drop2"}}" alt="" style="--x:-25;--y:-10;--w:2.4;--z:20;--t:7s;--s:0.3;--b:-1">
-<img src="{{.Picture "drop1"}}" alt="" style="--x:27;--y:6;--w:3.2;--z:28;--t:6s;--s:0.3;--b:-1">
+<img src="{{.Picture "sun"}}" alt="" style="--x:-18.5;--y:-19;--w:37;--z:-160;--t:16s;--s:0;--b:0.4;--r:0deg">
+<img src="{{.Picture "far"}}" alt="" style="--x:-76;--y:4;--w:128;--z:-115;--t:5.5s;--s:1.2;--b:0.6;--r:0.3deg">
+<img src="{{.Picture "back"}}" alt="" style="--x:-77;--y:-4;--w:130;--z:-80;--t:4.6s;--s:-1.7;--b:1.1;--r:-0.6deg">
+<img src="{{.Picture "middle"}}" alt="" style="--x:-78;--y:5;--w:134;--z:-48;--t:4.1s;--s:2;--b:1.2;--r:0.7deg">
+<img src="{{.Picture "near"}}" alt="" style="--x:-76;--y:10;--w:136;--z:-16;--t:3.7s;--s:-2.1;--b:1.4;--r:-0.7deg">
+<img src="{{.Picture "front"}}" alt="" style="--x:-80;--y:9;--w:136;--z:16;--t:3.2s;--s:2.3;--b:1.5;--r:0.8deg">
 </div></div>
 <main>
 {{if .Done}}
