@@ -101,6 +101,12 @@ func serverInstructions(cfg config.Config) string {
 	return strings.Join(parts, "\n")
 }
 
+// severalInstructions are the instructions for a process with several servers.
+func severalInstructions(cfg config.Config, servers []config.SavedServer) string {
+	return fmt.Sprintf("Several OpenGrok servers are saved: %s. Every call needs server. Use the one that the user names, and ask if that is unclear. "+
+		"Do not try one after the other.\n%s", config.ServerNames(servers), serverInstructions(cfg))
+}
+
 // instructionsMiddleware adds the current instructions when a client connects. They
 // are no server option, because the tools can change once OpenGrok has answered.
 func instructionsMiddleware(instructions *atomic.Value) mcp.Middleware {

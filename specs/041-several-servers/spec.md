@@ -4,7 +4,7 @@
 
 **Issue** [GitHub #98](https://github.com/rokasklive/opengrok-go-mcp/issues/98), the part about several servers. The browser login is spec 039.
 
-**Status** Plan. Nothing is built.
+**Status** Several servers are built (tasks 1). The page and OAuth are not.
 
 ## User scenarios and testing
 
@@ -39,7 +39,7 @@ No address is configured. The first tool call offers a link to add a server, and
 
 - **FR-007** Each server has its own HTTP client, TLS settings, login, stop after a rejected login, cache, project list, checks and index times.
 - **FR-008** A server is checked when a call first uses it. If it cannot be reached or refuses the login, only calls to it fail.
-- **FR-009** With several servers all tools stay listed. If a server lacks a function, the call returns `TOOL_UNAVAILABLE` with the alias.
+- **FR-009** With several servers all tools stay listed. If a server lacks a function, the call returns `TOOL_UNAVAILABLE` with the alias. For an operation of the compact and gateway tools it stays `UNKNOWN_OPERATION`, as with one server.
 - **FR-010** A cursor belongs to one server entry and its address. For another entry, after a new address, or if it is from before there were several servers, it returns `INVALID_CURSOR` with the advice to start again.
 - **FR-011** With several servers, all resources are below `opengrok://server/{server}/`: capabilities, projects, project and files. The current forms then return an error that names the new form. After a rename the old alias is unknown.
 

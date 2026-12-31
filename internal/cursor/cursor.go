@@ -3,6 +3,7 @@
 package cursor
 
 import (
+	"bytes"
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/base64"
@@ -15,7 +16,12 @@ import (
 
 var Secret string
 
-func signPayload(data []byte) string {
+// signPayload adds scope, which is empty unless the cursor belongs to a saved
+// server. JSON has no line break here, so the last one starts the scope.
+func signPayload(scope string, data []byte) string {
+	if scope != "" {
+		data = append(append(data, '\n'), scope...)
+	}
 	payload := base64.RawURLEncoding.EncodeToString(data)
 	if Secret == "" {
 		return payload
@@ -26,7 +32,7 @@ func signPayload(data []byte) string {
 	return payload + "." + sig
 }
 
-func verifyPayload(value string) ([]byte, error) {
+func verifyPayload(scope, value string) ([]byte, error) {
 	dotIdx := strings.LastIndex(value, ".")
 	if Secret != "" && dotIdx < 0 {
 		return nil, errors.New("INVALID_CURSOR: signature required when secret is configured")
@@ -51,6 +57,10 @@ func verifyPayload(value string) ([]byte, error) {
 		}
 	}
 
+	data, got, _ := bytes.Cut(data, []byte("\n"))
+	if string(got) != scope {
+		return nil, errors.New("INVALID_CURSOR: from another OpenGrok server, or from before its address changed")
+	}
 	return data, nil
 }
 
@@ -82,16 +92,16 @@ type State struct {
 	Sort string `json:"sort,omitempty"`
 }
 
-func Encode(state State) (string, error) {
+func Encode(scope string, state State) (string, error) {
 	data, err := json.Marshal(state)
 	if err != nil {
 		return "", fmt.Errorf("marshal cursor state: %w", err)
 	}
-	return signPayload(data), nil
+	return signPayload(scope, data), nil
 }
 
-func Decode(value string) (State, error) {
-	data, err := verifyPayload(value)
+func Decode(scope, value string) (State, error) {
+	data, err := verifyPayload(scope, value)
 	if err != nil {
 		return State{}, err
 	}
@@ -140,16 +150,16 @@ type ProjectsState struct {
 	PageSize int `json:"page_size"`
 }
 
-func EncodeProjects(state ProjectsState) (string, error) {
+func EncodeProjects(scope string, state ProjectsState) (string, error) {
 	data, err := json.Marshal(state)
 	if err != nil {
 		return "", fmt.Errorf("marshal projects cursor state: %w", err)
 	}
-	return signPayload(data), nil
+	return signPayload(scope, data), nil
 }
 
-func DecodeProjects(value string) (ProjectsState, error) {
-	data, err := verifyPayload(value)
+func DecodeProjects(scope, value string) (ProjectsState, error) {
+	data, err := verifyPayload(scope, value)
 	if err != nil {
 		return ProjectsState{}, err
 	}
@@ -174,16 +184,16 @@ type FileState struct {
 	PageSize  int    `json:"page_size"`
 }
 
-func EncodeFile(state FileState) (string, error) {
+func EncodeFile(scope string, state FileState) (string, error) {
 	data, err := json.Marshal(state)
 	if err != nil {
 		return "", fmt.Errorf("marshal file cursor state: %w", err)
 	}
-	return signPayload(data), nil
+	return signPayload(scope, data), nil
 }
 
-func DecodeFile(value string) (FileState, error) {
-	data, err := verifyPayload(value)
+func DecodeFile(scope, value string) (FileState, error) {
+	data, err := verifyPayload(scope, value)
 	if err != nil {
 		return FileState{}, err
 	}
@@ -210,16 +220,16 @@ type FileListState struct {
 	PageSize int    `json:"page_size"`
 }
 
-func EncodeFileList(state FileListState) (string, error) {
+func EncodeFileList(scope string, state FileListState) (string, error) {
 	data, err := json.Marshal(state)
 	if err != nil {
 		return "", fmt.Errorf("marshal file list cursor state: %w", err)
 	}
-	return signPayload(data), nil
+	return signPayload(scope, data), nil
 }
 
-func DecodeFileList(value string) (FileListState, error) {
-	data, err := verifyPayload(value)
+func DecodeFileList(scope, value string) (FileListState, error) {
+	data, err := verifyPayload(scope, value)
 	if err != nil {
 		return FileListState{}, err
 	}

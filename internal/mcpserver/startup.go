@@ -62,6 +62,12 @@ type Login interface {
 // so OpenGrok can come back without a restart. If login is not nil, a call that
 // needs a login offers it to the user.
 func NewStartingMCPServer(cfg config.Config, backend Backend, version string, connect ConnectFunc, login Login) *mcp.Server {
+	server, _ := newStartingMCPServer(cfg, backend, version, connect, login, func() {})
+	return server
+}
+
+// withAllTools is for a list of tools before OpenGrok was checked.
+func withAllTools(cfg config.Config) config.Config {
 	cfg.Capabilities = config.Capabilities{
 		ListProjects:            true,
 		SearchCode:              true,
@@ -74,14 +80,21 @@ func NewStartingMCPServer(cfg config.Config, backend Backend, version string, co
 		ListFiles:               true,
 		Memory:                  cfg.Capabilities.Memory,
 	}
+	return cfg
+}
+
+// newStartingMCPServer calls changed each time after the tools were registered again.
+func newStartingMCPServer(cfg config.Config, backend Backend, version string, connect ConnectFunc, login Login, changed func()) (*mcp.Server, *toolSet) {
+	cfg = withAllTools(cfg)
 	server, tools := newMCPServer(cfg, backend, version)
 
-	gate := &startupGate{connect: connect, maxWait: maxConnectWait, address: cfg.APIAddress(), login: login}
+	gate := &startupGate{connect: connect, maxWait: maxConnectWait, address: cfg.APIAddress(), saved: cfg.Saved != nil, login: login}
 	gate.apply = func(ready config.Config) {
 		gate.calls.Lock() // another login can apply it again
 		defer gate.calls.Unlock()
 		tools.register(server, ready, backend)
 		gate.removed = removeUnavailable(server, cfg, ready)
+		changed()
 	}
 	// Added last, so it runs first: the coercer and validator are replaced by
 	// apply and must not be read before that.
@@ -89,7 +102,7 @@ func NewStartingMCPServer(cfg config.Config, backend Backend, version string, co
 	gate.mu.Lock()
 	gate.start()
 	gate.mu.Unlock()
-	return server
+	return server, tools
 }
 
 // removeUnavailable drops the tools and resources that OpenGrok turned out not
@@ -121,6 +134,7 @@ type startupGate struct {
 	apply   func(config.Config)
 	maxWait time.Duration
 	address string // of OpenGrok, for messages
+	saved   bool   // the address is from the settings file
 	login   Login  // nil if a setting has the login
 
 	calls   sync.RWMutex    // held by calls, so that apply does not change what they use
@@ -183,11 +197,14 @@ func (g *startupGate) wait(ctx context.Context) error {
 	if g.lastErr != nil {
 		return g.lastErr
 	}
+	setting := "in OPENGROK_MCP_BASE_URL"
+	if g.saved {
+		setting = "that is saved for it"
+	}
 	return &Error{
-		Code:    CodeUnreachable,
-		Message: fmt.Sprintf("OpenGrok at %s has not answered yet.", g.address),
-		Suggestion: "Call the tool again. If this continues, ask the user to check the network or VPN " +
-			"and the address in OPENGROK_MCP_BASE_URL.",
+		Code:       CodeUnreachable,
+		Message:    fmt.Sprintf("OpenGrok at %s has not answered yet.", g.address),
+		Suggestion: "Call the tool again. If this continues, ask the user to check the network or VPN and the address " + setting + ".",
 	}
 }
 
@@ -321,7 +338,11 @@ func (g *startupGate) askUser(ctx context.Context, req *mcp.CallToolRequest, off
 			return nil, answer.Action
 		}
 	}
-	client := req.Session.InitializeParams()
+	session := req.Session
+	if outer, ok := ctx.Value(clientSessionKey{}).(*mcp.ServerSession); ok {
+		session = outer
+	}
+	client := session.InitializeParams()
 	if client == nil || client.Capabilities == nil || client.Capabilities.Elicitation == nil || client.Capabilities.Elicitation.URL == nil {
 		return nil, ""
 	}
@@ -333,7 +354,7 @@ func (g *startupGate) askUser(ctx context.Context, req *mcp.CallToolRequest, off
 		return nil, "accept" // another call shows the link, so only wait
 	}
 	defer g.asking.Unlock()
-	answer, err := req.Session.Elicit(ctx, request)
+	answer, err := session.Elicit(ctx, request)
 	if err != nil {
 		return nil, ""
 	}

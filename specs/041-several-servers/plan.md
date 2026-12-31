@@ -8,27 +8,28 @@ Release 0.7.1 has no settings file, no `setup` and no saved login. If this is pa
 
 ## How a call runs
 
-The router is the outermost receiving middleware.
+The router is an MCP server with a receiving middleware. For each saved server there is a runtime: a complete MCP server as today, without a client of its own.
 
-1. It reads the settings file and compares it with the last contents. At most 10 entries, so reading is simpler and safer than comparing times.
-2. It takes `server` out of a copy of the arguments and finds the entry. For a resource it uses the address. The SDK, the coercer and the validator see the same arguments and schemas as now.
-3. The gate of that entry connects, offers a login or passes the call on.
-4. The handler takes the `Service` from the context.
-5. The router adds `server` to the structured result and to its text form.
+1. The router reads the settings file and compares it with the last contents. At most 10 entries, so reading is simpler and safer than comparing times.
+2. It takes `server` out of a copy of the arguments and finds the entry. For a resource it uses the address. The coercer and the validator see the same arguments and schemas as now.
+3. It hands the request to the runtime of that entry. Its gate connects, offers a login or passes the call on. The offer goes to the client of the router, whose session is in the context.
+4. The router adds `server` to the structured result and to its text form.
 
-For `tools/list` it adds `server` to deep copies of the input and output schemas, in every branch of the compact ones, since each branch refuses unknown fields. When a second server appears, it registers the tools again, so that clients are told about the change. This and the gates share one lock, and a check that started before the change can no longer remove tools.
+For `tools/list` with several servers it takes the tools of a runtime that is never checked, so none is missing, and adds `server` to the input and output schemas, in every branch of the compact ones, since each branch refuses unknown fields. That runtime also has the memory tools and `opengrok_discover`. With one server, the list is that of its runtime, unchanged.
+
+The first design took the `Service` from the context in every handler. Complete inner servers need no change there, and a check of one server cannot remove tools of another.
 
 ## Structure
 
 - `internal/config/settings.go`: aliases, `id`, add, replace, rename, remove. Every change holds a lock (`flock`, `LockFileEx`) on a separate file, reads the file again, checks that the entry is as the user saw it, writes a new file and renames it.
 - `internal/config/config.go`: reading variables is separated from `Validate`, which reads the login today. `ForServer(entry)` starts from the shared settings only.
-- `internal/mcpserver/router.go` (new): runtimes, choice of the server, `SERVER_REQUIRED`, `UNKNOWN_SERVER`. No saved server is a valid state, not an invalid configuration.
-- `internal/mcpserver/register_*.go`: handlers take the `Service` from the context, no longer from a closure. This includes the operations of the gateway. The memory tools keep one memory bank for the process, outside the router.
-- `internal/mcpserver/startup.go`: a gate for each entry. With several servers it only changes its own runtime, never the shared tools. A login offer keeps the `id`, not the alias.
+- `internal/mcpserver/router.go` (new): choice of the server, `SERVER_REQUIRED`, `UNKNOWN_SERVER`, schemas, results and resources. No saved server is a valid state, not an invalid configuration.
+- `internal/mcpserver/runtime.go` (new): the inner server of one entry, called without a transport.
+- `internal/mcpserver/startup.go`: a gate for each entry. A login offer keeps the `id`, not the alias.
 - `internal/cursor`, `internal/links`, `resources.go`: `id` and address in every cursor of a saved server, also if there is only one; alias in resource addresses.
 - `internal/opengrok/auth_breaker.go`: the redirect rule of FR-024, for one server too.
 - `internal/login/`: one saved login for each login name (see below), still separate for HTTP mode; pages for the list and the form of a server. In HTTP mode one handler finds the page of the right server by the code in the link.
-- `cmd/opengrok-go-mcp/servers.go` (new): the command.
+- `cmd/opengrok-go-mcp/servers.go` (new): opens the runtimes; later the command `servers`.
 
 ## Decisions
 
@@ -39,6 +40,7 @@ For `tools/list` it adds `server` to deep copies of the input and output schemas
 - **Checked on first use, not at the start.** A VPN that is off then only delays calls to its own server.
 - **Each login has a random name.** The entry in the settings file holds the name, the credential store holds the login under that name, together with the addresses and, for OAuth, the provider and client ID it is for. A new login gets a new name. Logging out, a new address or a new provider removes the name. So other processes notice each change by reading the file, an old login cannot come back, and a login that could not be deleted is no longer used.
 - **A login form checks the entry twice.** Before it sends the login to OpenGrok, and again under the lock before it saves. If `id`, address or login name changed in between, the link no longer works.
+- **`login <address>` saves for both uses.** The entry with that address, and MCP servers with the address in a variable. With several such entries it asks for the alias.
 - **Removal first takes the entry out of the file, then deletes the login.** The other order could leave an entry that another process logs in again.
 - **Management only by command.** The link in a tool result is a key for whoever holds it.
 

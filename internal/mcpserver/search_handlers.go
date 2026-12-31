@@ -142,7 +142,7 @@ func (s *Service) validateSymbolReferenceCursor(input SymbolSearchInput) error {
 		return err
 	}
 
-	state, err := cursor.Decode(value)
+	state, err := cursor.Decode(s.cursorScope, value)
 	if err != nil {
 		return invalidCursorError()
 	}

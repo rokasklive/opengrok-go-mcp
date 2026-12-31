@@ -19,12 +19,12 @@ func TestEncodeDecodeRoundTrip(t *testing.T) {
 		FileType:   "swift",
 	}
 
-	encoded, err := Encode(want)
+	encoded, err := Encode("", want)
 	if err != nil {
 		t.Fatalf("Encode() error = %v, want nil", err)
 	}
 
-	got, err := Decode(encoded)
+	got, err := Decode("", encoded)
 	if err != nil {
 		t.Fatalf("Decode() error = %v, want nil", err)
 	}
@@ -94,13 +94,13 @@ func TestValidateRejectsMismatchedProjects(t *testing.T) {
 }
 
 func TestDecodeRejectsMalformedCursor(t *testing.T) {
-	if _, err := Decode("not valid base64!"); err == nil {
+	if _, err := Decode("", "not valid base64!"); err == nil {
 		t.Fatal("Decode() error = nil, want error")
 	}
 }
 
 func TestDecodeRejectsNegativeOffset(t *testing.T) {
-	encoded, err := Encode(State{
+	encoded, err := Encode("", State{
 		Project:  "platform",
 		Query:    "simulateDepletion",
 		Mode:     "full_text",
@@ -111,13 +111,13 @@ func TestDecodeRejectsNegativeOffset(t *testing.T) {
 		t.Fatalf("Encode() error = %v, want nil", err)
 	}
 
-	if _, err := Decode(encoded); err == nil {
+	if _, err := Decode("", encoded); err == nil {
 		t.Fatal("Decode() error = nil, want error")
 	}
 }
 
 func TestDecodeRejectsPageSizeLessThanOne(t *testing.T) {
-	encoded, err := Encode(State{
+	encoded, err := Encode("", State{
 		Project:  "platform",
 		Query:    "simulateDepletion",
 		Mode:     "full_text",
@@ -128,7 +128,7 @@ func TestDecodeRejectsPageSizeLessThanOne(t *testing.T) {
 		t.Fatalf("Encode() error = %v, want nil", err)
 	}
 
-	if _, err := Decode(encoded); err == nil {
+	if _, err := Decode("", encoded); err == nil {
 		t.Fatal("Decode() error = nil, want error")
 	}
 }
@@ -136,7 +136,7 @@ func TestDecodeRejectsPageSizeLessThanOne(t *testing.T) {
 func TestEncodeDecodeProjectsState(t *testing.T) {
 	state := ProjectsState{Offset: 50, PageSize: 50}
 
-	encoded, err := EncodeProjects(state)
+	encoded, err := EncodeProjects("", state)
 	if err != nil {
 		t.Fatalf("EncodeProjects() error = %v, want nil", err)
 	}
@@ -144,7 +144,7 @@ func TestEncodeDecodeProjectsState(t *testing.T) {
 		t.Fatal("EncodeProjects() = empty string, want non-empty")
 	}
 
-	decoded, err := DecodeProjects(encoded)
+	decoded, err := DecodeProjects("", encoded)
 	if err != nil {
 		t.Fatalf("DecodeProjects() error = %v, want nil", err)
 	}
@@ -157,7 +157,7 @@ func TestEncodeDecodeProjectsState(t *testing.T) {
 }
 
 func TestDecodeProjectsRejectsInvalidBase64(t *testing.T) {
-	_, err := DecodeProjects("not-valid-base64!!!")
+	_, err := DecodeProjects("", "not-valid-base64!!!")
 	if err == nil {
 		t.Fatal("DecodeProjects() error = nil, want error")
 	}
@@ -165,11 +165,11 @@ func TestDecodeProjectsRejectsInvalidBase64(t *testing.T) {
 
 func TestDecodeProjectsRejectsNegativeOffset(t *testing.T) {
 	state := ProjectsState{Offset: -1, PageSize: 50}
-	encoded, err := EncodeProjects(state)
+	encoded, err := EncodeProjects("", state)
 	if err != nil {
 		t.Fatalf("EncodeProjects() error = %v", err)
 	}
-	_, err = DecodeProjects(encoded)
+	_, err = DecodeProjects("", encoded)
 	if err == nil {
 		t.Fatal("DecodeProjects() error = nil, want error for negative offset")
 	}
@@ -177,11 +177,11 @@ func TestDecodeProjectsRejectsNegativeOffset(t *testing.T) {
 
 func TestDecodeProjectsRejectsZeroPageSize(t *testing.T) {
 	state := ProjectsState{Offset: 0, PageSize: 0}
-	encoded, err := EncodeProjects(state)
+	encoded, err := EncodeProjects("", state)
 	if err != nil {
 		t.Fatalf("EncodeProjects() error = %v", err)
 	}
-	_, err = DecodeProjects(encoded)
+	_, err = DecodeProjects("", encoded)
 	if err == nil {
 		t.Fatal("DecodeProjects() error = nil, want error for zero page size")
 	}
@@ -195,12 +195,12 @@ func TestEncodeDecodeFileState(t *testing.T) {
 		PageSize:  500,
 	}
 
-	encoded, err := EncodeFile(want)
+	encoded, err := EncodeFile("", want)
 	if err != nil {
 		t.Fatalf("EncodeFile() error = %v, want nil", err)
 	}
 
-	got, err := DecodeFile(encoded)
+	got, err := DecodeFile("", encoded)
 	if err != nil {
 		t.Fatalf("DecodeFile() error = %v, want nil", err)
 	}
@@ -214,7 +214,7 @@ func TestEncodeDecodeFileState(t *testing.T) {
 }
 
 func TestDecodeFileRejectsInvalidBase64(t *testing.T) {
-	_, err := DecodeFile("not-valid-base64!!!")
+	_, err := DecodeFile("", "not-valid-base64!!!")
 	if err == nil {
 		t.Fatal("DecodeFile() error = nil, want error")
 	}
@@ -223,11 +223,11 @@ func TestDecodeFileRejectsInvalidBase64(t *testing.T) {
 func TestDecodeFileRejectsStartLineLessThanOne(t *testing.T) {
 	for _, startLine := range []int{-1, 0} {
 		state := FileState{Project: "platform", FilePath: "src/Engine.swift", StartLine: startLine, PageSize: 500}
-		encoded, err := EncodeFile(state)
+		encoded, err := EncodeFile("", state)
 		if err != nil {
 			t.Fatalf("EncodeFile() error = %v", err)
 		}
-		_, err = DecodeFile(encoded)
+		_, err = DecodeFile("", encoded)
 		if err == nil {
 			t.Fatalf("DecodeFile() error = nil, want error for StartLine = %d", startLine)
 		}
@@ -236,11 +236,11 @@ func TestDecodeFileRejectsStartLineLessThanOne(t *testing.T) {
 
 func TestDecodeFileRejectsZeroPageSize(t *testing.T) {
 	state := FileState{Project: "platform", FilePath: "src/Engine.swift", StartLine: 1, PageSize: 0}
-	encoded, err := EncodeFile(state)
+	encoded, err := EncodeFile("", state)
 	if err != nil {
 		t.Fatalf("EncodeFile() error = %v", err)
 	}
-	_, err = DecodeFile(encoded)
+	_, err = DecodeFile("", encoded)
 	if err == nil {
 		t.Fatal("DecodeFile() error = nil, want error for zero page size")
 	}
@@ -254,12 +254,12 @@ func TestEncodeDecodeFileListState(t *testing.T) {
 		PageSize: 50,
 	}
 
-	encoded, err := EncodeFileList(want)
+	encoded, err := EncodeFileList("", want)
 	if err != nil {
 		t.Fatalf("EncodeFileList() error = %v, want nil", err)
 	}
 
-	got, err := DecodeFileList(encoded)
+	got, err := DecodeFileList("", encoded)
 	if err != nil {
 		t.Fatalf("DecodeFileList() error = %v, want nil", err)
 	}
@@ -274,11 +274,11 @@ func TestEncodeDecodeFileListState(t *testing.T) {
 
 func TestDecodeFileListRejectsNegativeOffset(t *testing.T) {
 	state := FileListState{Project: "platform", Path: "src/", Offset: -1, PageSize: 50}
-	encoded, err := EncodeFileList(state)
+	encoded, err := EncodeFileList("", state)
 	if err != nil {
 		t.Fatalf("EncodeFileList() error = %v", err)
 	}
-	_, err = DecodeFileList(encoded)
+	_, err = DecodeFileList("", encoded)
 	if err == nil {
 		t.Fatal("DecodeFileList() error = nil, want error for negative offset")
 	}
@@ -286,11 +286,11 @@ func TestDecodeFileListRejectsNegativeOffset(t *testing.T) {
 
 func TestDecodeFileListRejectsZeroPageSize(t *testing.T) {
 	state := FileListState{Project: "platform", Path: "src/", Offset: 0, PageSize: 0}
-	encoded, err := EncodeFileList(state)
+	encoded, err := EncodeFileList("", state)
 	if err != nil {
 		t.Fatalf("EncodeFileList() error = %v", err)
 	}
-	_, err = DecodeFileList(encoded)
+	_, err = DecodeFileList("", encoded)
 	if err == nil {
 		t.Fatal("DecodeFileList() error = nil, want error for zero page size")
 	}
@@ -298,18 +298,18 @@ func TestDecodeFileListRejectsZeroPageSize(t *testing.T) {
 
 func TestDecodeFileListRejectsEmptyProject(t *testing.T) {
 	state := FileListState{Project: "", Path: "src/", Offset: 0, PageSize: 50}
-	encoded, err := EncodeFileList(state)
+	encoded, err := EncodeFileList("", state)
 	if err != nil {
 		t.Fatalf("EncodeFileList() error = %v", err)
 	}
-	_, err = DecodeFileList(encoded)
+	_, err = DecodeFileList("", encoded)
 	if err == nil {
 		t.Fatal("DecodeFileList() error = nil, want error for empty project")
 	}
 }
 
 func TestDecodeFileListRejectsInvalidBase64(t *testing.T) {
-	_, err := DecodeFileList("not-valid-base64!!!")
+	_, err := DecodeFileList("", "not-valid-base64!!!")
 	if err == nil {
 		t.Fatal("DecodeFileList() error = nil, want error")
 	}
@@ -321,7 +321,7 @@ func TestEncodeSignsCursor(t *testing.T) {
 	defer func() { Secret = oldSecret }()
 
 	state := State{Project: "platform", Query: "test", Mode: "full_text", Offset: 0, PageSize: 20}
-	encoded, err := Encode(state)
+	encoded, err := Encode("", state)
 	if err != nil {
 		t.Fatalf("Encode() error = %v, want nil", err)
 	}
@@ -336,13 +336,13 @@ func TestDecodeRejectsTamperedCursor(t *testing.T) {
 	defer func() { Secret = oldSecret }()
 
 	state := State{Project: "platform", Query: "test", Mode: "full_text", Offset: 0, PageSize: 20}
-	encoded, err := Encode(state)
+	encoded, err := Encode("", state)
 	if err != nil {
 		t.Fatalf("Encode() error = %v, want nil", err)
 	}
 
 	tampered := encoded[:len(encoded)-4] + "XXXX"
-	_, err = Decode(tampered)
+	_, err = Decode("", tampered)
 	if err == nil {
 		t.Fatal("Decode() error = nil, want error for tampered cursor")
 	}
@@ -357,12 +357,12 @@ func TestDecodeAcceptsUnsignedCursorWhenSecretEmpty(t *testing.T) {
 	defer func() { Secret = oldSecret }()
 
 	state := State{Project: "platform", Query: "test", Mode: "full_text", Offset: 0, PageSize: 20}
-	encoded, err := Encode(state)
+	encoded, err := Encode("", state)
 	if err != nil {
 		t.Fatalf("Encode() error = %v, want nil", err)
 	}
 
-	decoded, err := Decode(encoded)
+	decoded, err := Decode("", encoded)
 	if err != nil {
 		t.Fatalf("Decode() error = %v, want nil", err)
 	}
@@ -377,12 +377,12 @@ func TestDecodeAcceptsSignedCursorWhenSecretMatches(t *testing.T) {
 	defer func() { Secret = oldSecret }()
 
 	state := State{Project: "platform", Query: "test", Mode: "full_text", Offset: 0, PageSize: 20}
-	encoded, err := Encode(state)
+	encoded, err := Encode("", state)
 	if err != nil {
 		t.Fatalf("Encode() error = %v, want nil", err)
 	}
 
-	decoded, err := Decode(encoded)
+	decoded, err := Decode("", encoded)
 	if err != nil {
 		t.Fatalf("Decode() error = %v, want nil", err)
 	}
@@ -397,13 +397,13 @@ func TestDecodeRejectsSignedCursorWhenSecretMismatched(t *testing.T) {
 	defer func() { Secret = oldSecret }()
 
 	state := State{Project: "platform", Query: "test", Mode: "full_text", Offset: 0, PageSize: 20}
-	encoded, err := Encode(state)
+	encoded, err := Encode("", state)
 	if err != nil {
 		t.Fatalf("Encode() error = %v, want nil", err)
 	}
 
 	Secret = "wrong-secret"
-	_, err = Decode(encoded)
+	_, err = Decode("", encoded)
 	if err == nil {
 		t.Fatal("Decode() error = nil, want error for mismatched secret")
 	}
@@ -414,7 +414,7 @@ func TestDecodeRejectsSignedCursorWhenSecretMismatched(t *testing.T) {
 
 func TestEncodeDecodeKeepsMaxHitsPerFile(t *testing.T) {
 	fileHits := 1
-	encoded, err := Encode(State{
+	encoded, err := Encode("", State{
 		Project:        "platform",
 		Query:          "simulateDepletion",
 		Mode:           "full_text",
@@ -427,7 +427,7 @@ func TestEncodeDecodeKeepsMaxHitsPerFile(t *testing.T) {
 		t.Fatalf("Encode() error = %v, want nil", err)
 	}
 
-	state, err := Decode(encoded)
+	state, err := Decode("", encoded)
 	if err != nil {
 		t.Fatalf("Decode() error = %v, want nil", err)
 	}
@@ -437,7 +437,7 @@ func TestEncodeDecodeKeepsMaxHitsPerFile(t *testing.T) {
 }
 
 func TestDecodeRejectsNegativeMaxHitsPerFile(t *testing.T) {
-	encoded, err := Encode(State{
+	encoded, err := Encode("", State{
 		Project:        "platform",
 		Query:          "simulateDepletion",
 		Mode:           "full_text",
@@ -448,7 +448,7 @@ func TestDecodeRejectsNegativeMaxHitsPerFile(t *testing.T) {
 		t.Fatalf("Encode() error = %v, want nil", err)
 	}
 
-	if _, err := Decode(encoded); err == nil {
+	if _, err := Decode("", encoded); err == nil {
 		t.Fatal("Decode() error = nil, want error")
 	}
 }
@@ -457,18 +457,39 @@ func TestDecodeRejectsNegativeMaxHitsPerFile(t *testing.T) {
 func TestDecodeRejectsOldCursorWithLimitPerFile(t *testing.T) {
 	state := State{Query: "q", Mode: "full_text", PageSize: 3, LineOffset: 3, MaxHitsPerFile: 2}
 	encode := func() string {
-		value, err := Encode(state)
+		value, err := Encode("", state)
 		if err != nil {
 			t.Fatal(err)
 		}
 		return value
 	}
-	if _, err := Decode(encode()); err == nil {
+	if _, err := Decode("", encode()); err == nil {
 		t.Error("a cursor without file_hits was accepted")
 	}
 	hits := 0
 	state.FileHits = &hits
-	if _, err := Decode(encode()); err != nil {
+	if _, err := Decode("", encode()); err != nil {
 		t.Errorf("Decode() error = %v", err)
+	}
+}
+
+func TestCursorBelongsToOneServer(t *testing.T) {
+	previous := Secret
+	defer func() { Secret = previous }()
+	for _, secret := range []string{"", "secret"} {
+		Secret = secret
+		encoded, err := EncodeProjects("a", ProjectsState{Offset: 5, PageSize: 10})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if state, err := DecodeProjects("a", encoded); err != nil || state.Offset != 5 {
+			t.Errorf("same server: %+v, %v", state, err)
+		}
+		plain, _ := EncodeProjects("", ProjectsState{Offset: 5, PageSize: 10})
+		for scope, value := range map[string]string{"b": encoded, "": encoded, "a": plain} {
+			if _, err := DecodeProjects(scope, value); err == nil {
+				t.Errorf("a cursor of another server was accepted by %q", scope)
+			}
+		}
 	}
 }

@@ -5,6 +5,7 @@
 package login
 
 import (
+	"encoding/json"
 	"errors"
 	"net/url"
 	"strings"
@@ -30,6 +31,8 @@ var errStoreSlow = errors.New("the credential store of this computer did not ans
 // to a file.
 type Store struct {
 	service, account string
+	// api and web are set for a named login, which is saved with them.
+	api, web string
 
 	mu      sync.Mutex
 	pending chan loaded // a Load that has not been answered yet
@@ -51,6 +54,22 @@ func NewStore(apiAddress, webAddress string, shared bool) *Store {
 	if api := normalize(apiAddress); api != store.account+"/api/v1" {
 		store.account = api + " " + store.account
 	}
+	return store
+}
+
+// namedLogin is a login of a saved server. The settings file names it, and can be
+// edited by hand, so the addresses it is for are saved with it.
+type namedLogin struct {
+	Header string `json:"header"`
+	API    string `json:"api"`
+	Web    string `json:"web"`
+}
+
+// NewNamedStore returns the store for one login of a saved server. Without a
+// name there is no login, but Load still finds out if the store can be used.
+func NewNamedStore(name, apiAddress, webAddress string, shared bool) *Store {
+	store := NewStore(apiAddress, webAddress, shared)
+	store.account, store.api, store.web = "login "+name, normalize(apiAddress), normalize(webAddress)
 	return store
 }
 
@@ -80,7 +99,7 @@ func (s *Store) Load() (string, error) {
 		s.pending = pending
 		go func() {
 			header, err := keyring.Get(s.service, s.account)
-			pending <- loaded{header, err}
+			pending <- loaded{s.decode(header), err}
 		}()
 	}
 	select {
@@ -96,8 +115,28 @@ func (s *Store) Load() (string, error) {
 	}
 }
 
+// decode returns the Authorization header in a saved value, or "" if it is for
+// another address.
+func (s *Store) decode(value string) string {
+	if s.web == "" {
+		return value
+	}
+	var saved namedLogin
+	if json.Unmarshal([]byte(value), &saved) != nil || saved.API != s.api || saved.Web != s.web {
+		return ""
+	}
+	return saved.Header
+}
+
 // Save replaces the saved login.
 func (s *Store) Save(header string) error {
+	if s.web != "" {
+		value, err := json.Marshal(namedLogin{Header: header, API: s.api, Web: s.web})
+		if err != nil {
+			return err
+		}
+		header = string(value)
+	}
 	return keyring.Set(s.service, s.account, header)
 }
 

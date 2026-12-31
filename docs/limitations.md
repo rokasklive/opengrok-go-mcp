@@ -336,6 +336,12 @@ change before a stable release.
   [login page](configuration.md#login-page-in-http-mode) shares the login with all who can reach the server. The page is
   only on the computer of the server, unless `OPENGROK_MCP_LOGIN_PAGE_URL` is set.
 
+- **One call searches one server.** With [several servers](configuration.md#several-servers), results are not merged, and the
+  server cannot say which one has the code: it only knows their names. A client that ignores `tools/list_changed` does not see the
+  field `server` until it is reconnected, and its calls return `SERVER_REQUIRED`.
+
+- **Saved servers are managed with commands and the settings file.** There is no page for them yet, and removing one means deleting its entry.
+
 - **The login page takes a user name and password, or an API token.** Single sign-on in front of OpenGrok is not supported.
   In a container the page cannot be reached with stdio; use `OPENGROK_MCP_API_TOKEN`.
 

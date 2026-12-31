@@ -7,6 +7,8 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -242,12 +244,69 @@ func TestLoginIsNotSentAfterARedirectWithoutEncryption(t *testing.T) {
 		defer first.Close()
 		client := NewClient(first.URL+"/api/v1", first.Client(), WithBasicAuthToken("secret"))
 		_, _ = client.ListProjects(t.Context())
-		want := "/ Basic secret" // without encryption from the start, the user was warned
-		if first.TLS != nil {
-			want = "/ "
+		if got.Load() != "/ " {
+			t.Errorf("from %s: got %q, want no login", first.URL, got.Load())
 		}
-		if got.Load() != want {
-			t.Errorf("from %s: got %q, want %q", first.URL, got.Load(), want)
+	}
+}
+
+func TestLoginStaysBelowTheAddress(t *testing.T) {
+	for target, want := range map[string]bool{
+		"https://grok.example/source/xref/a":      true,
+		"https://grok.example/source":             true,
+		"https://GROK.example:443/source/":        true,
+		"https://grok.example/source/api/v1/x":    true,
+		"https://grok.example/sourceful":          false,
+		"https://grok.example/source/../other":    false,
+		"https://grok.example/source/%2e%2e/othe": false,
+		"https://grok.example/":                   false,
+		"https://grok.example:8443/source/x":      false,
+		"https://sub.grok.example/source/x":       false,
+		"https://other.example/source/x":          false,
+		"http://grok.example/source/x":            false,
+	} {
+		parsed, err := url.Parse(target)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := below(parsed, "https://grok.example/source"); got != want {
+			t.Errorf("%s: %t, want %t", target, got, want)
+		}
+	}
+	encrypted, _ := url.Parse("https://grok.example/source/x")
+	if !below(encrypted, "http://grok.example/source") || below(encrypted, "http://grok.example:8080/source") {
+		t.Error("only the usual ports may change with https")
+	}
+}
+
+// Two servers on one host differ only in the port or the path.
+func TestRedirectDoesNotCarryTheLoginToAnotherServer(t *testing.T) {
+	var received atomic.Value
+	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		received.Store("other got " + r.Header.Get("Authorization"))
+		_, _ = w.Write([]byte(`{}`))
+	}))
+	defer other.Close()
+	target := ""
+	first := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/source/api/") {
+			http.Redirect(w, r, target, http.StatusFound)
+			return
+		}
+		received.Store(r.URL.Path + " got " + r.Header.Get("Authorization"))
+		_, _ = w.Write([]byte(`{}`))
+	}))
+	defer first.Close()
+	for redirect, want := range map[string]string{
+		other.URL + "/source/x": "other got ",
+		first.URL + "/other/x":  "/other/x got ",
+		first.URL + "/source/x": "/source/x got Basic mine",
+	} {
+		target = redirect
+		client := NewClient(first.URL+"/source/api/v1", nil, WithWebBaseURL(first.URL+"/source"), WithAuthorizationHeader("Basic mine"))
+		_, _ = client.Search(t.Context(), SearchRequest{Projects: []string{"p"}, Query: "q", Mode: ModeFullText})
+		if got := received.Load(); got != want {
+			t.Errorf("redirect to %s: %q, want %q", redirect, got, want)
 		}
 	}
 }

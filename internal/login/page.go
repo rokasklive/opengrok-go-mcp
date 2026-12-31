@@ -219,6 +219,17 @@ func (p *Page) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// ServePages lets the page that has the code in the link answer the request.
+func ServePages(w http.ResponseWriter, r *http.Request, pages []*Page) {
+	for _, page := range pages {
+		if page.find(path.Base(r.URL.Path)) != nil {
+			page.ServeHTTP(w, r)
+			return
+		}
+	}
+	new(Page).ServeHTTP(w, r) // a picture, or a link that does not work any more
+}
+
 func (p *Page) find(code string) *link {
 	p.mu.Lock()
 	defer p.mu.Unlock()

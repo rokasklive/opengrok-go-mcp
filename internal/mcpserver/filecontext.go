@@ -135,7 +135,7 @@ func (s *Service) pagedFileContext(project string, content string, input FileCon
 	startLine, lastLine := max(input.StartLine, 1), input.EndLine
 
 	if input.Cursor != nil && *input.Cursor != "" {
-		state, err := cursor.DecodeFile(*input.Cursor)
+		state, err := cursor.DecodeFile(s.cursorScope, *input.Cursor)
 		if err != nil {
 			return FileContextOutput{}, invalidCursorError()
 		}
@@ -196,7 +196,7 @@ func (s *Service) pagedFileContext(project string, content string, input FileCon
 	var nextCursor *string
 	var hint *string
 	if truncated {
-		encoded, err := cursor.EncodeFile(cursor.FileState{
+		encoded, err := cursor.EncodeFile(s.cursorScope, cursor.FileState{
 			Project:   project,
 			FilePath:  input.FilePath,
 			StartLine: endLine + 1,

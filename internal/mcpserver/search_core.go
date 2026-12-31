@@ -87,7 +87,7 @@ func (s *Service) search(ctx context.Context, req searchRequest) (SearchOutput, 
 	offset := 0
 	lineOffset, fileHits := 0, 0
 	if req.cursor != "" {
-		state, err := cursor.Decode(req.cursor)
+		state, err := cursor.Decode(s.cursorScope, req.cursor)
 		if err != nil {
 			return emptySearchOutput(req.mode, query), invalidCursorError()
 		}

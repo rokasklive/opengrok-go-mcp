@@ -109,6 +109,7 @@ type Config struct {
 	CacheTTL                time.Duration
 	CacheMaxSize            int
 	BudgetTiers             BudgetTiers
+	Saved                   *Saved   // nil if the address comes from a variable or flag
 	SettingsFile            string   // path of the settings file, if the address comes from it
 	AppliedEnv              []string // names of the environment variables in effect
 	invalidEnv              []string // problems for Validate to report
@@ -328,7 +329,45 @@ func (c *Config) applyDerivedDefaults() {
 	}
 }
 
+// ValidateShared checks the settings that do not belong to one address.
+func (c *Config) ValidateShared() error {
+	if err := c.validateGeneral(); err != nil {
+		return err
+	}
+	return c.validateLimits()
+}
+
 func (c *Config) Validate() error {
+	if err := c.validateGeneral(); err != nil {
+		return err
+	}
+	c.OpenGrokAPIBaseURL = strings.TrimSpace(c.OpenGrokAPIBaseURL)
+	c.OpenGrokWebBaseURL = strings.TrimSpace(c.OpenGrokWebBaseURL)
+	if c.OpenGrokAPIBaseURL == "" {
+		return ErrNoAddress
+	}
+	if err := rejectURLLogin(c); err != nil {
+		return err
+	}
+	if err := validateHTTPURL("OPENGROK_MCP_BASE_URL", c.OpenGrokAPIBaseURL); err != nil {
+		return err
+	}
+	c.applyDerivedDefaults()
+	if c.Saved == nil {
+		if err := applyAuthFromEnv(c); err != nil {
+			return err
+		}
+	}
+	if err := validateHTTPURL("OPENGROK_MCP_WEB_BASE_URL", c.OpenGrokWebBaseURL); err != nil {
+		return err
+	}
+	return c.validateLimits()
+}
+
+// ErrNoAddress means that there is no OpenGrok to connect to.
+var ErrNoAddress = errors.New("OPENGROK_MCP_BASE_URL is not set; it must be the address of OpenGrok (such as https://opengrok.example.com/source). The command \"opengrok-go-mcp setup <address>\" can save it for all clients instead")
+
+func (c *Config) validateGeneral() error {
 	c.Transport = strings.ToLower(c.Transport)
 	switch c.Transport {
 	case TransportStdio:
@@ -357,24 +396,10 @@ func (c *Config) Validate() error {
 	if len(c.invalidEnv) > 0 {
 		return errors.New(strings.Join(c.invalidEnv, "; "))
 	}
-	c.OpenGrokAPIBaseURL = strings.TrimSpace(c.OpenGrokAPIBaseURL)
-	c.OpenGrokWebBaseURL = strings.TrimSpace(c.OpenGrokWebBaseURL)
-	if c.OpenGrokAPIBaseURL == "" {
-		return errors.New("OPENGROK_MCP_BASE_URL is not set; it must be the address of OpenGrok (such as https://opengrok.example.com/source). The command \"opengrok-go-mcp setup <address>\" can save it for all clients instead")
-	}
-	if err := rejectURLLogin(c); err != nil {
-		return err
-	}
-	if err := validateHTTPURL("OPENGROK_MCP_BASE_URL", c.OpenGrokAPIBaseURL); err != nil {
-		return err
-	}
-	c.applyDerivedDefaults()
-	if err := applyAuthFromEnv(c); err != nil {
-		return err
-	}
-	if err := validateHTTPURL("OPENGROK_MCP_WEB_BASE_URL", c.OpenGrokWebBaseURL); err != nil {
-		return err
-	}
+	return nil
+}
+
+func (c *Config) validateLimits() error {
 	if err := c.validateLoginPageURL(); err != nil {
 		return err
 	}

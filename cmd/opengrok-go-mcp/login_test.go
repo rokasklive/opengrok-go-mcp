@@ -219,7 +219,7 @@ func TestLoginPageOfHTTPMode(t *testing.T) {
 		change(&cfg, server.URL)
 		cfg = validated(t, cfg)
 		mcpServer, login := newServer(cfg, http.DefaultClient)
-		handler = newHTTPHandler(cfg, mcpServer, login)
+		handler = newHTTPHandler(cfg, mcpServer, login.page)
 		session, err := mcp.NewClient(&mcp.Implementation{Name: "test"}, nil).Connect(t.Context(), &mcp.StreamableClientTransport{Endpoint: server.URL + "/mcp"}, nil)
 		if err != nil {
 			t.Fatal(err)
@@ -284,7 +284,7 @@ func TestHTTPClientShowsTheLink(t *testing.T) {
 	cfg.Transport = config.TransportHTTP
 	cfg = validated(t, cfg)
 	mcpServer, login := newServer(cfg, http.DefaultClient)
-	web := httptest.NewServer(newHTTPHandler(cfg, mcpServer, login))
+	web := httptest.NewServer(newHTTPHandler(cfg, mcpServer, login.page))
 	defer web.Close()
 	client := mcp.NewClient(&mcp.Implementation{Name: "test"}, &mcp.ClientOptions{
 		Capabilities: &mcp.ClientCapabilities{Elicitation: &mcp.ElicitationCapabilities{URL: &mcp.URLElicitationCapabilities{}}},
@@ -418,15 +418,7 @@ func TestLoginCommand(t *testing.T) {
 	wantResult(t, connectClient(t, grok.config()))
 
 	out.Reset()
-	if err := setup([]string{grok.URL + "/source"}, &out); err != nil { // it uses the saved login
-		t.Fatal(err)
-	}
-	if strings.Contains(out.String(), "OPENGROK_MCP_API_TOKEN") {
-		t.Errorf("setup output:\n%s", out.String())
-	}
-
-	out.Reset()
-	if err := runLogin([]string{"--remove"}, &out); err != nil || !strings.Contains(out.String(), "is deleted") { // the address is saved now
+	if err := runLogin([]string{grok.URL + "/source", "--remove"}, &out); err != nil || !strings.Contains(out.String(), "is deleted") {
 		t.Errorf("error %v, output:\n%s", err, out.String())
 	}
 	wantLoginLink(t, connectClient(t, grok.config()), "AUTH_REQUIRED")
@@ -440,6 +432,7 @@ func TestLoginCommandProblems(t *testing.T) {
 	}{
 		"no address":       {nil, "needs the address"},
 		"login in address": {[]string{"https://jane:s3cret@host/source"}, "contains an @"},
+		"no such name":     {[]string{"work"}, "no server with the name"},
 		"two addresses":    {[]string{"https://host", "s3cret"}, "login takes one address"},
 	} {
 		t.Run(name, func(t *testing.T) {

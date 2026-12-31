@@ -5,6 +5,7 @@ package main
 import (
 	"bytes"
 	"cmp"
+	"crypto/rand"
 	"errors"
 	"flag"
 	"fmt"
@@ -17,6 +18,7 @@ import (
 	"strings"
 
 	"github.com/rokasklive/opengrok-go-mcp/internal/config"
+	"github.com/rokasklive/opengrok-go-mcp/internal/login"
 	"github.com/rokasklive/opengrok-go-mcp/internal/mcpserver"
 	"github.com/rokasklive/opengrok-go-mcp/internal/opengrok"
 )
@@ -24,12 +26,13 @@ import (
 const maxListedProjects = 50
 
 // setup tests the connection to an OpenGrok server and saves it for the servers
-// that MCP clients start. It asks nothing, so an agent can run it. Its only
-// input besides the arguments is the login: any other variable would make the
-// test pass here and the saved settings fail in a client.
+// that MCP clients start. It asks only for a login, on a page, so an agent can
+// run it. It uses no variable: with one, the test could pass here and the saved
+// settings fail in a client.
 func setup(args []string, out io.Writer) error {
 	var server config.SavedServer
 	flags := flag.NewFlagSet("setup", flag.ContinueOnError)
+	flags.StringVar(&server.Name, "name", "", "short name for the server, such as work; needed for a second server and to change one of several")
 	flags.StringVar(&server.DefaultProject, "default-project", "", "project to search when a tool call names none")
 	flags.StringVar(&server.WebAddress, "web-base-url", "", "address of the web UI, only if it differs from the API's; <address> must then be the full API address")
 	flags.StringVar(&server.CAFile, "ca-file", "", "PEM file with certificates to trust in addition to the system's")
@@ -42,9 +45,12 @@ Tests the connection to OpenGrok, lists its projects and saves the settings for
 every MCP client. <address> is that of the OpenGrok start page, such as
 https://opengrok.example.com/source.
 
-If OpenGrok requires a login, run "opengrok-go-mcp login <address>" first, or set
-OPENGROK_MCP_API_TOKEN to "Bearer <token>" or "Basic <user>:<password>" in the
-environment. The variable is used for the test, not saved.
+If OpenGrok requires a login, a page opens in the browser. The login is saved in
+the credential store of this computer. Variables such as OPENGROK_MCP_API_TOKEN
+are not used.
+
+To use several OpenGrok servers, give each one a name:
+  opengrok-go-mcp setup https://opengrok.example.com/source --name work
 
 `)
 		flags.PrintDefaults()
@@ -60,7 +66,23 @@ environment. The variable is used for the test, not saved.
 	if address == "" {
 		return errors.New("setup needs the address of OpenGrok, such as https://opengrok.example.com/source")
 	}
-	server.Name = "default"
+	servers, err := config.LoadServers()
+	if err != nil {
+		return err
+	}
+	i, err := config.FindServer(servers, server.Name)
+	if err != nil {
+		return fmt.Errorf("nothing was saved: %w. Use --name with one of them to change it, or with a new name to add a server", err)
+	}
+	var old config.SavedServer
+	if i >= 0 {
+		old = servers[i]
+		server.Name = old.Name
+	}
+	server.Name = cmp.Or(server.Name, "default")
+	if err := config.CheckServerName(server.Name); err != nil {
+		return fmt.Errorf("nothing was saved: %w", err)
+	}
 	if server.Address, err = cleanAddress("the address", address); err != nil {
 		return err
 	}
@@ -74,7 +96,7 @@ environment. The variable is used for the test, not saved.
 		}
 	}
 
-	cfg, err := testConnection(server)
+	cfg, header, err := testConnection(out, server, old)
 	if err != nil {
 		return fmt.Errorf("nothing was saved: %s", inSetupTerms(err.Error()))
 	}
@@ -86,11 +108,26 @@ environment. The variable is used for the test, not saved.
 		return fmt.Errorf("nothing was saved: OpenGrok has no project %q. Projects: %s", server.DefaultProject, listProjects(cfg.Projects))
 	}
 
-	path, err := config.SaveServer(server)
+	if header != "" {
+		server.Login = rand.Text()
+		if err := login.NewNamedStore(server.Login, cfg.OpenGrokAPIBaseURL, cfg.OpenGrokWebBaseURL, false).Save(header); err != nil {
+			server.Login = ""
+			fmt.Fprintf(out, "The login could not be saved (%v), so each MCP client asks for it again.\n", err)
+		}
+	}
+	saved, dropped, path, err := config.PutServer(server)
 	if err != nil {
+		if server.Login != "" {
+			deleteLogin(server.Login, cfg, false)
+		}
 		return fmt.Errorf("the connection works, but it could not be saved: %w", err)
 	}
-	report(out, server, cfg, path)
+	for _, name := range dropped {
+		deleteLogin(name, cfg, false)
+		deleteLogin(name, cfg, true)
+	}
+	servers, _ = config.LoadServers()
+	report(out, saved, cfg, path, servers)
 	return nil
 }
 
@@ -126,25 +163,20 @@ func cleanAddress(name, address string) (string, error) {
 }
 
 // testConnection does what a server does at startup, with only the settings
-// that will be saved and the login.
-func testConnection(server config.SavedServer) (config.Config, error) {
-	cfg := config.Default()
-	cfg.OpenGrokAPIBaseURL = server.Address
-	cfg.OpenGrokWebBaseURL = server.WebAddress
-	cfg.CAFile = server.CAFile
-	cfg.AllowLegacyTLS = server.AllowLegacyTLS
-	cfg.InsecureSkipTLSVerify = server.InsecureSkipTLSVerify
-	if err := cfg.Validate(); err != nil {
-		return cfg, err
+// that will be saved. If OpenGrok needs a login, it asks for one on a page and
+// returns it.
+func testConnection(out io.Writer, server, old config.SavedServer) (cfg config.Config, header string, err error) {
+	server.DefaultProject = "" // checked after the test
+	cfg, err = config.Default().ForServer(server, config.NewSaved("", server.Name))
+	if err != nil {
+		return cfg, "", err
 	}
 	httpClient, err := newHTTPClient(cfg)
 	if err != nil {
-		return cfg, err
+		return cfg, "", err
 	}
-
-	fromVariable := cfg.OpenGrokAuthHeader != ""
-	if !fromVariable {
-		cfg.OpenGrokAuthHeader, _ = loginStore(cfg, false).Load()
+	if old.Login != "" && server.SameAddress(old) {
+		cfg.OpenGrokAuthHeader, _ = login.NewNamedStore(old.Login, cfg.OpenGrokAPIBaseURL, cfg.OpenGrokWebBaseURL, false).Load()
 	}
 
 	// The startup log would bury the outcome, so it is shown only if needed.
@@ -155,17 +187,25 @@ func testConnection(server config.SavedServer) (config.Config, error) {
 
 	client := opengrok.NewClient(cfg.OpenGrokAPIBaseURL, httpClient, opengrokOptions(cfg)...)
 	resolved, err := connect(cfg, client, client)
-	loginAgain := fmt.Sprintf("run %q", loginCommand(cfg, false))
-	if client.AuthRejection() != nil && !fromVariable {
-		return cfg, fmt.Errorf("OpenGrok at %s rejected the saved login. To replace it, %s", cfg.APIAddress(), loginAgain)
+	if rejection := client.AuthRejection(); rejection != nil {
+		err = rejection
 	}
-	if client.AuthRejection() != nil {
-		return cfg, fmt.Errorf("OpenGrok at %s rejected the login in OPENGROK_MCP_API_TOKEN. "+
-			"Correct it before running setup again: repeated failures can lock the account", cfg.APIAddress())
+	if needsLogin(err) {
+		if opengrok.IsAuthRejection(err) {
+			fmt.Fprintf(out, "OpenGrok at %s rejected the saved login.\n", cfg.APIAddress())
+		} else {
+			fmt.Fprintf(out, "OpenGrok at %s requires a login.\n", cfg.APIAddress())
+		}
+		cfg.OpenGrokAuthHeader = ""
+		err = askForLogin(out, cfg, httpClient, false, func(entered string, working config.Config) error {
+			header, resolved = entered, working
+			return nil
+		})
+		return resolved, header, err
 	}
 	var problem *mcpserver.Error
 	if !errors.As(err, &problem) {
-		return resolved, err
+		return resolved, "", err
 	}
 
 	if strings.Contains(problem.Message, detailsInLog) {
@@ -173,17 +213,12 @@ func testConnection(server config.SavedServer) (config.Config, error) {
 		problem.Message = strings.Replace(problem.Message, detailsInLog, "the lines above have the details", 1)
 	}
 	suggestion := strings.TrimSuffix(problem.Suggestion, retryWithoutRestart)
-	switch problem.Code {
-	case mcpserver.CodeAuthRequired:
-		suggestion = "First " + loginAgain + ", which opens a page in the browser, with a login that may search. Then run setup again. " +
-			"Or set OPENGROK_MCP_API_TOKEN to \"Bearer <token>\" or \"Basic <user>:<password>\" " +
-			"in the environment of this command. The variable is not saved."
-	case mcpserver.CodeAPINotFound:
+	if problem.Code == mcpserver.CodeAPINotFound {
 		suggestion = "Check the address: it must be that of the OpenGrok start page, such as https://opengrok.example.com/source. " +
-			"If that is right, the address may lead to a sign-in page, and OPENGROK_MCP_API_TOKEN must be set. " +
+			"If that is right, a sign-in page of a proxy may be in front of OpenGrok. " +
 			"If the API has an address of its own, give that one, including /api/v1, and the start page with --web-base-url."
 	}
-	return cfg, errors.New(problem.Message + " " + suggestion)
+	return cfg, "", errors.New(problem.Message + " " + suggestion)
 }
 
 // inSetupTerms names the arguments of setup in a message written for a server,
@@ -193,6 +228,7 @@ func inSetupTerms(message string) string {
 		"the address in OPENGROK_MCP_BASE_URL", "the address",
 		"OPENGROK_MCP_BASE_URL", "the address",
 		"OPENGROK_MCP_WEB_BASE_URL", "--web-base-url",
+		"OPENGROK_MCP_DEFAULT_PROJECT", "--default-project",
 		"OPENGROK_MCP_CA_FILE", "--ca-file",
 		"OPENGROK_MCP_ALLOW_LEGACY_TLS=true", "--allow-legacy-tls",
 		"OPENGROK_MCP_INSECURE_SKIP_TLS_VERIFY=true", "--insecure-skip-tls-verify",
@@ -216,7 +252,7 @@ var checkedFunctions = map[string]string{
 // tool surface of the client.
 const operationNames = "In a client, the resource opengrok://capabilities explains each and names the operations that are off.\n"
 
-func report(out io.Writer, server config.SavedServer, cfg config.Config, path string) {
+func report(out io.Writer, server config.SavedServer, cfg config.Config, path string, servers []config.SavedServer) {
 	fmt.Fprintf(out, "Connected to OpenGrok at %s\n", cfg.APIAddress())
 	if len(cfg.Projects) > 0 {
 		fmt.Fprintf(out, "Projects (%d): %s\n", len(cfg.Projects), listProjects(cfg.Projects))
@@ -227,14 +263,14 @@ func report(out io.Writer, server config.SavedServer, cfg config.Config, path st
 	if len(cfg.Capabilities.Refused) > 0 {
 		if cfg.OpenGrokAuthHeader == "" {
 			fmt.Fprintf(out, "\nOpenGrok refused some requests, so these are missing or limited without a login: %s.\n"+
-				"If you have a login, run %q.\n"+operationNames, refusedFunctions(cfg), loginCommand(cfg, false))
+				"If you have a login, run \"opengrok-go-mcp login %s\".\n"+operationNames, refusedFunctions(cfg), server.Name)
 		} else {
 			fmt.Fprintf(out, "\nOpenGrok refused this login, so these are missing or limited: %s.\n"+
 				"Other functions can work even without a valid login. Check the login, and whether it has permission for these.\n"+operationNames, refusedFunctions(cfg))
 		}
 	}
 
-	fmt.Fprintf(out, "\nSaved to %s (each run replaces what was saved before):\n  address: %s\n", path, server.Address)
+	fmt.Fprintf(out, "\nSaved to %s:\n  name: %s\n  address: %s\n", path, server.Name, server.Address)
 	if server.WebAddress != "" {
 		fmt.Fprintf(out, "  web address: %s\n", server.WebAddress)
 	}
@@ -249,10 +285,17 @@ func report(out io.Writer, server config.SavedServer, cfg config.Config, path st
 		fmt.Fprintln(out, "  certificate check: OFF")
 	}
 
+	if server.Login != "" {
+		fmt.Fprintln(out, "  login: in the credential store of this computer")
+	}
+
 	fmt.Fprintln(out, "\nNext: add this server to your MCP client without OPENGROK_MCP_BASE_URL, then restart the client.\n"+
-		"A client that sets OPENGROK_MCP_BASE_URL does not use the saved settings.")
+		"A client that sets OPENGROK_MCP_BASE_URL does not use the saved settings. MCP servers that already use them notice the change.")
+	if len(servers) > 1 {
+		fmt.Fprintf(out, "Saved servers: %s. Tell your agent which one to use, by its name.\n", config.ServerNames(servers))
+	}
 	if os.Getenv("OPENGROK_MCP_API_TOKEN") != "" {
-		fmt.Fprintln(out, "The login was not saved: set OPENGROK_MCP_API_TOKEN in the configuration of each client.")
+		fmt.Fprintln(out, "OPENGROK_MCP_API_TOKEN is set here, but saved servers do not use it. It belongs to an address in OPENGROK_MCP_BASE_URL.")
 	}
 	if variable := proxyVariable(cfg.OpenGrokAPIBaseURL); variable != "" {
 		fmt.Fprintf(out, "This connection uses the proxy in %s. Clients may not pass that variable to the server: "+

@@ -216,15 +216,10 @@ func TestRejectsLoginInURL(t *testing.T) {
 			assertRejected(t, web.Validate(), "OPENGROK_MCP_WEB_BASE_URL")
 
 			tempHome(t)
-			path := save(t, SavedServer{Address: value})
-			_, err := load(t)
-			assertRejected(t, err, "the address saved in "+path)
-			save(t, SavedServer{Address: clean, WebAddress: value})
-			_, err = load(t)
-			assertRejected(t, err, "the web address saved in "+path)
-			if _, err := load(t, "--web-base-url", "https://host/source"); err != nil {
-				t.Errorf("a flag does not replace the saved web address: %v", err)
+			if _, _, _, err := PutServer(SavedServer{Name: "work", Address: clean, WebAddress: value}); err == nil {
+				t.Error("the login was saved in the settings file")
 			}
+			assertRejected(t, checkServers([]SavedServer{{Name: "work", Address: value}}), `the address of the server "work"`)
 		})
 	}
 }
@@ -259,4 +254,19 @@ func TestUsageDoesNotShowAddresses(t *testing.T) {
 			t.Errorf("err = %v, want it refused without repeating the login", err)
 		}
 	}
+}
+
+// load does what the server does at startup with an address from a variable or flag.
+func load(t *testing.T, args ...string) (Config, error) {
+	t.Helper()
+	cfg := FromEnv()
+	flags := flag.NewFlagSet("test", flag.ContinueOnError)
+	if err := cfg.RegisterFlags(flags); err != nil {
+		t.Fatal(err)
+	}
+	if err := flags.Parse(args); err != nil {
+		t.Fatal(err)
+	}
+	cfg.DropEnvReplacedBy(flags)
+	return cfg, cfg.Validate()
 }

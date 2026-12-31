@@ -11,6 +11,8 @@ contracts live here; see `docs/tool-contracts.md` for the public MCP surface.
 | `register.go` | `NewMCPServer`, surface switch |
 | `instructions.go` | Server instructions and tool titles |
 | `startup.go` | Connects before OpenGrok is checked, holds calls back until it works, and offers the login page |
+| `router.go` | Serves the servers in the settings file and adds the field `server` if there are several |
+| `runtime.go` | A complete server for one saved OpenGrok, behind the router |
 | `register_full.go` | Full-surface tool registration |
 | `register_compact.go` | Compact wrapper registration |
 | `register_gateway.go` | Gateway registry and registration |

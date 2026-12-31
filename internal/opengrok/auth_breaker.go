@@ -3,11 +3,14 @@
 package opengrok
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
+	"path"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -74,9 +77,9 @@ func (c *Client) installAuthBreaker() {
 	httpClient.Transport = c.breaker
 	checkRedirect := httpClient.CheckRedirect
 	httpClient.CheckRedirect = func(req *http.Request, via []*http.Request) error {
-		// net/http drops the login for another host, but not for the same one
-		// without encryption.
-		if via[0].URL.Scheme == "https" && req.URL.Scheme == "http" {
+		// net/http drops the login only for another domain. A subdomain, another
+		// port or another path can belong to another server.
+		if !below(req.URL, c.baseURL) && !below(req.URL, c.webBaseURL) {
 			req.Header.Del("Authorization")
 		}
 		if checkRedirect != nil {
@@ -88,6 +91,23 @@ func (c *Client) installAuthBreaker() {
 		return nil
 	}
 	c.httpClient = &httpClient
+}
+
+// below reports whether target is base or an address under it. It can have https
+// instead of http, which is what many servers redirect to.
+func below(target *url.URL, base string) bool {
+	parsed, err := url.Parse(base)
+	if err != nil || parsed.Host == "" || !strings.EqualFold(parsed.Hostname(), target.Hostname()) {
+		return false
+	}
+	port := func(u *url.URL) string {
+		return cmp.Or(u.Port(), map[string]string{"http": "80", "https": "443"}[strings.ToLower(u.Scheme)])
+	}
+	same := strings.EqualFold(parsed.Scheme, target.Scheme) && port(parsed) == port(target)
+	encrypted := strings.EqualFold(parsed.Scheme, "http") && port(parsed) == "80" && strings.EqualFold(target.Scheme, "https") && port(target) == "443"
+	root := strings.TrimRight(path.Clean("/"+parsed.Path), "/")
+	where := path.Clean("/" + target.Path)
+	return (same || encrypted) && (where == root || strings.HasPrefix(where, root+"/"))
 }
 
 // authBreaker is an http.RoundTripper that stops all traffic after the first

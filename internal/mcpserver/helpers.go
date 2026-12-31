@@ -245,7 +245,7 @@ func (s *Service) nextCursor(state cursor.State, totalHits int, windowExhausted 
 		return nil, nil
 	}
 
-	value, err := cursor.Encode(state)
+	value, err := cursor.Encode(s.cursorScope, state)
 	if err != nil {
 		return nil, err
 	}

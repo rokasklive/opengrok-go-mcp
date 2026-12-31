@@ -16,8 +16,8 @@ name. Any other value is reported as a wrong setting; see
 ## Settings File
 
 `opengrok-go-mcp setup <address>` tests the connection, lists the projects and saves the
-settings in one file that the server reads in every MCP client. It is optional, asks no
-questions, and saves nothing if the test fails.
+settings in one file that the server reads in every MCP client. It is optional, asks only for a
+login if OpenGrok requires one, and saves nothing if the test fails.
 
 ```bash
 opengrok-go-mcp setup https://opengrok.example.com/source --default-project platform
@@ -25,14 +25,17 @@ opengrok-go-mcp setup https://opengrok.example.com/source --default-project plat
 
 | Flag | Saves |
 |---|---|
+| `--name` | Short name of the server, such as `work`: 1 to 32 characters of `a-z`, `0-9` and `-`. Needed for [several servers](#several-servers) |
 | `--default-project` | Project used when tool calls omit `project`. It must exist in OpenGrok |
 | `--web-base-url` | Address of the web UI, only if it differs from the API's. `<address>` must then be the full API address |
 | `--ca-file` | PEM file as in `OPENGROK_MCP_CA_FILE` |
 | `--allow-legacy-tls` | As `OPENGROK_MCP_ALLOW_LEGACY_TLS=true` |
 | `--insecure-skip-tls-verify` | As `OPENGROK_MCP_INSECURE_SKIP_TLS_VERIFY=true`. Last resort |
 
-Each run replaces everything that was saved. To check the connection, `setup` uses only its
-arguments and `OPENGROK_MCP_API_TOKEN` or the saved login; it ignores the other `OPENGROK_MCP_*` variables, which
+A run with the name of a saved server replaces its settings. Without `--name`, it replaces the only server, or saves the first
+one as `default`. MCP servers that already use the file notice the change with the next call.
+
+To check the connection, `setup` uses only its arguments and the saved login. It ignores `OPENGROK_MCP_*` variables, which
 a client may not have. If the connection uses a proxy from `HTTPS_PROXY` or `HTTP_PROXY`,
 `setup` says so: set that variable in each client too, because clients may not pass it on.
 
@@ -40,48 +43,76 @@ If OpenGrok refuses the login only for some functions, such as file lists, `setu
 connection. The login can lack a permission or be wrong: some servers allow searches without a valid login.
 Without a login, `setup` names what needs one. In a client, `opengrok://capabilities` names the operations.
 
-**This file never contains a login.** If OpenGrok requires one, run `opengrok-go-mcp login <address>` before
-`setup` (see [Login Page](#login-page)), or set `OPENGROK_MCP_API_TOKEN` in the environment of `setup` and in the
-configuration of each client. An address that contains an
+**This file never contains a login.** If OpenGrok requires one, `setup` opens the [login page](#login-page) in the browser and
+saves the login in the credential store of the system. The file only has a random name for it. An address that contains an
 `@` is refused, because it may contain a login.
 
 **Location:** `.config/opengrok-go-mcp/config.json` in the home directory, on macOS, Linux and
 Windows. `XDG_CONFIG_HOME` is not used, because MCP clients do not pass it to servers.
 
-**Format:** JSON. `servers` is a list, but only its first entry is used.
+**Format:** JSON.
 
 ```json
 {
   "servers": [
     {
-      "name": "default",
+      "id": "M2QK7XTB5WZ3C6YJ4RLNHDPFVA",
+      "name": "work",
       "address": "https://opengrok.example.com/source",
       "web_address": "https://web.example.com/source",
       "default_project": "platform",
       "ca_file": "/etc/ssl/company.pem",
       "allow_legacy_tls": true,
-      "insecure_skip_tls_verify": true
+      "insecure_skip_tls_verify": true,
+      "login": "J7Q2V5RYKXN4ZB6TWCM3HDLPGF",
+      "http_login": "T4BX9KQM2WRZ7NYC5VJ6HDLPGA"
     }
   ]
 }
 ```
 
-Only `address` is required.
+Only `name` and `address` are required. `id` ties logins and cursors to the server, so keep it when you change the name.
+`login` and `http_login` are the names of logins in the credential store, not logins.
 
 **Precedence:**
 
-1. If `OPENGROK_MCP_BASE_URL` or `--base-url` is set, the file is not read at all. Its other
-   settings belong to its own address.
-2. Otherwise the address comes from the file, and any other variable or flag overrides the
-   saved setting of the same meaning.
+1. If `OPENGROK_MCP_BASE_URL` or `--base-url` is set, there is only that server, and the file is not read.
+2. Otherwise the servers come from the file. Settings that belong to one address then come only from there: login, web
+   address, projects, default project, probe file and TLS. The variables and flags for them, such as
+   `OPENGROK_MCP_API_TOKEN` or `--default-project`, are ignored with a warning in the log, so a login cannot reach a server it was not meant for. All
+   others, such as `OPENGROK_MCP_TOOL_SURFACE`, count for every server.
 
-A file that is needed but cannot be used is reported as a wrong setting.
+If the file cannot be used, each call returns `CONFIG_INVALID` with the reason. After a correction the next call works,
+without a restart.
+
+### Several Servers
+
+Give each server a name:
+
+```bash
+opengrok-go-mcp setup https://opengrok.example.com/source --name work
+opengrok-go-mcp setup https://grok.example.org/source --name oss
+```
+
+Then tell your agent which one to use, such as "look in work". Only you know what a name stands for, so put that in the
+instructions of your agent if it should choose by itself. With several servers:
+
+- Every tool that calls OpenGrok needs the field `server`. There is no default, because an answer from the wrong server looks right.
+- One call uses one server.
+- Each has its own login, project list, cache and checks. If one cannot be reached, the others still work.
+- At most 10 servers can be saved.
+- To remove one, delete its entry from the file. Run `opengrok-go-mcp login <name> --remove` before that to delete its login too.
+
+An MCP server that has had several keeps asking for `server` until it is restarted, also if only one is left.
+A client that does not update its list of tools must be reconnected after the second server is saved.
+
+In a container, use one MCP server for each OpenGrok, with `OPENGROK_MCP_BASE_URL`.
 
 ## Required
 
 | Variable | Default | Description |
 |---|---|---|
-| `OPENGROK_MCP_BASE_URL` | *(required, unless saved in the [settings file](#settings-file))* | Address of the OpenGrok start page, such as `https://host/source`. `/api/v1` is added if missing, and a query or fragment is dropped. Used exactly as given when `OPENGROK_MCP_WEB_BASE_URL` is set, so it must then be the full API address. Must not contain a login: a value with `@` is refused. Use `OPENGROK_MCP_API_TOKEN`, and write a literal `@` in a path as `%40` |
+| `OPENGROK_MCP_BASE_URL` | *(required, unless a server is saved in the [settings file](#settings-file))* | Address of the OpenGrok start page, such as `https://host/source`. `/api/v1` is added if missing, and a query or fragment is dropped. Used exactly as given when `OPENGROK_MCP_WEB_BASE_URL` is set, so it must then be the full API address. Must not contain a login: a value with `@` is refused. Use `OPENGROK_MCP_API_TOKEN`, and write a literal `@` in a path as `%40` |
 
 ## Optional Project And Discovery
 
@@ -134,43 +165,47 @@ ones, or 15 minutes after a tool call last gave it out. If OpenGrok later reject
 
 **Saved logins.** With "Remember", the login is saved in the credential store of the system: Keychain on macOS,
 Credential Manager on Windows, and Secret Service (such as GNOME Keyring) on Linux. Without one, the login works until the
-server stops; it is never written to a file. Other programs that run as the same user may be able to read it. A saved
-login is only sent to the OpenGrok address it was entered for.
+server stops; it is never written to a file. Other programs that run as the same user may be able to read it.
+
+**Where a login is sent.** Only to the API and web address of the server it was entered for, and what is below them. If OpenGrok
+redirects to another host, port or path, the request goes there without the login. The same address with `https://` instead of `http://` is allowed.
+A login belongs to one saved server and its address: a new name keeps it, a new address needs a new login.
 
 The command `login` does the same without a tool call, and always saves:
 
 ```bash
-opengrok-go-mcp login https://opengrok.example.com/source
+opengrok-go-mcp login work
 ```
+
+Give the name of a saved server, or the address in `OPENGROK_MCP_BASE_URL` of an MCP server. If a saved server has that address, both use the login.
+With one saved server, the name can be left out.
 
 | Flag | Effect |
 |---|---|
-| `--remove` | Deletes the saved login. Running servers keep it until they are restarted |
+| `--remove` | Deletes the saved login. Saved servers stop using it with the next call; servers with `OPENGROK_MCP_BASE_URL` keep it until they are restarted |
 | `--http` | Saves or deletes the login for [HTTP mode](#login-page-in-http-mode) |
 | `--web-base-url`, `--ca-file`, `--allow-legacy-tls`, `--insecure-skip-tls-verify` | As for [`setup`](#settings-file) |
 
-Without an address, it is the one from `OPENGROK_MCP_BASE_URL` or from `setup`.
-
 **Containers and remote computers.** The page works only in a browser on the computer where the server runs. If the
-server runs elsewhere, set `OPENGROK_MCP_API_TOKEN`.
+server runs elsewhere, set `OPENGROK_MCP_BASE_URL` and `OPENGROK_MCP_API_TOKEN`.
 
 **Servers that allow searches without a login.** Tool calls do not offer the page there. If a login shows more
 projects or functions, use the command `login` and restart the MCP server. `opengrok://capabilities` says what OpenGrok refused.
 
 **Without an installed binary**, put `go run github.com/rokasklive/opengrok-go-mcp/cmd/opengrok-go-mcp@<version>` in place of `opengrok-go-mcp`.
 
-**Precedence.** `OPENGROK_MCP_API_TOKEN` turns the page and saved logins off.
+**Precedence.** With `OPENGROK_MCP_BASE_URL`, `OPENGROK_MCP_API_TOKEN` turns the page and saved logins off. For saved servers it is ignored.
 
 ### Login Page In HTTP Mode
 
-A server in HTTP mode has one login. **Everyone who can reach the server searches and reads OpenGrok with it**, because
+A server in HTTP mode has one login for each OpenGrok. **Everyone who can reach the server searches and reads OpenGrok with it**, because
 HTTP mode does not identify its users. The page and the error say so. A login saved for stdio is not used:
 it must be entered on the page of the HTTP server, or with `opengrok-go-mcp login --http`.
 
 | `OPENGROK_MCP_LISTEN` | Page |
 |---|---|
 | Only this computer (default) | On this computer, on a port of its own. A proxy in front of `/mcp` does not publish it |
-| Other computers too | Off. Run `opengrok-go-mcp login --http <address>` on the computer of the server, or turn the page on |
+| Other computers too | Off. Run `opengrok-go-mcp login --http <name or address>` on the computer of the server, or turn the page on |
 
 `OPENGROK_MCP_LOGIN_PAGE_URL` turns the page on for other computers, below `/login/` on the port of the MCP
 endpoint. Use an `https://` address of a proxy: with `http://`, others on the network can read the login, and the page
@@ -212,7 +247,7 @@ A server with both problems needs both settings. They apply to every request to 
 the API, raw files and project discovery.
 
 Plain `http://` addresses work too. The server logs a warning if a login is then sent
-unencrypted. If an `https://` address redirects to `http://`, the login is not sent there.
+unencrypted. A login is never sent on [after a redirect](#login-page) to another address, such as from `https://` to `http://`.
 
 ## Context Expansion
 
@@ -268,6 +303,9 @@ in the background for at most `--read-timeout` (10 seconds).
 |---|---|---|
 | Missing or wrong setting | Stays connected; every tool returns `CONFIG_INVALID` until you correct the setting and restart | Exits with the reason in the log |
 | OpenGrok unreachable, wrong path, or login required | Stays connected; tools return the reason, and each call checks again | Same as stdio |
+
+This table is for `OPENGROK_MCP_BASE_URL`. With [saved servers](#settings-file), a missing or wrong setting of a server only affects calls to it, and
+no restart is needed after a correction. Without any server, HTTP mode exits.
 
 HTTP mode exits on a wrong setting because whoever starts the process sees it stop,
 while a stdio client usually hides the log. The exception is an

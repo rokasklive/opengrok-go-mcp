@@ -25,9 +25,25 @@ func serveStdio(server *mcp.Server) error {
 	return server.Run(context.Background(), &mcp.StdioTransport{})
 }
 
+// serverParts is what a server needs for one OpenGrok.
+type serverParts struct {
+	backend mcpserver.Backend
+	connect mcpserver.ConnectFunc
+	login   *userLogin // nil if a variable has the login
+}
+
 // newServer returns a server that checks OpenGrok in the background, and the
 // login that the user can change while it runs, or nil if a variable sets it.
 func newServer(cfg config.Config, httpClient *http.Client) (*mcp.Server, *userLogin) {
+	parts := newServerParts(cfg, httpClient)
+	var login mcpserver.Login // stays nil without parts.login, which a typed nil would not
+	if parts.login != nil {
+		login = parts.login
+	}
+	return mcpserver.NewStartingMCPServer(cfg, parts.backend, version, parts.connect, login), parts.login
+}
+
+func newServerParts(cfg config.Config, httpClient *http.Client) serverParts {
 	client := opengrok.NewClient(cfg.OpenGrokAPIBaseURL, httpClient, opengrokOptions(cfg)...)
 
 	var backend mcpserver.Backend = client
@@ -40,30 +56,25 @@ func newServer(cfg config.Config, httpClient *http.Client) (*mcp.Server, *userLo
 		cacheStats = fmt.Sprintf(" enabled ttl=%s max_size=%d", cfg.CacheTTL, cfg.CacheMaxSize)
 	}
 
+	parts := serverParts{backend: backend}
 	check := func() (config.Config, error) { return connect(cfg, client, backend) }
-	var entered *userLogin
-	var login mcpserver.Login // stays nil without entered, which a typed nil would not
 	if cfg.OpenGrokAuthHeader == "" {
-		entered = newUserLogin(cfg, httpClient, client, clearCache)
-		check = func() (config.Config, error) { return entered.connect(backend) }
-		login = entered
+		parts.login = newUserLogin(cfg, httpClient, client, clearCache)
+		check = func() (config.Config, error) { return parts.login.connect(backend) }
 	}
-
-	server := mcpserver.NewStartingMCPServer(cfg, backend, version, func() (config.Config, error) {
+	parts.connect = func() (config.Config, error) {
 		resolved, err := check()
+		if err != nil && cfg.Saved != nil {
+			err = inSavedTerms(cfg.Saved, err)
+		}
 		if err != nil {
 			log.Printf("opengrok-go-mcp: %v; the next tool call tries again", err)
-			var problem *mcpserver.Error
-			if cfg.SettingsFile != "" && errors.As(err, &problem) {
-				problem.Suggestion += fmt.Sprintf(" The address, and settings that no variable or flag sets, come from %s. "+
-					"To change them, the user can run \"opengrok-go-mcp setup <address>\" again.", cfg.SettingsFile)
-			}
 			return resolved, err
 		}
 		logStartupDiagnostics(resolved, cacheStats)
 		return resolved, nil
-	}, login)
-	return server, entered
+	}
+	return parts
 }
 
 // newInvalidConfigServer returns a server whose tools all report cause.
@@ -74,12 +85,7 @@ func newInvalidConfigServer(cfg config.Config, cause error) *mcp.Server {
 		cfg.ToolSurface = config.ToolSurfaceCompact // the invalid setting may be this one
 	}
 	return mcpserver.NewStartingMCPServer(cfg, nil, version, func() (config.Config, error) {
-		problem := configProblem(cause)
-		if cfg.SettingsFile != "" { // the cause names the file
-			problem.Suggestion = strings.Replace(problem.Suggestion, "in the MCP client's configuration",
-				"in the settings file, by running \"opengrok-go-mcp setup <address>\" again, or in the MCP client's configuration if it is set there", 1)
-		}
-		return cfg, problem
+		return cfg, configProblem(cause)
 	}, nil)
 }
 
