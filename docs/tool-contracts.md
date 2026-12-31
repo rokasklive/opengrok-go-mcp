@@ -97,7 +97,7 @@ too many values from lists in braces, fails with `INVALID_PATH_EXCLUDE`.
 **`start_line`** and **`end_line`** (integers) read exactly these lines of a file, both included,
 with `opengrok_read` `operation=file`, `read_file`, `get_file_context` and `file.read`.
 Either can be left out: the range then starts at line 1, or ends with the file. A range of more than 500
-lines has `truncated: true` and `next_cursor`, which stops at `end_line`. An `end_line` after the end of the file
+lines has `truncated: true` and `next_cursor`, which stops at `end_line`. With `cursor`, `start_line` is ignored. An `end_line` after the end of the file
 is lowered to it. A `start_line` after it, a range that ends before it starts, a
 negative value, and a range together with `line_number` fail with `INVALID_LINE_RANGE`.
 
@@ -161,7 +161,7 @@ gateway) lists the commits that changed a file or directory, or the whole projec
 `date`, `author`, `message` and `url`. `url` shows what the commit changed in the file, compared
 to the commit before it, or for the first commit the file itself. OpenGrok has no web page for a
 whole commit, so commits of a directory or a project have no `url`: list the history of one of the files
-to get one. A page has 10 commits by default and 100 at most; pass
+to get one. It is also missing if OpenGrok does not return the current file within 5 seconds, for example because it was deleted. A page has 10 commits by default and 100 at most; pass
 `next_cursor` for more. Here `total_hits` counts commits. Messages are cut at 500
 characters with `COMMIT_MESSAGES_SHORTENED`. The email addresses of authors are
 removed, also from trailers such as `Co-Authored-By`; others in a message stay. `NO_HISTORY` means that OpenGrok has none for this path. The
@@ -173,7 +173,7 @@ results and file resources. They are the line numbers of the file, on later page
 restores the text exactly. File reads leave the numbers out with `line_numbers=false`.
 File reads return `display_url` and `raw_url` only if links are on.
 
-**`search_and_read`** returns no line twice. If the lines around several matches in a file overlap,
+**`search_and_read`** returns no line twice in one response. If the lines around several matches in a file overlap,
 the first of these results has all of them in `content`. The others have an empty
 `content`, the same `start_line` and `end_line`, and `same_content_as_line`, the `line_number` of
 the result that has the lines. Each match is still one result, with its own `line_number` and
@@ -340,7 +340,7 @@ Concrete error conditions that must fail with a clear message:
   `MISSING_REQUIRED_FIELD`, `INVALID_FIELD_TYPE`, or `UNKNOWN_FIELD` with a
   `suggestion`, on every surface. Gateway payloads are checked like the arguments of a tool. If an unknown
   field has a known equivalent, the message starts with it, as in `Use page_size instead of limit.`, or
-  with the operation that accepts it. Such names are not accepted as aliases. Errors must not leak a raw JSON Schema `oneOf` failure to agents.
+  with the operations that accept it, as in `Only operation=context accepts line_number.` Such names are not accepted as aliases. Errors must not leak a raw JSON Schema `oneOf` failure to agents.
   When a call both omits a required field and passes unrecognized ones,
   `MISSING_REQUIRED_FIELD` also names the unrecognized fields (message plus
   `details.unknown_fields`) so the agent corrects both causes in one round trip.

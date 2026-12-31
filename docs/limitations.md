@@ -323,7 +323,8 @@ change before a stable release.
   the whole commit. The history of a file links to that, compared to the commit before it in this
   history. For a file that was renamed, the link can fail, because the older version has another path.
   Links in commit searches show the file as the commit left it, and fail if the commit deleted it.
-  To tell a file from a directory, a history request for a path also reads its content.
+  To tell a file from a directory, a history request for a path also reads its content,
+  for at most 5 seconds. Without it, as for a deleted file, the commits have no links.
 - **A page can hold fewer results than `page_size` suggests is available.**
   OpenGrok pages by file while `page_size` caps returned *lines*, so a
   line-dense file spans several pages. The surplus is not lost — `next_cursor`

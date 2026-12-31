@@ -177,10 +177,14 @@ func gatewayCall[In, Out any](call func(context.Context, In) (Out, error)) func(
 			raw = json.RawMessage("{}")
 		}
 		var args map[string]json.RawMessage
-		if err := json.Unmarshal(raw, &args); err != nil {
-			return nil, fmt.Errorf("decode payload: %w", err)
+		var body ToolErrorBody
+		invalid := json.Unmarshal(raw, &args) != nil
+		if invalid {
+			body = invalidFieldTypeBody("payload", "object", jsonTypeName(raw))
+		} else {
+			body, invalid = op.validate("", args, nil)
 		}
-		if body, invalid := op.validate("", args, nil); invalid {
+		if invalid {
 			return nil, &Error{Code: body.ErrorCode, Message: body.Message, Suggestion: body.Suggestion}
 		}
 		var input In

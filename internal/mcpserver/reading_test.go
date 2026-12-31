@@ -10,6 +10,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -227,6 +229,21 @@ func TestCommitLinks(t *testing.T) {
 	}
 }
 
+// The read that tells a file from a directory is optional.
+func TestHistoryDoesNotWaitForLinks(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		backend := &fakeBackend{fileBlock: true, history: []opengrok.HistoryEntry{{Revision: "a"}}}
+		start := time.Now()
+		output, err := NewService(testConfig(), backend).GetFileHistory(context.Background(), FileHistoryInput{FilePath: "a.go"})
+		if err != nil || len(output.Commits) != 1 || output.Commits[0].URL != "" {
+			t.Errorf("output = %+v, %v", output, err)
+		}
+		if elapsed := time.Since(start); elapsed > annotationTimeout {
+			t.Errorf("took %s, want at most %s", elapsed, annotationTimeout)
+		}
+	})
+}
+
 func TestSymbolSearchesFilterPaths(t *testing.T) {
 	const filter = `"src/" -*test*`
 	backend := &fakeBackend{
@@ -346,19 +363,21 @@ func TestErrorsStartWithTheRightField(t *testing.T) {
 		call    call
 		want    string
 	}{
-		"limit":              {config.ToolSurfaceCompact, call{"opengrok_search", map[string]any{"operation": "code", "query": "x", "limit": 3}}, "Use page_size instead of limit."},
-		"limit, full":        {config.ToolSurfaceFull, call{"search_code", map[string]any{"query": "x", "limit": 3}}, "Use page_size instead of limit."},
-		"limit, gateway":     {config.ToolSurfaceGateway, gateway("search.code", map[string]any{"query": "x", "limit": 3}), "Use page_size instead of limit."},
-		"search path":        {config.ToolSurfaceCompact, call{"opengrok_search", map[string]any{"operation": "code", "query": "x", "path": "src"}}, "Use path_prefix instead of path."},
-		"search path, full":  {config.ToolSurfaceFull, call{"search_code", map[string]any{"query": "x", "path": "src"}}, "Use path_prefix instead of path."},
-		"read path":          {config.ToolSurfaceCompact, call{"opengrok_read", map[string]any{"operation": "file", "path": "a.go"}}, "Use file_path instead of path."},
-		"read path, full":    {config.ToolSurfaceFull, call{"read_file", map[string]any{"path": "a.go"}}, "Use file_path instead of path."},
-		"read path, gateway": {config.ToolSurfaceGateway, gateway("file.read", map[string]any{"path": "a.go"}), "Use file_path instead of path."},
-		"offset and limit":   {config.ToolSurfaceCompact, call{"opengrok_read", map[string]any{"operation": "file", "file_path": "a.go", "offset": 1, "limit": 5}}, "Use start_line and end_line, which are both line numbers, to read a part of a file. Unknown"},
-		"offset, full":       {config.ToolSurfaceFull, call{"read_file", map[string]any{"file_path": "a.go", "offset": 1}}, "Use start_line and end_line"},
-		"line_number":        {config.ToolSurfaceCompact, call{"opengrok_read", map[string]any{"operation": "file", "file_path": "a.go", "line_number": 5}}, "Use operation=context for line_number."},
-		"start_line":         {config.ToolSurfaceCompact, call{"opengrok_read", map[string]any{"operation": "context", "file_path": "a.go", "line_number": 5, "start_line": 5}}, "Use operation=file for start_line."},
-		"no equivalent":      {config.ToolSurfaceFull, call{"search_code", map[string]any{"query": "x", "frobnicate": 3}}, `Unknown field "frobnicate".`},
+		"limit":                      {config.ToolSurfaceCompact, call{"opengrok_search", map[string]any{"operation": "code", "query": "x", "limit": 3}}, "Use page_size instead of limit."},
+		"limit, full":                {config.ToolSurfaceFull, call{"search_code", map[string]any{"query": "x", "limit": 3}}, "Use page_size instead of limit."},
+		"limit, gateway":             {config.ToolSurfaceGateway, gateway("search.code", map[string]any{"query": "x", "limit": 3}), "Use page_size instead of limit."},
+		"search path":                {config.ToolSurfaceCompact, call{"opengrok_search", map[string]any{"operation": "code", "query": "x", "path": "src"}}, "Use path_prefix instead of path."},
+		"search path, full":          {config.ToolSurfaceFull, call{"search_code", map[string]any{"query": "x", "path": "src"}}, "Use path_prefix instead of path."},
+		"read path":                  {config.ToolSurfaceCompact, call{"opengrok_read", map[string]any{"operation": "file", "path": "a.go"}}, "Use file_path instead of path."},
+		"read path, full":            {config.ToolSurfaceFull, call{"read_file", map[string]any{"path": "a.go"}}, "Use file_path instead of path."},
+		"read path, gateway":         {config.ToolSurfaceGateway, gateway("file.read", map[string]any{"path": "a.go"}), "Use file_path instead of path."},
+		"offset and limit":           {config.ToolSurfaceCompact, call{"opengrok_read", map[string]any{"operation": "file", "file_path": "a.go", "offset": 1, "limit": 5}}, "Use start_line and end_line, which are both line numbers, to read a part of a file. Unknown"},
+		"offset, full":               {config.ToolSurfaceFull, call{"read_file", map[string]any{"file_path": "a.go", "offset": 1}}, "Use start_line and end_line"},
+		"line_number":                {config.ToolSurfaceCompact, call{"opengrok_read", map[string]any{"operation": "file", "file_path": "a.go", "line_number": 5}}, "Only operation=context accepts line_number."},
+		"start_line":                 {config.ToolSurfaceCompact, call{"opengrok_read", map[string]any{"operation": "context", "file_path": "a.go", "line_number": 5, "start_line": 5}}, "Only operation=file accepts start_line."},
+		"option of other operations": {config.ToolSurfaceCompact, call{"opengrok_symbols", map[string]any{"operation": "find", "symbol": "x", "expand_context": true}}, "Only operation=cross_project or operation=definitions"},
+		"payload as a string":        {config.ToolSurfaceGateway, call{"opengrok_call", map[string]any{"operation": "file.read", "payload": `{"file_path":"a.go"}`}}, `Invalid type for field "payload": got string, want object.`},
+		"no equivalent":              {config.ToolSurfaceFull, call{"search_code", map[string]any{"query": "x", "frobnicate": 3}}, `Unknown field "frobnicate".`},
 	}
 	for name, tt := range tests {
 		t.Run(name, func(t *testing.T) {

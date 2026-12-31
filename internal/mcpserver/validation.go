@@ -466,7 +466,7 @@ func (op operationValidation) fixes(operation string, unknownFields []string, ot
 			}
 			sort.Strings(accepting)
 			if len(accepting) > 0 {
-				fix = fmt.Sprintf("Use %s for %s.", strings.Join(accepting, " or "), field)
+				fix = fmt.Sprintf("Only %s accepts %s.", strings.Join(accepting, " or "), field)
 			}
 		}
 		if fix != "" && !slices.Contains(fixes, fix) {
