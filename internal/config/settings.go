@@ -98,8 +98,16 @@ func (c *Config) ApplySettingsFile() error {
 	server := file.Servers[0]
 	c.SettingsFile = path
 	c.OpenGrokAPIBaseURL = server.Address
-	// Cutting the query could hide the @ of a login that Validate refuses.
-	if server.WebAddress == "" && !strings.Contains(server.Address, "@") {
+	// Validate would name the variables, and cutting the query could hide the @.
+	if err := rejectLogin("the address saved in "+path, server.Address); err != nil {
+		return err
+	}
+	if c.OpenGrokWebBaseURL == "" {
+		if err := rejectLogin("the web address saved in "+path, server.WebAddress); err != nil {
+			return err
+		}
+	}
+	if server.WebAddress == "" {
 		_, c.OpenGrokAPIBaseURL = splitBaseURL(strings.TrimSpace(server.Address))
 	}
 	if c.OpenGrokWebBaseURL == "" {

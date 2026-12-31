@@ -56,10 +56,10 @@ If OpenGrok requires a login, set OPENGROK_MCP_API_TOKEN to "Bearer <token>" or
 		return err
 	}
 	server.Name = "default"
-	if server.Address, err = cleanAddress(address); err != nil {
+	if server.Address, err = cleanAddress("the address", address); err != nil {
 		return err
 	}
-	if server.WebAddress, err = cleanAddress(server.WebAddress); err != nil {
+	if server.WebAddress, err = cleanAddress("--web-base-url", server.WebAddress); err != nil {
 		return err
 	}
 	if server.CAFile != "" {
@@ -112,10 +112,10 @@ func parseSetupArgs(flags *flag.FlagSet, args []string) (string, error) {
 
 // cleanAddress keeps credentials out of the file. It looks for the @ before it
 // cuts the query, because a password can contain a ? or #.
-func cleanAddress(address string) (string, error) {
+func cleanAddress(name, address string) (string, error) {
 	if strings.Contains(address, "@") {
-		return "", errors.New("nothing was saved: the address contains an @, so it may contain a login. " +
-			"Give only the address of the start page, and the login in OPENGROK_MCP_API_TOKEN")
+		return "", fmt.Errorf("nothing was saved: %s contains an @, so it may contain a login. "+
+			"Give it without the login, and set the variable OPENGROK_MCP_API_TOKEN to \"Basic <user>:<password>\"", name)
 	}
 	if end := strings.IndexAny(address, "?#"); end >= 0 {
 		address = address[:end]

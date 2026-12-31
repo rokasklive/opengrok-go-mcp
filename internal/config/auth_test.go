@@ -194,7 +194,7 @@ func TestRejectsLoginInURL(t *testing.T) {
 		if err == nil {
 			t.Fatal("error = nil, want login in URL rejected")
 		}
-		for _, want := range []string{variable, "OPENGROK_MCP_API_TOKEN", "both the API and the web address", "%40"} {
+		for _, want := range []string{variable, "OPENGROK_MCP_API_TOKEN", "both the API and the web address", "%40", "without percent-encoding"} {
 			if !strings.Contains(err.Error(), want) {
 				t.Errorf("error = %q, want it to name %s", err, want)
 			}
@@ -216,11 +216,14 @@ func TestRejectsLoginInURL(t *testing.T) {
 			assertRejected(t, web.Validate(), "OPENGROK_MCP_WEB_BASE_URL")
 
 			tempHome(t)
-			for _, saved := range []SavedServer{{Address: value}, {Address: clean, WebAddress: value}} {
-				save(t, saved)
-				if _, err := load(t); err == nil || strings.Contains(err.Error(), "hunter2") || !strings.Contains(err.Error(), "OPENGROK_MCP_API_TOKEN") {
-					t.Errorf("error for the settings file = %v, want the login refused without repeating it", err)
-				}
+			path := save(t, SavedServer{Address: value})
+			_, err := load(t)
+			assertRejected(t, err, "the address saved in "+path)
+			save(t, SavedServer{Address: clean, WebAddress: value})
+			_, err = load(t)
+			assertRejected(t, err, "the web address saved in "+path)
+			if _, err := load(t, "--web-base-url", "https://host/source"); err != nil {
+				t.Errorf("a flag does not replace the saved web address: %v", err)
 			}
 		})
 	}

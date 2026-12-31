@@ -61,18 +61,21 @@ func ParseAuthToken(raw string) (string, error) {
 // It looks for "@" instead of parsed user info because a password with a
 // reserved character makes url.Parse fail or read the login as a path.
 func rejectURLLogin(c *Config) error {
-	for _, setting := range []struct{ name, value string }{
-		{"OPENGROK_MCP_BASE_URL (--base-url)", c.OpenGrokAPIBaseURL},
-		{"OPENGROK_MCP_WEB_BASE_URL (--web-base-url)", c.OpenGrokWebBaseURL},
-	} {
-		if strings.Contains(setting.value, "@") {
-			return fmt.Errorf(
-				`%s must not contain "@". Move a login to OPENGROK_MCP_API_TOKEN, as "Basic <user>:<password>", which is sent to both the API and the web address. Write an "@" in a path as %%40`,
-				setting.name,
-			)
-		}
+	if err := rejectLogin("OPENGROK_MCP_BASE_URL (--base-url)", c.OpenGrokAPIBaseURL); err != nil {
+		return err
 	}
-	return nil
+	return rejectLogin("OPENGROK_MCP_WEB_BASE_URL (--web-base-url)", c.OpenGrokWebBaseURL)
+}
+
+func rejectLogin(name, address string) error {
+	if !strings.Contains(address, "@") {
+		return nil
+	}
+	return fmt.Errorf(
+		`%s must not contain "@". Move a login to the variable OPENGROK_MCP_API_TOKEN, as "Basic <user>:<password>" and without percent-encoding; `+
+			`it is sent to both the API and the web address. Write an "@" in a path as %%40`,
+		name,
+	)
 }
 
 func applyAuthFromEnv(cfg *Config) error {
