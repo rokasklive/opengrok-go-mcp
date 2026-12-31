@@ -280,6 +280,7 @@ func resolveProjectAllowlist(
 	}
 
 	cfg.Projects = scraped
+	cfg.Capabilities.LoginRefused = nil // nothing is missing
 	cfg.ProjectSource = config.ProjectSourceScraped
 	logf(
 		"startup config: project source=%s count=%d (web-UI discovery; best-effort project list)",
@@ -336,7 +337,7 @@ func (p *probeLog) failed(name string, err error, anyAuthedProbeSucceeded bool) 
 
 func refused(err error) bool {
 	var status *opengrok.StatusError
-	return errors.As(err, &status) && (status.Code == http.StatusUnauthorized || status.Code == http.StatusForbidden)
+	return opengrok.IsAuthRejection(err) || errors.As(err, &status) && (status.Code == http.StatusUnauthorized || status.Code == http.StatusForbidden)
 }
 
 func detectCapabilities(

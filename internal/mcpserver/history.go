@@ -150,7 +150,7 @@ func (s *Service) GetFileHistory(ctx context.Context, input FileHistoryInput) (F
 	case withoutFiles && !isFile:
 		warnings.add(warnCommitFilesOmitted, "The commits have no files, because they changed too many. "+moreCommitFiles+" A smaller page_size can help too.")
 	case filesCut > 0:
-		warnings.add(warnCommitFilesOmitted, fmt.Sprintf("%d of the commits on this page changed more than %d files: files has the first ones, files_total their number. ", filesCut, maxCommitFiles)+moreCommitFiles)
+		warnings.add(warnCommitFilesOmitted, fmt.Sprintf("%d of the commits on this page changed more than %d files: files has the first ones, and files_total says how many there are. ", filesCut, maxCommitFiles)+moreCommitFiles)
 	}
 	return FileHistoryOutput{
 		Project:       project,

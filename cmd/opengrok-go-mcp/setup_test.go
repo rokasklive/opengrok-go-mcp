@@ -264,6 +264,15 @@ func TestSetupSaysWhatTheLoginMayNotDo(t *testing.T) {
 			w.WriteHeader(http.StatusUnauthorized)
 			return
 		}
+		if strings.HasSuffix(r.URL.Path, "/file/defs") || strings.HasSuffix(r.URL.Path, "/history") {
+			w.Header().Set("WWW-Authenticate", `Basic realm="files"`) // the client then stops asking
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		if strings.HasSuffix(r.URL.Path, "/search") {
+			_, _ = fmt.Fprint(w, `{"resultCount":1,"startDocument":0,"endDocument":0,"results":{"/platform/a.go":[{"line":"test","lineNumber":"1"}]}}`)
+			return
+		}
 		if r.URL.Path == "/source/" || r.URL.Path == "/source" {
 			_, _ = fmt.Fprint(w, `<select id="project"><option value="platform">platform</option></select>`)
 			return
@@ -278,11 +287,28 @@ func TestSetupSaysWhatTheLoginMayNotDo(t *testing.T) {
 		if err := setup([]string{server.URL + "/source", "--default-project", "platform"}, &out); err != nil {
 			t.Fatal(err)
 		}
-		if got := strings.Contains(out.String(), "refused this login for: the project list, file lists and project overviews."); got != want {
+		if got := strings.Contains(out.String(), "refused this login for: file lists and project overviews, file outlines, file history."); got != want {
 			t.Errorf("login %t: refusal in output = %t:\n%s", token != "", got, out.String())
 		}
 		if _, err := os.Stat(path); err != nil {
 			t.Errorf("the connection was not saved: %v", err)
 		}
+	}
+}
+
+func TestSetupSaysThatTheProjectListWasRefused(t *testing.T) {
+	setupHome(t)
+	t.Setenv("OPENGROK_MCP_API_TOKEN", "Basic jane:s3cret")
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/projects/indexed") {
+			w.WriteHeader(http.StatusForbidden)
+			return
+		}
+		workingOpenGrok(w, r) // the web UI has no list either
+	}))
+	defer server.Close()
+	var out bytes.Buffer
+	if err := setup([]string{server.URL + "/source"}, &out); err != nil || !strings.Contains(out.String(), "refused this login for: the project list.") {
+		t.Errorf("error = %v, output:\n%s", err, out.String())
 	}
 }

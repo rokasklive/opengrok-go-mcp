@@ -287,3 +287,12 @@ func TestCommitSnippetAuthors(t *testing.T) {
 		}
 	}
 }
+
+func TestDescriptionsSayThatHistoryHasFiles(t *testing.T) {
+	cfg := testConfig()
+	cfg.Capabilities.FileHistory = true
+	gateway := buildGatewayRegistry(NewService(cfg, &fakeBackend{}), cfg)["file.history"].Manifest.Description
+	if !strings.Contains(gateway, "10 of the changed files") {
+		t.Errorf("gateway: %s", gateway)
+	}
+}
