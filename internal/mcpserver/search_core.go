@@ -247,7 +247,7 @@ func (s *Service) search(ctx context.Context, req searchRequest) (SearchOutput, 
 	warnings.add(warnFieldsPickFiles, s.fieldsPickFilesWarning(req, result.TotalHits))
 
 	if req.autoQuoted {
-		msg := "Matched the query as an exact phrase, punctuation included — the default, and usually the most precise result for code. Review these hits before changing; set tokenized:true only if you specifically need broader independent-term (bag-of-words) matching."
+		msg := "Searched for the query as an exact phrase. Set tokenized:true only if its words may be apart."
 		if result.TotalHits == 0 {
 			msg = "Nothing contains the query as an exact phrase, punctuation included. Try a shorter part of it, such as one identifier, or set tokenized:true to match its words separately. If you meant Lucene syntax, join the parts with AND; the wildcards * and ? only work within one word, as in Trim* or main AND *Service."
 		}
@@ -272,7 +272,7 @@ func (s *Service) search(ctx context.Context, req searchRequest) (SearchOutput, 
 		if req.autoQuoted {
 			phrase = "" // AUTO_QUOTED_QUERY explains it
 		}
-		s.warnNoMatches(ctx, warnings, req.mode, phrase, pathPrefix, req.pathExclude, req.fileType)
+		s.warnNoMatches(ctx, warnings, searched, req.mode, phrase, pathPrefix, req.pathExclude, req.fileType)
 	}
 	if !s.cfg.Capabilities.ServerSideSort {
 		const reason = "At startup this OpenGrok server did not change the order of a test search when asked to sort; sorting needs OpenGrok 1.14.5 or later. "
@@ -307,6 +307,12 @@ func (s *Service) search(ctx context.Context, req searchRequest) (SearchOutput, 
 	hits = s.locatePhraseHits(ctx, hits, project, req, budget, expanding, fetched, warnings)
 	results := s.results(hits, project, req.symbol, s.includeLinks(req.includeLinks), warnings)
 	results, shortened := groupCommits(results, req)
+	for i := range results {
+		// OpenGrok sends this instead of text for a match without a line.
+		if r := &results[i]; r.LineNumber <= 0 && r.Snippet != nil && *r.Snippet == "..." {
+			r.Snippet = nil
+		}
+	}
 	if shortened > 0 && (req.includeSnippets == nil || *req.includeSnippets) {
 		warnings.add(warnMessagesShortened, fmt.Sprintf(
 			"%d of the commits on this page were cut at %d characters and end with an ellipsis. The words that matched can be in the part left out.", shortened, maxCommitSnippetLength))
@@ -349,6 +355,9 @@ func (s *Service) search(ctx context.Context, req searchRequest) (SearchOutput, 
 	// A file with many matching lines can fill several pages. Only a search that
 	// fits on its first page has an exact total.
 	pagination.TotalPagesIsMinimum = pagination.HasMore || req.cursor != ""
+	if !windowExhausted || lineOffset > 0 {
+		pagination.splitPage()
+	}
 
 	return SearchOutput{
 		Project:       project,

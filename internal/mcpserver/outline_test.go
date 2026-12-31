@@ -54,10 +54,10 @@ func TestFileOutline(t *testing.T) {
 		}
 	}
 	definitions := get(FileOutlineInput{FilePath: "src/A.java"}).Definitions
-	if d := definitions[1]; d != (OutlineItem{"run", "method in A", "(int steps)", 2}) {
+	if d := definitions[1]; d != (OutlineItem{Name: "run", Kind: "method in A", Signature: "(int steps)", LineNumber: 2}) {
 		t.Errorf("definition = %+v", d)
 	}
-	if d := definitions[2]; d != (OutlineItem{"stop", "method in A", "", 3}) {
+	if d := definitions[2]; d != (OutlineItem{Name: "stop", Kind: "method in A", LineNumber: 3}) {
 		t.Errorf("definition = %+v, want no signature when it is a type name", d)
 	}
 

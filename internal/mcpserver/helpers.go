@@ -260,6 +260,15 @@ func displayTitle(filePath string, lineNumber int) string {
 	return path.Base(filePath) + ":" + strconv.Itoa(lineNumber)
 }
 
+// sourceCitation is the citation of a file. By default it is only the URL, because the
+// response has the path and the line already.
+func (s *Service) sourceCitation(title, url string, line int) Citation {
+	if config.IsEconomyProfile(s.cfg.AgentProfile) {
+		return Citation{URL: url}
+	}
+	return citation(title, url, line)
+}
+
 func citation(title string, url string, line int) Citation {
 	c := Citation{
 		Title: title,

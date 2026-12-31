@@ -13,7 +13,7 @@ func registerFullTools(server *mcp.Server, tools *toolSet, service *Service, cfg
 	if cfg.Capabilities.ListProjects {
 		addTool(server, tools, &mcp.Tool{
 			Name:        "list_projects",
-			Description: "List indexed OpenGrok projects. Results are paginated (50 per page); pass next_cursor to retrieve subsequent pages. total_projects is always returned so agents know the full count.",
+			Description: "List indexed OpenGrok projects. Results are paginated (50 per page); pass next_cursor to retrieve subsequent pages. total_projects is always returned so agents know the full count. With up to 10 projects, newest_commit_at shows how old the indexed copy of each is.",
 			Annotations: readOnlyToolAnnotations,
 		}, func(ctx context.Context, req *mcp.CallToolRequest, input ListProjectsInput) (*mcp.CallToolResult, ListProjectsOutput, error) {
 			output, err := service.ListProjects(ctx, input)
@@ -28,7 +28,7 @@ func registerFullTools(server *mcp.Server, tools *toolSet, service *Service, cfg
 				compactClaimSlot("Nature", natureClaimID),
 				`QUERY SYNTAX — wrap multi-word queries in quotes for exact-phrase matching. Unquoted extends PaymentProcessor tokenises into independent terms and returns 1000+ noisy hits; quoted "extends PaymentProcessor" returns ~7 exact hits. This server AUTO-QUOTES bare multi-word queries and text copied from code, such as fmt.Errorf(, by default and notes it in the response warning; pass tokenized:true to search the words as independent terms instead. Use path_exclude to drop matches under a path (e.g. path_exclude=test) and path_prefix to restrict to a path.`,
 				compactClaimSlot("Unsupported and pitfalls", "bare-regex", "wildcard-in-phrase", "inheritance", "call-graph"),
-				`Inline Lucene fields also work in the query string, in full_text mode only: -path:legacy (exclude), +path:domain (require), defs:ClassName (files that define it), refs:ClassName (files that use it; both return all lines with the name), hist:bugfix (files with such a commit message), date:[20230101 TO 20261231] (file time on the server, not the commit date). GOTCHAS: other modes search fields as text, which the response warning flags; to find commits by date use get_file_history if available, or mode=history with words of the date, such as May AND 2026. Wildcards (* ?) cannot be used inside quoted phrases (this silently matches nothing).`,
+				`Inline Lucene fields also work in the query string, in full_text mode only: -path:legacy (exclude), +path:domain (require), defs:ClassName (files that define it), refs:ClassName (files that use it; both return all lines with the name), hist:bugfix (files with such a commit message), date:[20230101 TO 20261231] (file time on the server, not the commit date). GOTCHAS: other modes search fields as text, which the response warning flags; to find commits by date use get_file_history if available, or mode=history with words of the date, such as May AND 2026. A commit found with mode=history links to its file; for a link to the change, use get_file_history on that file if available. Wildcards (* ?) cannot be used inside quoted phrases (this silently matches nothing).`,
 				`Use returned file_path/project with read_file instead of fetching display_url/raw_url yourself. When answering about a specific file or class, cite the selected result as [path:line](citation.url) so the user gets a clickable source.`,
 				compactEconomyHint,
 			),
@@ -77,6 +77,7 @@ func registerFullTools(server *mcp.Server, tools *toolSet, service *Service, cfg
 			Name: "search_symbol_references",
 			Description: joinDescriptionParts(
 				"Search symbol references in reference/base OpenGrok code. Pass a bare symbol name (e.g. PaymentProcessor), not quoted. Wildcards work: New*. Omit project unless the user explicitly names an OpenGrok project; do not infer project from the local repository name. Use returned file_path/project with read_file to read the matched file; avoid calling this for broad symbols unless you need many references. If discussing a specific reference, cite it as [path:line](citation.url).",
+				referenceKindHint+".",
 				compactClaimSlot("Nature", natureClaimID),
 				compactEconomyHint,
 			),
@@ -92,6 +93,7 @@ func registerFullTools(server *mcp.Server, tools *toolSet, service *Service, cfg
 			Name: "find_symbol_and_references",
 			Description: joinDescriptionParts(
 				"Find a symbol's first definition and its paginated references in a single call, and where other definitions are. Pass a bare symbol name such as PaymentProcessor.",
+				referenceKindHint+".",
 				staleCitationHint+".",
 				compactClaimSlot("Nature", natureClaimID),
 				compactClaimSlot("Unsupported and pitfalls", "inheritance", "call-graph"),
@@ -130,7 +132,7 @@ func registerFullTools(server *mcp.Server, tools *toolSet, service *Service, cfg
 	if cfg.Capabilities.FileOutline {
 		addTool(server, tools, &mcp.Tool{
 			Name:        "get_file_outline",
-			Description: "List what one file defines: the name, kind, signature and line of each class, function, field and so on, in source order. Use it before reading a long file, then read the lines you need. Kinds come from ctags and differ by language: a Go method is a func. Function parameters are left out unless kind=argument.",
+			Description: "List what one file defines: the name, kind, signature, receiver and line of each class, function, field and so on, in source order. Use it before reading a long file, then read the lines you need. Kinds come from ctags and differ by language: a Go method is a func. Function parameters are left out unless kind=argument.",
 			Annotations: readOnlyToolAnnotations,
 		}, func(ctx context.Context, req *mcp.CallToolRequest, input FileOutlineInput) (*mcp.CallToolResult, FileOutlineOutput, error) {
 			output, err := service.GetFileOutline(ctx, input)
@@ -181,7 +183,7 @@ func registerFullTools(server *mcp.Server, tools *toolSet, service *Service, cfg
 	if cfg.Capabilities.ListFiles {
 		addTool(server, tools, &mcp.Tool{
 			Name:        "get_project_overview",
-			Description: "Get a high-level overview of an OpenGrok project: total file/directory counts, a per-language breakdown (files, lines, and percent per language), and top-level directory and file entries. In a large project the counts may be minimums; a warning then says so. Use this to answer questions like \"what languages does this project use?\".",
+			Description: "Get a high-level overview of an OpenGrok project: total file/directory counts, a per-language breakdown (files, lines, and percent per language), top-level directory and file entries, and newest_commit_at, which shows how old the indexed copy is. In a large project the counts may be minimums; a warning then says so. Use this to answer questions like \"what languages does this project use?\".",
 			Annotations: readOnlyToolAnnotations,
 		}, func(ctx context.Context, req *mcp.CallToolRequest, input ProjectOverviewInput) (*mcp.CallToolResult, ProjectOverviewOutput, error) {
 			output, err := service.GetProjectOverview(ctx, input)
@@ -194,6 +196,7 @@ func registerFullTools(server *mcp.Server, tools *toolSet, service *Service, cfg
 			Name: "search_implementations",
 			Description: joinDescriptionParts(
 				"Search candidate implementations and usages of a symbol. Pass a bare symbol name (e.g. PaymentProcessor), not quoted. Delegates to symbol-reference search.",
+				referenceKindHint+".",
 				compactClaimSlot("Nature", natureClaimID),
 				compactClaimSlot("Unsupported and pitfalls", "inheritance", "call-graph"),
 			),
@@ -206,7 +209,7 @@ func registerFullTools(server *mcp.Server, tools *toolSet, service *Service, cfg
 
 		addTool(server, tools, &mcp.Tool{
 			Name:        "search_cross_project_references",
-			Description: "Search for references to a symbol across multiple projects, grouped by project for cross-project analysis. Pass a bare symbol name (e.g. PaymentProcessor), not quoted.",
+			Description: "Search for references to a symbol across multiple projects, grouped by project for cross-project analysis. Pass a bare symbol name (e.g. PaymentProcessor), not quoted. " + referenceKindHint + ".",
 			InputSchema: inputSchemaForType[CrossProjectReferencesInput](cfg),
 			Annotations: readOnlyToolAnnotations,
 		}, func(ctx context.Context, req *mcp.CallToolRequest, input CrossProjectReferencesInput) (*mcp.CallToolResult, CrossProjectReferencesOutput, error) {

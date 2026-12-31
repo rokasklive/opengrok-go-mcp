@@ -63,7 +63,7 @@ var claimRegistry = []Claim{
 		Category:              ClaimCategoryBehavioralGuarantee,
 		SupportStatus:         ClaimSupportSupported,
 		AgentClaimText:        "OpenGrok is full-text search plus ctags symbols, not an AST/call-graph/type-hierarchy engine.",
-		AppliesTo:             []string{"opengrok_projects", "opengrok_search", "opengrok_symbols", "opengrok_read", "search_code", "search_and_read", "search_symbol_definitions", "search_symbol_references", "search_implementations"},
+		AppliesTo:             []string{"opengrok_search", "opengrok_symbols", "search_code", "search_and_read", "search_symbol_definitions", "search_symbol_references", "search_implementations"},
 		DisclosureLocation:    ClaimDisclosureInlineDescription,
 		GroundTruthSource:     "docs/limitations.md#OpenGrok Semantics And Limitations",
 		Gate:                  ClaimGateNone,

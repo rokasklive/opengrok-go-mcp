@@ -28,3 +28,9 @@ func newPagination(offset, pageSize, totalHits, resultsOnPage int, nextCursor *s
 	}
 	return p
 }
+
+// splitPage leaves out page and total_pages. They count pages of files, so they say
+// nothing if one of these is split over several responses.
+func (p *Pagination) splitPage() {
+	p.Page, p.TotalPages, p.TotalPagesIsMinimum = 0, 0, false
+}

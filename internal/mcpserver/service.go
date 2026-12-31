@@ -74,6 +74,15 @@ type Service struct {
 	indexTimeMu      sync.Mutex
 	indexTimeValue   string
 	indexTimeChecked time.Time
+
+	newestCommitMu sync.Mutex
+	newestCommits  map[string]checkedTime // by project
+}
+
+// checkedTime is the answer to a lookup, or "" if it failed, and when it was made.
+type checkedTime struct {
+	value   string
+	checked time.Time
 }
 
 type Error struct {

@@ -149,6 +149,7 @@ func registerCompactRead(server *mcp.Server, coercer *scalarCoercer, validator *
 }
 
 func addCompactTool[Out any](server *mcp.Server, tool *mcp.Tool, handler func(context.Context, *mcp.CallToolRequest, compactCallInput) (*mcp.CallToolResult, Out, error)) {
+	tool.Title = toolTitles[tool.Name]
 	mcp.AddTool(server, tool, wrapToolHandler(handler))
 }
 

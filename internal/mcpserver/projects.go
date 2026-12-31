@@ -69,6 +69,10 @@ func (s *Service) ListProjects(ctx context.Context, input ListProjectsInput) (Li
 		})
 	}
 
+	if total <= maxDatedProjects {
+		s.addNewestCommits(ctx, items)
+	}
+
 	var nextCursor *string
 	if offset+pageSize < total {
 		encoded, err := cursor.EncodeProjects(cursor.ProjectsState{
@@ -224,7 +228,7 @@ func (s *Service) ListFiles(ctx context.Context, input ListFilesInput) (ListFile
 		Files:         files,
 		Pagination:    newPagination(offset, pageSize, total, len(files), nextCursor),
 		Truncated:     truncated,
-		WarningFields: warnings.fields(),
+		WarningFields: s.warningFields(warnings),
 	}, nil
 }
 
@@ -343,15 +347,16 @@ func (s *Service) GetProjectOverview(ctx context.Context, input ProjectOverviewI
 	}
 
 	return ProjectOverviewOutput{
-		Project:       project,
-		TotalFiles:    totalFiles,
-		TotalDirs:     totalDirs,
-		TopDirs:       topDirs,
-		TopFiles:      topFiles,
-		Description:   fmt.Sprintf("Project %s overview", project),
-		Truncated:     len(warnings.items) > 0,
-		WarningFields: warnings.fields(),
-		Languages:     languages,
+		Project:        project,
+		NewestCommitAt: s.newestCommit(ctx, project),
+		TotalFiles:     totalFiles,
+		TotalDirs:      totalDirs,
+		TopDirs:        topDirs,
+		TopFiles:       topFiles,
+		Description:    fmt.Sprintf("Project %s overview", project),
+		Truncated:      len(warnings.items) > 0,
+		WarningFields:  s.warningFields(warnings),
+		Languages:      languages,
 	}, nil
 }
 

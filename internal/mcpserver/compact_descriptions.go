@@ -12,6 +12,12 @@ const compactEconomyHint = compactAgentProfileHint
 
 const staleCitationHint = "If STALE_SEARCH_HIT appears, read the file to verify the current line before citing it"
 
+// referenceKindHint tells the definition of a symbol from its uses.
+const referenceKindHint = "References include the definition: a hit with a kind other than argument, such as func, defines the symbol"
+
+// commitLinkHint says where the change of a commit is, which a search cannot link to.
+const commitLinkHint = "mode=history links to the file; the history of that file links to the change"
+
 const (
 	natureClaimID         = "opengrok-nature"
 	defaultProjectClaimID = "default-project"
@@ -19,9 +25,9 @@ const (
 
 var compactOperationBlurbs = map[string]map[string]string{
 	"opengrok_projects": {
-		"list":     "operation=list returns indexed projects (paginated; pass next_cursor) and index_updated_at, when OpenGrok last updated its index (the whole server, not each project)",
+		"list":     "operation=list returns indexed projects (paginated; pass next_cursor) index_updated_at, when OpenGrok last updated its index, and, for up to 10 projects, newest_commit_at, which shows how old the indexed copy of each is",
 		"files":    "operation=files lists files under an optional path in a project (paginated; pass next_cursor)",
-		"overview": "operation=overview returns language breakdown, file/directory counts, and top-level entries — use for \"what languages does project X use?\"",
+		"overview": "operation=overview returns language breakdown, file/directory counts, and top-level entries — use for \"what languages does project X use?\", and newest_commit_at",
 	},
 	"opengrok_search": {
 		"code": "operation=code searches text, file paths (mode=path), or commit messages (mode=history, one result per commit). " +
@@ -39,7 +45,7 @@ var compactOperationBlurbs = map[string]map[string]string{
 	},
 	"opengrok_read": {
 		"file":    "operation=file returns a file, or its lines from start_line to end_line, up to 500 per call; file_path required",
-		"outline": "operation=outline lists what a file defines (name, kind, signature, line) — use it before reading a long file, to read only the lines you need; optional kind; file_path required",
+		"outline": "operation=outline lists what a file defines (name, kind, signature, receiver, line) — use it before reading a long file, to read only the lines you need; optional kind; file_path required",
 		"history": "operation=history lists the commits that changed a file or directory, or the whole project without file_path, newest first, with a url that shows the change of each to a file (paginated; pass next_cursor); to search commit messages use opengrok_search with mode=history",
 		"context": "operation=context returns a line window around line_number (tune with before/after); file_path and line_number required",
 	},
@@ -48,7 +54,6 @@ var compactOperationBlurbs = map[string]map[string]string{
 func compactProjectsDescription(cfg config.Config) string {
 	return joinDescriptionParts(
 		compactProjectsLead(cfg),
-		compactClaimSlot("Nature", natureClaimID),
 		strings.Join(operationBlurbsForTool("opengrok_projects", compactProjectsOperations(cfg)), ". "),
 		compactClaimSlot("Supported", defaultProjectClaimID),
 		compactProjectsExample(cfg),
@@ -58,10 +63,15 @@ func compactProjectsDescription(cfg config.Config) string {
 }
 
 func compactSearchDescription(cfg config.Config) string {
+	commits := ""
+	if cfg.Capabilities.FileHistory {
+		commits = commitLinkHint
+	}
 	return joinDescriptionParts(
 		compactSearchLead(cfg),
 		compactClaimSlot("Nature", natureClaimID),
 		strings.Join(operationBlurbsForTool("opengrok_search", compactSearchOperations(cfg)), ". "),
+		commits,
 		compactClaimSlot("Supported syntax", "phrase", "auto-quote", "regex", "field-defs", "field-refs", "field-path"),
 		compactClaimSlot("Unsupported and pitfalls", "bare-regex", "wildcard-in-phrase", "inheritance", "call-graph"),
 		compactExamplesSlot("phrase", "regex", "field-defs"),
@@ -75,13 +85,17 @@ func compactSearchDescription(cfg config.Config) string {
 }
 
 func compactSymbolsDescription(cfg config.Config) string {
+	references := ""
+	if cfg.Capabilities.SearchSymbolReferences {
+		references = referenceKindHint
+	}
 	return joinDescriptionParts(
 		compactSymbolsLead(cfg),
 		compactClaimSlot("Nature", natureClaimID),
 		strings.Join(operationBlurbsForTool("opengrok_symbols", compactSymbolsOperations(cfg)), ". "),
+		references,
 		compactClaimSlot("Unsupported and pitfalls", "inheritance", "call-graph"),
 		compactDefaultProjectSlot(cfg),
-		compactEconomyHint,
 		`symbol is a bare name without defs: or refs:. Example: PaymentProcessor. Wildcards work: New*`,
 		`Cite as [path:line](citation.url); operation=list has display_url instead, with include_links=true`,
 		compactCapabilitiesSlot(),
@@ -101,7 +115,6 @@ func compactReadDescription(cfg config.Config) string {
 	}
 	return joinDescriptionParts(
 		compactReadLead(cfg),
-		compactClaimSlot("Nature", natureClaimID),
 		strings.Join(operationBlurbsForTool("opengrok_read", compactReadOperations(cfg)), ". "),
 		compactClaimSlot("Supported", defaultProjectClaimID),
 		compactReadExample(cfg),

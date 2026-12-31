@@ -47,6 +47,7 @@ func RunBenchmark(ctx context.Context, bin, testdataDir, reportDir string) (Toke
 			}
 
 			listToolsBytes := countListToolsBytes(h.ListedTools())
+			instructionsBytes := utf8Bytes(h.Session().InitializeResult().Instructions)
 			schemaByTool := countSchemaByTool(h.ListedTools())
 			discoverBytes := 0
 			if surface == surfaceGateway && h.hasTool(gatewayDiscoverTool) {
@@ -58,7 +59,7 @@ func RunBenchmark(ctx context.Context, bin, testdataDir, reportDir string) (Toke
 			}
 
 			for _, sc := range scenarios {
-				run, err := runScenario(ctx, h, surface, profile, sc, listToolsBytes, schemaByTool, discoverBytes)
+				run, err := runScenario(ctx, h, surface, profile, sc, listToolsBytes, instructionsBytes, schemaByTool, discoverBytes)
 				if err != nil {
 					_ = h.Stop()
 					return TokenBenchmarkResult{}, fmt.Errorf("scenario %s surface %s profile %q: %w", sc.ID, surface, profile, err)
@@ -95,6 +96,7 @@ func runScenario(
 	agentProfile string,
 	sc Scenario,
 	listToolsBytes int,
+	instructionsBytes int,
 	schemaByTool map[string]int,
 	discoverBytes int,
 ) (SurfaceRun, error) {
@@ -103,6 +105,7 @@ func runScenario(
 		Surface:                surface,
 		AgentProfile:           agentProfile,
 		ListToolsBytes:         listToolsBytes,
+		InstructionsBytes:      instructionsBytes,
 		SchemaBytesByTool:      schemaByTool,
 		DiscoverBytes:          discoverBytes,
 		SkippedSteps:           []string{},
@@ -161,8 +164,8 @@ func runScenario(
 	run.ResponseTextBytes = stepText
 	run.ResponseStructuredBytes = stepStructured
 
-	run.TotalColdBytes = totalColdBytes(listToolsBytes, discoverBytes, stepReq, stepResp)
-	run.TotalWarmBytes = totalWarmBytes(listToolsBytes, stepReq, stepResp)
+	run.TotalColdBytes = totalColdBytes(listToolsBytes+instructionsBytes, discoverBytes, stepReq, stepResp)
+	run.TotalWarmBytes = totalWarmBytes(listToolsBytes+instructionsBytes, stepReq, stepResp)
 	run.EstTokensCold = estTokens(run.TotalColdBytes)
 	run.EstTokensWarm = estTokens(run.TotalWarmBytes)
 	run.SuccessfulTask = true

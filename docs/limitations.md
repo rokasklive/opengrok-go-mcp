@@ -66,6 +66,15 @@ change before a stable release.
   single project was last updated or whether its source was fetched before that. It can be a
   minute old, and is missing if OpenGrok does not report it.
 
+- **The age of a project is that of its newest commit.** `newest_commit_at` cannot tell an old copy
+  from a project without recent changes. It is missing for lists of more than 10 projects, and for projects without history.
+
+- **Outlines have no last line.** ctags in OpenGrok does not say where a definition ends. The next definition of
+  the outline that is not inside it starts after that. `receiver` is only known for Go.
+
+- **Commit searches link to the file, not to the change.** The link to a change needs the commit before it, which a
+  search result does not have. The history of the file has the link.
+
 - **Blame can be slow or missing.** OpenGrok computes it from the repository for the whole
   file. `include_annotations` waits at most 5 seconds and is not cached, so each page of a
   long file asks again. Without blame, the read returns the content and a warning.
@@ -146,7 +155,7 @@ change before a stable release.
   Context expansion shares the file limit, in page order. Search-and-read covers
   every file on the page without a time limit, because it reads them all anyway.
   Only the first match in each file is returned;
-  `FIRST_MATCH_ONLY` says when there are more. A hit keeps `line_number` 0 and
+  `FIRST_MATCH_ONLY` says when there are more. A hit has no `line_number` and
   adds `LINE_NUMBER_UNKNOWN` when its file is over the limit, cannot be read in
   time (also `FILE_READ_FAILED`), or has changed since it was indexed, and for
   wildcard, regex and proximity queries that OpenGrok did not place. Of the proximity

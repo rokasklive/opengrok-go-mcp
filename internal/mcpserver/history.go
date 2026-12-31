@@ -125,7 +125,7 @@ func (s *Service) GetFileHistory(ctx context.Context, input FileHistoryInput) (F
 		FilePath:      filePath,
 		Commits:       commits,
 		Pagination:    newPagination(offset, pageSize, total, len(commits), nextCursor),
-		WarningFields: warnings.fields(),
+		WarningFields: s.warningFields(warnings),
 	}, nil
 }
 

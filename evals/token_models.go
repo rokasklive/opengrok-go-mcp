@@ -23,6 +23,7 @@ type SurfaceRun struct {
 	Surface                 string         `json:"surface"`
 	AgentProfile            string         `json:"agent_profile,omitempty"`
 	ListToolsBytes          int            `json:"list_tools_bytes"`
+	InstructionsBytes       int            `json:"instructions_bytes"`
 	SchemaBytesByTool       map[string]int `json:"schema_bytes_by_tool"`
 	DiscoverBytes           int            `json:"discover_bytes"`
 	RequestBytes            int            `json:"request_bytes"`

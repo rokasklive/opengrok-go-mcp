@@ -54,12 +54,12 @@ type SymbolSearchInput struct {
 // counterpart to ResultsOnPage.
 type Pagination struct {
 	PageSize      int     `json:"page_size"`
-	Page          int     `json:"page"`            // 1-based index of the page in this response
-	TotalPages    int     `json:"total_pages"`     // ceil(total_hits / page_size); 0 when total_hits == 0
-	TotalHits     int     `json:"total_hits"`      // global count of matching documents
-	ResultsOnPage int     `json:"results_on_page"` // len(results) in this response
-	HasMore       bool    `json:"has_more"`        // true when more pages exist (next_cursor != nil)
-	NextCursor    *string `json:"next_cursor"`     // always present (null when no further pages)
+	Page          int     `json:"page,omitempty"`        // 1-based index of the page in this response; see splitPage
+	TotalPages    int     `json:"total_pages,omitempty"` // ceil(total_hits / page_size); left out if total_hits is 0, see also splitPage
+	TotalHits     int     `json:"total_hits"`            // global count of matching documents
+	ResultsOnPage int     `json:"results_on_page"`       // len(results) in this response
+	HasMore       bool    `json:"has_more"`              // true when more pages exist (next_cursor != nil)
+	NextCursor    *string `json:"next_cursor"`           // always present (null when no further pages)
 
 	// Only set for searches. Elsewhere total_hits counts the same items as the
 	// results, and total_pages is exact.
@@ -107,7 +107,7 @@ type Result struct {
 	AttributionUncertain bool           `json:"attribution_uncertain,omitempty"`
 	AttributionWarning   *string        `json:"attribution_warning,omitempty"`
 	AttributionSource    string         `json:"attribution_source,omitempty"`
-	LineNumber           int            `json:"line_number"`
+	LineNumber           int            `json:"line_number,omitempty"` // left out if the hit is a file or a commit, or the line is unknown
 	ColumnNumber         *int           `json:"column_number,omitempty"`
 	Kind                 string         `json:"kind,omitempty"`
 	Symbol               *string        `json:"symbol,omitempty"`
@@ -150,6 +150,8 @@ type ProjectItem struct {
 	Description string `json:"description"`
 	ProjectURL  string `json:"project_url"`
 	ResourceURI string `json:"resource_uri"`
+	// NewestCommitAt is as in ProjectOverviewOutput, and only in lists of at most maxDatedProjects.
+	NewestCommitAt string `json:"newest_commit_at,omitempty"`
 }
 
 type ListProjectsOutput struct {
@@ -206,7 +208,7 @@ type ReadContextInput struct {
 type FileContextOutput struct {
 	Project              string   `json:"project"`
 	FilePath             string   `json:"file_path"`
-	LineNumber           int      `json:"line_number"`
+	LineNumber           int      `json:"line_number,omitempty"` // only for a window around a line
 	StartLine            int      `json:"start_line"`
 	EndLine              int      `json:"end_line"`
 	TotalLines           int      `json:"total_lines"`
@@ -310,13 +312,15 @@ type LanguageStat struct {
 }
 
 type ProjectOverviewOutput struct {
-	Project     string     `json:"project"`
-	TotalFiles  int        `json:"total_files"`
-	TotalDirs   int        `json:"total_dirs"`
-	TopDirs     []FileItem `json:"top_dirs"`
-	TopFiles    []FileItem `json:"top_files"`
-	Description string     `json:"description,omitempty"`
-	Truncated   bool       `json:"truncated"`
+	Project string `json:"project"`
+	// NewestCommitAt shows how old the indexed copy is. It is empty if OpenGrok has no history.
+	NewestCommitAt string     `json:"newest_commit_at,omitempty"`
+	TotalFiles     int        `json:"total_files"`
+	TotalDirs      int        `json:"total_dirs"`
+	TopDirs        []FileItem `json:"top_dirs"`
+	TopFiles       []FileItem `json:"top_files"`
+	Description    string     `json:"description,omitempty"`
+	Truncated      bool       `json:"truncated"`
 	WarningFields
 	Languages    []LanguageStat `json:"languages,omitempty"`
 	TotalSymbols int            `json:"total_symbols,omitempty"`
@@ -482,7 +486,7 @@ type SearchAndReadResult struct {
 	AttributionUncertain bool    `json:"attribution_uncertain,omitempty"`
 	AttributionWarning   *string `json:"attribution_warning,omitempty"`
 	AttributionSource    string  `json:"attribution_source,omitempty"`
-	LineNumber           int     `json:"line_number"`
+	LineNumber           int     `json:"line_number,omitempty"` // as in Result
 	Kind                 string  `json:"kind,omitempty"`
 	Symbol               *string `json:"symbol,omitempty"`
 	Snippet              *string `json:"snippet,omitempty"`
