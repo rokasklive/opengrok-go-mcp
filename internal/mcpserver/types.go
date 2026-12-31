@@ -393,13 +393,14 @@ type GatewayCallOutput struct {
 }
 
 type CrossProjectReferencesOutput struct {
-	Symbol        string                  `json:"symbol"`
-	Projects      []ProjectReferenceGroup `json:"projects"`
-	TotalHits     int                     `json:"total_hits"` // matching documents
-	TotalHitsUnit string                  `json:"total_hits_unit"`
-	ResultsOnPage int                     `json:"results_on_page"` // results in this response
-	PageSize      int                     `json:"page_size"`
-	NextCursor    *string                 `json:"next_cursor,omitempty"`
+	Symbol           string                  `json:"symbol"`
+	Projects         []ProjectReferenceGroup `json:"projects"`
+	TotalHits        int                     `json:"total_hits"` // matching documents
+	TotalHitsUnit    string                  `json:"total_hits_unit"`
+	RemainingInFiles int                     `json:"remaining_in_files,omitempty"`
+	ResultsOnPage    int                     `json:"results_on_page"` // results in this response
+	PageSize         int                     `json:"page_size"`
+	NextCursor       *string                 `json:"next_cursor,omitempty"`
 	WarningFields
 	Diagnostics *Diagnostics `json:"diagnostics,omitempty"`
 }
@@ -470,15 +471,16 @@ type SearchAndReadInput struct {
 }
 
 type SearchAndReadOutput struct {
-	Project       string                `json:"project"`
-	Mode          string                `json:"mode"`
-	Query         string                `json:"query"`
-	TotalHits     int                   `json:"total_hits"` // matching documents
-	TotalHitsUnit string                `json:"total_hits_unit"`
-	Results       []SearchAndReadResult `json:"results"`
-	ResultsOnPage int                   `json:"results_on_page"` // results in this response
-	PageSize      int                   `json:"page_size"`
-	NextCursor    *string               `json:"next_cursor,omitempty"`
+	Project          string                `json:"project"`
+	Mode             string                `json:"mode"`
+	Query            string                `json:"query"`
+	TotalHits        int                   `json:"total_hits"` // matching documents
+	TotalHitsUnit    string                `json:"total_hits_unit"`
+	RemainingInFiles int                   `json:"remaining_in_files,omitempty"`
+	Results          []SearchAndReadResult `json:"results"`
+	ResultsOnPage    int                   `json:"results_on_page"` // results in this response
+	PageSize         int                   `json:"page_size"`
+	NextCursor       *string               `json:"next_cursor,omitempty"`
 	WarningFields
 	Diagnostics *Diagnostics `json:"diagnostics,omitempty"`
 }
@@ -542,6 +544,7 @@ type FindSymbolAndReferencesOutput struct {
 	References       []Result             `json:"references"`
 	TotalHits        int                  `json:"total_hits"` // matching documents
 	TotalHitsUnit    string               `json:"total_hits_unit"`
+	RemainingInFiles int                  `json:"remaining_in_files,omitempty"`
 	ResultsOnPage    int                  `json:"results_on_page"`  // references in this response
 	TotalRefs        int                  `json:"total_references"` // same as total_hits; kept for compatibility
 	TotalRefsUnit    string               `json:"total_references_unit"`

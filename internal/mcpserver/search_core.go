@@ -162,8 +162,9 @@ func (s *Service) search(ctx context.Context, req searchRequest) (SearchOutput, 
 		windowHits, omitted, unchecked = s.checkArguments(ctx, query, project, windowHits, isReference)
 	}
 	isHistory := req.mode == string(opengrok.ModeHistory)
+	commitsChecked := false
 	if isHistory {
-		omitted = commitsWithoutAllWords(query, windowHits)
+		omitted, commitsChecked = commitsWithoutAllWords(query, windowHits)
 	}
 	warnings := newWarningSet()
 	if req.cursor == "" {
@@ -264,7 +265,11 @@ func (s *Service) search(ctx context.Context, req searchRequest) (SearchOutput, 
 		}
 		warnings.add(warnAutoQuotedQuery, msg)
 	}
-	if req.loose {
+	if isHistory {
+		if !commitsChecked && isMultiWord(query) {
+			warnings.add(warnLooseWordSearch, "OpenGrok applies the query to the whole history of a file, so a commit may have only some of the words, and NOT or -word leaves out every commit of a file. For commits that have all words, search for the words alone, without other syntax, and set tokenized:true.")
+		}
+	} else if req.loose {
 		advice := "To find literal text, put it in double quotes, as in \"http.Client\" -path:test, and write any quote or backslash inside as \\\" or \\\\."
 		if req.mode == string(opengrok.ModeDefinition) || req.mode == string(opengrok.ModeReference) {
 			advice = "Symbols are indexed by their own name: search for the last part alone, such as Client instead of http.Client. Quoting the whole name can miss the symbol."

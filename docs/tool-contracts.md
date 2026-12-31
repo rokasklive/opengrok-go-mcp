@@ -203,7 +203,7 @@ are removed.
 at most 5 seconds; if it fails or covers only some of the lines, the read succeeds with
 `ANNOTATIONS_UNAVAILABLE`. The content is then read again, not taken from the cache.
 
-**`find_symbol_and_references`** returns the first `definition` with its source.
+**`find_symbol_and_references`** returns one `definition` with its source.
 `definition_count` says how many there are, and `other_definitions` has the project, file,
 line, kind and snippet of up to 10 more. Only the first 100 matches are looked at; if OpenGrok has more, a warning says so.
 `definition` is a type, such as a class, struct or interface, if there is one among them, and otherwise the first in the order of OpenGrok.
@@ -291,11 +291,12 @@ and page. `snippet` has the revision, date, author and message, `line_number` is
 the first file and `other_files` has the rest. OpenGrok pages by file, so a commit that changed many files can
 be on several pages, each with a part of its files. `page_size` and `max_results` count commits here: further files of a commit on the page do not fill it. `COMMITS_SPAN_PAGES` says so when there is more than one page. The email addresses of authors are removed as in `get_file_history`. If an
 author has none, an address in the first words of the message can be removed instead. Long
-commits are cut at 2000 characters with `COMMIT_MESSAGES_SHORTENED`.
+commits are cut at 2000 characters with `COMMIT_MESSAGES_SHORTENED`. Addresses in source code stay.
 For several words, with `tokenized=true` or joined by `AND`, OpenGrok returns each commit with one of them if the history of the file has
 them all. The server leaves out commits that do not have all words, with `COMMITS_WITHOUT_ALL_WORDS`. `total_hits`
-counts files before this, and a page can be empty while `next_cursor` is set. Queries with other syntax, such as `OR`,
-`-word` or a phrase, are not checked. Addresses in source code stay.
+counts files before this, and a page can be empty while `next_cursor` is set. Common words that OpenGrok ignores, such as `the` and
+`for`, do not count. Queries with other syntax, such as `OR`, `-word` or a phrase next to a word, are not checked, and
+`LOOSE_WORD_SEARCH` says so.
 
 **Diagnostics:** internal search counters are omitted by default. When
 `OPENGROK_MCP_DIAGNOSTICS=true`, search-like outputs include a `diagnostics`
@@ -409,7 +410,7 @@ should be interpreted.
 | `COMMITS_SPAN_PAGES` | A commit search has more than one page. A commit can be on several, and `other_files` only has its files on this page |
 | `PAGE_SIZE_CAPPED` | The requested `page_size` is above the maximum, which was used instead |
 | `AUTO_QUOTED_QUERY` | Bare multi-word query, or text that looks like code, auto-wrapped in quotes |
-| `LOOSE_WORD_SEARCH` | Query sent as written, with words or parts of a name that match separately |
+| `LOOSE_WORD_SEARCH` | Query sent as written, with words or parts of a name that match separately. In a commit search: the query has syntax such as `OR`, `-word` or a phrase next to a word, so a commit may have only some of the words |
 | `PATH_EXCLUDE_MATCHES_PROJECT` | A `path_exclude` value matches the names of searched projects, so nothing from them is returned, or the names satisfy its wildcard, so only the rest of the value counts |
 | `INLINE_FIELDS_SEARCHED_AS_TEXT` | Fields such as `date:` or `-path:` outside `full_text` mode, where OpenGrok searches them as text |
 | `NO_RESULTS` | Nothing matched. Says when the index was last updated and the date of the newest commit in the copy of the project, if known, and what may be too strict: whole words, case-sensitive symbol names, a phrase, a regex, a date format, or a filter. For commit searches it also says how to find the commit behind a line of code, if files can be read |

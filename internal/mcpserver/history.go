@@ -190,30 +190,40 @@ func linkCommit(result *Result) {
 }
 
 var (
-	historyWord = regexp.MustCompile(`^\+?[\p{L}\p{N}_*?]+$`)
+	historyWord = regexp.MustCompile(`^\+?[\p{L}\p{N}_*?#.'][\p{L}\p{N}_*?#.'-]*$`)
+	notInQuery  = regexp.MustCompile(`[^\p{L}\p{N}_*?]+`)
 	notInName   = regexp.MustCompile(`[^\p{L}\p{N}_]+`)
 	notInWord   = regexp.MustCompile(`[^\p{L}\p{N}]+`)
+	onePhrase   = regexp.MustCompile(`^"[^"]*"$`)
 )
+
+// ignoredWords are those that OpenGrok leaves out of its index of commit messages and
+// ignores in a query (HistoryAnalyzer).
+var ignoredWords = strings.Fields("a an and are as at be but by for if in into is it no not of on or s such t that the their then there these they this to was will with")
 
 // commitsWithoutAllWords marks the commits that do not have every word of a query.
 // OpenGrok looks for the words in the whole history of a file, and then returns each
-// commit that has one of them. It is nil if the query is one word, or has syntax for
-// which the words do not tell.
-func commitsWithoutAllWords(query string, hits []opengrok.Hit) []bool {
+// commit that has one of them. checked is false if the query has syntax for which the
+// words do not tell. omitted is nil if there is nothing to compare.
+func commitsWithoutAllWords(query string, hits []opengrok.Hit) (omitted []bool, checked bool) {
 	var words []string
 	for _, word := range strings.Fields(query) {
 		switch {
 		case word == "AND" || word == "&&":
 			continue
 		case word == "OR" || word == "NOT" || !historyWord.MatchString(word):
-			return nil
+			return nil, onePhrase.MatchString(query)
 		}
-		words = append(words, strings.ToLower(strings.TrimPrefix(word, "+")))
+		for _, part := range notInQuery.Split(strings.ToLower(word), -1) {
+			if part != "" && !slices.Contains(ignoredWords, part) {
+				words = append(words, part)
+			}
+		}
 	}
 	if len(words) < 2 {
-		return nil
+		return nil, true
 	}
-	omitted := make([]bool, len(hits))
+	omitted = make([]bool, len(hits))
 	for i, hit := range hits {
 		if hit.Snippet == nil || hit.LineNumber > 0 {
 			continue
@@ -228,7 +238,7 @@ func commitsWithoutAllWords(query string, hits []opengrok.Hit) []bool {
 			})
 		})
 	}
-	return omitted
+	return omitted, true
 }
 
 // commitsOmittedWarning says how many commits commitsWithoutAllWords left out. It is

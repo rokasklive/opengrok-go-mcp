@@ -4,6 +4,7 @@ package mcpserver
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -17,26 +18,54 @@ import (
 
 func TestCommitsWithoutAllWords(t *testing.T) {
 	commit := func(text string) opengrok.Hit { return opengrok.Hit{Snippet: &text} }
-	hits := []opengrok.Hit{commit("Fix the Cursor"), commit("fix paging"), commit("add max_hits to cursors")}
+	hits := []opengrok.Hit{commit("Fix the Cursor"), commit("fix paging in read-file (#57)"), commit("add max_hits to cursors")}
 	for query, want := range map[string][]bool{
-		"fix cursor":      {false, true, true},
-		"+fix +cursor":    {false, true, true},
-		"fix AND cursor":  {false, true, true},
-		"FIX curs*":       {false, true, true},
-		"add cursor?":     {true, true, false},
-		"max_hits add":    {true, true, false},
-		"hits add":        {true, true, false},
-		"fix":             nil,
-		"fix OR cursor":   nil,
-		"fix NOT cursor":  nil,
-		"fix -cursor":     nil,
-		`"fix cursor"`:    nil,
-		"(fix cursor) a":  nil,
-		"fix~ cursor":     nil,
-		"author:x cursor": nil,
+		"fix cursor":        {false, true, true},
+		"+fix +cursor":      {false, true, true},
+		"fix AND cursor":    {false, true, true},
+		"FIX curs*":         {false, true, true},
+		"add cursor?":       {true, true, false},
+		"max_hits add":      {true, true, false},
+		"hits add":          {true, true, false},
+		"fix for a cursor":  {false, true, true}, // OpenGrok ignores for and a
+		"The fix to cursor": {false, true, true},
+		"fix read-file":     {true, false, true},
+		"fix #57":           {true, false, true},
+		"fix.":              nil,
+		"fix the":           nil,
+		"fix":               nil,
+		`"fix cursor"`:      nil,
 	} {
-		if got := commitsWithoutAllWords(query, hits); !slices.Equal(got, want) {
-			t.Errorf("%s: omitted = %v, want %v", query, got, want)
+		if got, checked := commitsWithoutAllWords(query, hits); !checked || !slices.Equal(got, want) {
+			t.Errorf("%s: checked = %t, omitted = %v, want %v", query, checked, got, want)
+		}
+	}
+	for _, query := range []string{"fix OR cursor", "fix NOT cursor", "fix -cursor", "(fix cursor) a", "fix~ cursor", "author:x cursor", `fix "the cursor"`, `"a b" OR "c d"`, "/fix.*/ cursor"} {
+		if got, checked := commitsWithoutAllWords(query, hits); checked || got != nil {
+			t.Errorf("%s: checked = %t, omitted = %v, want neither", query, checked, got)
+		}
+	}
+}
+
+func TestCommitSearchSaysWhenWordsAreNotChecked(t *testing.T) {
+	yes := true
+	for _, tt := range []struct {
+		query     string
+		tokenized *bool
+		loose     bool
+	}{
+		{`fix "next cursor"`, &yes, true}, {"fix -cursor", nil, true}, {"fix OR cursor", nil, true},
+		{"+fix cursor", nil, false}, {"fix cursor", &yes, false}, {"fix cursor", nil, false}, {"fix*", nil, false},
+	} {
+		service := NewService(testConfig(), &fakeBackend{searchResult: opengrok.SearchResult{TotalHits: 1, Hits: []opengrok.Hit{
+			{Project: "platform", FilePath: "a.go", Snippet: strPtr("fix cursor")},
+		}}})
+		out, err := service.SearchCode(context.Background(), SearchCodeInput{Query: tt.query, Mode: "history", Tokenized: tt.tokenized})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := hasWarning(out.WarningFields, warnLooseWordSearch); got != tt.loose || len(out.Results) != 1 {
+			t.Errorf("%s: %d results, warnings = %v, want loose %t", tt.query, len(out.Results), warningCodes(out.WarningFields), tt.loose)
 		}
 	}
 }
@@ -256,5 +285,31 @@ func TestSymbolListSaysHowManyAreLeft(t *testing.T) {
 	}
 	if !slices.Equal(left, []int{3, 1, 0}) {
 		t.Errorf("remaining_in_files = %v, want 3, 1, 0", left)
+	}
+}
+
+func TestEverySearchSaysHowManyAreLeft(t *testing.T) {
+	var hits []opengrok.Hit
+	for line := 1; line <= 5; line++ {
+		hits = append(hits, opengrok.Hit{Project: "platform", FilePath: "a.go", LineNumber: line, Tag: "func", Snippet: strPtr("Do")})
+	}
+	service := NewService(testConfig(), &fakeBackend{fileContent: "Do\nDo\nDo\nDo\nDo\n", searchResult: opengrok.SearchResult{TotalHits: 1, Hits: hits}})
+	ctx := context.Background()
+	left := map[string]int{}
+	code, err1 := service.SearchCode(ctx, SearchCodeInput{Query: "Do", PageSize: 2})
+	left["search"] = code.RemainingInFiles
+	read, err2 := service.SearchAndRead(ctx, SearchAndReadInput{Query: "Do", MaxResults: 2})
+	left["read"] = read.RemainingInFiles
+	find, err3 := service.FindSymbolAndReferences(ctx, FindSymbolAndReferencesInput{Symbol: "Do", PageSize: 2})
+	left["find"] = find.RemainingInFiles
+	cross, err4 := service.SearchCrossProjectReferences(ctx, CrossProjectReferencesInput{Symbol: "Do", Projects: []string{"platform"}, PageSize: 2})
+	left["cross_project"] = cross.RemainingInFiles
+	if err := errors.Join(err1, err2, err3, err4); err != nil {
+		t.Fatal(err)
+	}
+	for operation, n := range left {
+		if n != 3 {
+			t.Errorf("%s: remaining_in_files = %d, want 3", operation, n)
+		}
 	}
 }

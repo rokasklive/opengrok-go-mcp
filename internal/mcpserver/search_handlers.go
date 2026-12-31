@@ -206,15 +206,16 @@ func (s *Service) SearchCrossProjectReferences(ctx context.Context, input CrossP
 	}
 
 	return CrossProjectReferencesOutput{
-		Symbol:        input.Symbol,
-		Projects:      groups,
-		TotalHits:     searchOutput.TotalHits,
-		TotalHitsUnit: totalHitsFiles,
-		ResultsOnPage: len(searchOutput.Results),
-		PageSize:      searchOutput.PageSize,
-		NextCursor:    searchOutput.NextCursor,
-		WarningFields: searchOutput.WarningFields,
-		Diagnostics:   searchOutput.Diagnostics,
+		Symbol:           input.Symbol,
+		Projects:         groups,
+		TotalHits:        searchOutput.TotalHits,
+		TotalHitsUnit:    totalHitsFiles,
+		RemainingInFiles: searchOutput.RemainingInFiles,
+		ResultsOnPage:    len(searchOutput.Results),
+		PageSize:         searchOutput.PageSize,
+		NextCursor:       searchOutput.NextCursor,
+		WarningFields:    searchOutput.WarningFields,
+		Diagnostics:      searchOutput.Diagnostics,
 	}, nil
 }
 

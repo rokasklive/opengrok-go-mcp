@@ -133,17 +133,18 @@ func (s *Service) SearchAndRead(ctx context.Context, input SearchAndReadInput) (
 	}
 
 	return SearchAndReadOutput{
-		Project:       searchOutput.Project,
-		Mode:          searchOutput.Mode,
-		Query:         searchOutput.Query,
-		TotalHits:     searchOutput.TotalHits,
-		TotalHitsUnit: totalHitsFiles,
-		ResultsOnPage: len(readResults),
-		Results:       readResults,
-		PageSize:      searchOutput.PageSize,
-		NextCursor:    searchOutput.NextCursor,
-		WarningFields: warningFields,
-		Diagnostics:   searchOutput.Diagnostics,
+		Project:          searchOutput.Project,
+		Mode:             searchOutput.Mode,
+		Query:            searchOutput.Query,
+		TotalHits:        searchOutput.TotalHits,
+		TotalHitsUnit:    totalHitsFiles,
+		RemainingInFiles: searchOutput.RemainingInFiles,
+		ResultsOnPage:    len(readResults),
+		Results:          readResults,
+		PageSize:         searchOutput.PageSize,
+		NextCursor:       searchOutput.NextCursor,
+		WarningFields:    warningFields,
+		Diagnostics:      searchOutput.Diagnostics,
 	}, nil
 }
 
@@ -213,7 +214,7 @@ const (
 )
 
 // typeKinds are the ctags kinds of types in the languages that OpenGrok knows.
-var typeKinds = strings.Fields("class struct interface enum union trait type typedef alias talias record annotation object protocol")
+var typeKinds = strings.Fields("class struct interface enum union trait type typedef typealias alias talias record annotation object protocol")
 
 // typeRank orders types before other definitions.
 func typeRank(kind string) int {
@@ -381,15 +382,16 @@ func (s *Service) FindSymbolAndReferences(ctx context.Context, input FindSymbolA
 		DefinitionCount:  len(candidates),
 		OtherDefinitions: others,
 
-		References:    refOutput.Results,
-		TotalHits:     refOutput.TotalHits,
-		TotalHitsUnit: totalHitsFiles,
-		ResultsOnPage: len(refOutput.Results),
-		TotalRefs:     refOutput.TotalHits,
-		TotalRefsUnit: totalHitsFiles,
-		PageSize:      refOutput.PageSize,
-		NextCursor:    refOutput.NextCursor,
-		WarningFields: warningFields,
-		Diagnostics:   refOutput.Diagnostics,
+		References:       refOutput.Results,
+		TotalHits:        refOutput.TotalHits,
+		TotalHitsUnit:    totalHitsFiles,
+		RemainingInFiles: refOutput.RemainingInFiles,
+		ResultsOnPage:    len(refOutput.Results),
+		TotalRefs:        refOutput.TotalHits,
+		TotalRefsUnit:    totalHitsFiles,
+		PageSize:         refOutput.PageSize,
+		NextCursor:       refOutput.NextCursor,
+		WarningFields:    warningFields,
+		Diagnostics:      refOutput.Diagnostics,
 	}, nil
 }
