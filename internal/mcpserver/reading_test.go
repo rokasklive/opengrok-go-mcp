@@ -469,6 +469,27 @@ func TestEmptyCommitSearchAdvice(t *testing.T) {
 	}
 }
 
+func TestAdviceForSeveralWords(t *testing.T) {
+	tokenized := true
+	for query, want := range map[string]bool{"cursor paginate": true, "cursor AND paginate": true, "cursor OR paginate": false, "cursor": false, `"two words"`: false} {
+		output, err := NewService(testConfig(), &fakeBackend{}).SearchCode(context.Background(), SearchCodeInput{Query: query, Tokenized: &tokenized})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := strings.Contains(fmt.Sprint(output.Warnings), "join the words with OR"); got != want {
+			t.Errorf("%s: advice to use OR = %t, want %t: %+v", query, got, want, output.Warnings)
+		}
+	}
+}
+
+func TestInvalidCursorSaysWhatToDo(t *testing.T) {
+	cursor := "abc"
+	_, err := NewService(testConfig(), &fakeBackend{}).SearchCode(context.Background(), SearchCodeInput{Query: "x", Cursor: &cursor})
+	if body := mapToolError(err); body.ErrorCode != codeInvalidCursor || !strings.Contains(body.Suggestion, "Repeat all other arguments") {
+		t.Errorf("error = %+v", body)
+	}
+}
+
 // Every surface rejects a name from another tool and starts with the one to use.
 func TestErrorsStartWithTheRightField(t *testing.T) {
 	type call struct {

@@ -177,10 +177,9 @@ func (s *Service) search(ctx context.Context, req searchRequest) (SearchOutput, 
 	lines, before := selectLines(windowHits, omitted, maxHitsPerFile, lineOffset, fileHits)
 	pageEnd := len(windowHits)
 	windowExhausted := true
-	if lineCap > 0 && len(lines) > lineCap {
-		remaining := len(lines) - lineCap
-		pageEnd, fileHits = lines[lineCap], before[lineCap]
-		lines = lines[:lineCap]
+	if cut, remaining := cutPage(windowHits, lines, lineCap, req); remaining > 0 {
+		pageEnd, fileHits = lines[cut], before[cut]
+		lines = lines[:cut]
 		windowExhausted = false
 		unit := "matching lines"
 		if req.mode == string(opengrok.ModeHistory) {

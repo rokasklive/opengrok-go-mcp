@@ -188,6 +188,36 @@ func linkCommit(result *Result) {
 	}
 }
 
+// cutPage returns where a page ends that has room for limit results, and how many
+// results of the window follow. Further files of a commit on the page need no room,
+// because groupCommits adds them to the same result.
+func cutPage(hits []opengrok.Hit, lines []int, limit int, req searchRequest) (cut, remaining int) {
+	if limit <= 0 || len(lines) <= limit {
+		return len(lines), 0
+	}
+	type commit struct{ project, text string }
+	seen := map[commit]bool{}
+	results := 0
+	for i, line := range lines {
+		hit := hits[line]
+		if hit.LineNumber == 0 && !hit.AttributionUncertain && isCommit(req, hit.Snippet) {
+			key := commit{hit.Project, *hit.Snippet}
+			if seen[key] {
+				continue
+			}
+			seen[key] = true
+		}
+		if results == limit {
+			cut = i
+		}
+		results++
+	}
+	if results <= limit {
+		return len(lines), 0
+	}
+	return cut, results - limit
+}
+
 // groupCommits returns one result for each commit on the page. OpenGrok returns one
 // for each file that it changed, all with the full message.
 func groupCommits(results []Result, req searchRequest) (grouped []Result, shortened int) {

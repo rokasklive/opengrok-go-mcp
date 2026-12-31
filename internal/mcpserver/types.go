@@ -11,7 +11,7 @@ type SearchCodeInput struct {
 	Mode             string   `json:"mode,omitempty" jsonschema:"full_text (default), path (file names), history (commit messages), definition, or reference"`
 	PathPrefix       string   `json:"path_prefix,omitempty" jsonschema:"only results under this path: whole directory or file names, such as \"src/\" or \"api/client_test.go\", not part of a name"`
 	FileType         string   `json:"file_type,omitempty" jsonschema:"OpenGrok analyzer name, NOT a file extension: golang not go, csharp not cs; a wrong value matches nothing"`
-	Tokenized        *bool    `json:"tokenized,omitempty" jsonschema:"true matches the words of the query separately, not as an exact phrase"`
+	Tokenized        *bool    `json:"tokenized,omitempty" jsonschema:"true finds files that have all words of the query, in any place, instead of the exact phrase"`
 	PathExclude      string   `json:"path_exclude,omitempty" jsonschema:"paths to leave OUT, separated by spaces. A plain word drops paths with a name that contains it (test drops query_test.go); with a slash or dot, whole names must match (internal/mcpserver, server.go, .go). * and ? are wildcards within a name (*_test.go), {a,b} lists alternatives (*.{js,ts}), /regex/ matches one name. A name with a wildcard can match anywhere in the path: mock*.go also drops Go files in mocks/. A leading ! is an error."`
 	PageSize         int      `json:"page_size,omitempty" jsonschema:"maximum results per page; {page_size}. Follow next_cursor for the rest, until it is null"`
 	Cursor           *string  `json:"cursor,omitempty" jsonschema:"next_cursor from the previous response; repeat the other arguments"`
@@ -447,7 +447,7 @@ type SearchAndReadInput struct {
 	Mode             string   `json:"mode,omitempty" jsonschema:"full_text (default), path (file names), history (commit messages), definition, or reference"`
 	PathPrefix       string   `json:"path_prefix,omitempty" jsonschema:"only results under this path: whole directory or file names, such as \"src/\" or \"api/client_test.go\", not part of a name"`
 	FileType         string   `json:"file_type,omitempty" jsonschema:"OpenGrok analyzer name, NOT a file extension: golang not go, csharp not cs; a wrong value matches nothing"`
-	Tokenized        *bool    `json:"tokenized,omitempty" jsonschema:"true matches the words of the query separately, not as an exact phrase"`
+	Tokenized        *bool    `json:"tokenized,omitempty" jsonschema:"true finds files that have all words of the query, in any place, instead of the exact phrase"`
 	PathExclude      string   `json:"path_exclude,omitempty" jsonschema:"paths to leave OUT, separated by spaces. A plain word drops paths with a name that contains it (test drops query_test.go); with a slash or dot, whole names must match (internal/mcpserver, server.go, .go). * and ? are wildcards within a name (*_test.go), {a,b} lists alternatives (*.{js,ts}), /regex/ matches one name. A name with a wildcard can match anywhere in the path: mock*.go also drops Go files in mocks/. A leading ! is an error."`
 	MaxResults       int      `json:"max_results,omitempty" jsonschema:"maximum matches per call, up to page_size (the default)"`
 	LinesBefore      int      `json:"lines_before,omitempty" jsonschema:"lines of context before each match; 0 uses the default of context_budget"`

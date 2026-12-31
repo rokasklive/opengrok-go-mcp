@@ -73,6 +73,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - `query` in search responses is what was sent, without the `path_exclude` and `path_prefix` that the
   server adds (#141).
+- `page_size` counts commits in a commit search, not their files. Before, `PAGE_SIZE_TRUNCATED` could promise
+  more commits when only more files of the same one followed.
+- `INVALID_CURSOR` says how to continue. The description of `tokenized` and an empty search say that all words
+  must be in the file.
 - An empty commit search suggests another form of the word or a wildcard, and how to find the commit
   behind a line of code (#142).
 - **Breaking:** a commit search returns one result per commit instead of one per file. The new

@@ -114,7 +114,7 @@ func TestCompactSearchResultLimitArguments(t *testing.T) {
 }
 
 // TestMissingRequiredFieldFlagsUnknownFields reproduces the offset/limit report:
-// opengrok_read has no offset/limit (pagination is cursor-based). When a call
+// opengrok_read has no offset/limit (it has start_line and end_line). When a call
 // both omits a required field and passes unknown ones, the missing-required
 // error now also names the unrecognized fields so the agent fixes both at once;
 // when the required field is present, the unknown fields surface on their own.
@@ -138,8 +138,8 @@ func TestMissingRequiredFieldFlagsUnknownFields(t *testing.T) {
 				t.Fatalf("message %q should mention %q", body.Message, want)
 			}
 		}
-		if !strings.Contains(body.Suggestion, "unrecognized") {
-			t.Fatalf("suggestion %q should tell the agent to remove unrecognized fields", body.Suggestion)
+		if !strings.Contains(body.Suggestion, "Leave out limit, offset") {
+			t.Fatalf("suggestion %q should tell the agent to leave out unknown fields", body.Suggestion)
 		}
 	})
 

@@ -358,8 +358,8 @@ func missingRequiredFieldBody(operation string, field string, unknownFields []st
 	}
 	if len(unknownFields) > 0 {
 		joined := strings.Join(unknownFields, ", ")
-		message += fmt.Sprintf(" Also unrecognized: %s.", joined)
-		suggestion += fmt.Sprintf(" Remove unrecognized field(s) %s (this tool has no such parameter).", joined)
+		message += fmt.Sprintf(" Not accepted: %s.", joined)
+		suggestion += fmt.Sprintf(" Leave out %s.", joined)
 		details["unknown_fields"] = unknownFields
 	}
 	return ToolErrorBody{

@@ -267,7 +267,7 @@ payloads.
 **Commit searches** (`mode=history`, or `hist:` in a `full_text` query) return one result per commit
 and page. `snippet` has the revision, date, author and message, `line_number` is 0, `file_path` is
 the first file and `other_files` has the rest. OpenGrok pages by file, so a commit that changed many files can
-be on several pages, each with a part of its files. `COMMITS_SPAN_PAGES` says so when there is more than one page. The email addresses of authors are removed as in `get_file_history`. If an
+be on several pages, each with a part of its files. `page_size` and `max_results` count commits here: further files of a commit on the page do not fill it. `COMMITS_SPAN_PAGES` says so when there is more than one page. The email addresses of authors are removed as in `get_file_history`. If an
 author has none, an address in the first words of the message can be removed instead. Long
 commits are cut at 2000 characters with `COMMIT_MESSAGES_SHORTENED`. Addresses in source code stay.
 
@@ -378,7 +378,7 @@ should be interpreted.
 
 | Code | Meaning |
 |---|---|
-| `PAGE_SIZE_TRUNCATED` | The page's files hold more matching lines or symbols than `page_size` (or search-and-read `max_results`); the rest follow via `next_cursor` |
+| `PAGE_SIZE_TRUNCATED` | The page's files hold more matching lines, commits or symbols than `page_size` (or search-and-read `max_results`); the rest follow via `next_cursor` |
 | `COMMITS_SPAN_PAGES` | A commit search has more than one page. A commit can be on several, and `other_files` only has its files on this page |
 | `PAGE_SIZE_CAPPED` | The requested `page_size` is above the maximum, which was used instead |
 | `AUTO_QUOTED_QUERY` | Bare multi-word query, or text that looks like code, auto-wrapped in quotes |
