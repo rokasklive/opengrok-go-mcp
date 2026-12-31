@@ -76,7 +76,7 @@ func (s *Service) newestCommit(ctx context.Context, project string, deadline tim
 	}
 	request, cancel := context.WithDeadline(opengrok.BackgroundRead(context.WithoutCancel(ctx)), deadline)
 	defer cancel()
-	history, err := s.backend.History(request, project, "", 0, 1)
+	history, err := s.backend.History(request, project, "", 0, 1, false)
 	last.value = ""
 	if err == nil && len(history.Entries) > 0 && history.Entries[0].Date > 0 {
 		last.value = time.UnixMilli(history.Entries[0].Date).UTC().Format(time.RFC3339)
@@ -100,4 +100,22 @@ func (s *Service) addNewestCommits(ctx context.Context, items []ProjectItem) {
 		})
 	}
 	wg.Wait()
+}
+
+// oldCopyAge is how much older than the index a newest commit is before the list says so.
+const oldCopyAge = 30 * 24 * time.Hour
+
+// oldCopies returns the projects whose newest commit is much older than the index.
+func oldCopies(items []ProjectItem, indexed string) []string {
+	indexTime, err := time.Parse(time.RFC3339, indexed)
+	if err != nil {
+		return nil
+	}
+	var old []string
+	for _, item := range items {
+		if newest, err := time.Parse(time.RFC3339, item.NewestCommitAt); err == nil && indexTime.Sub(newest) > oldCopyAge {
+			old = append(old, item.Project)
+		}
+	}
+	return old
 }

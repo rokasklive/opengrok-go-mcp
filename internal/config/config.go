@@ -49,6 +49,9 @@ type Capabilities struct {
 	FileHistory             bool
 	ServerSideSort          bool
 	Memory                  bool
+	// Refused has the startup checks, by their name in the log, that OpenGrok answered
+	// with 401 or 403. Others can still work, with the same login or without one.
+	Refused []string
 }
 
 type BudgetValues struct {

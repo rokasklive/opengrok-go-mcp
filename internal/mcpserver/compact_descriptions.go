@@ -46,7 +46,7 @@ var compactOperationBlurbs = map[string]map[string]string{
 	"opengrok_read": {
 		"file":    "operation=file returns a file, or its lines from start_line to end_line, up to 500 per call; file_path required",
 		"outline": "operation=outline lists what a file defines (name, kind, signature without return type, receiver, line) — use it before reading a long file, to read only the lines you need; optional kind; file_path required",
-		"history": "operation=history lists the commits that changed a file or directory, or the whole project without file_path, newest first, with a url that shows the change of each to a file (paginated; pass next_cursor); to search commit messages use opengrok_search with mode=history",
+		"history": "operation=history lists the commits that changed a file or directory, or the whole project without file_path, newest first, with a url of the change for a file, else up to 10 of its files (paginated; pass next_cursor); to search messages use opengrok_search with mode=history",
 		"context": "operation=context returns a line window around line_number (tune with before/after); file_path and line_number required",
 	},
 }

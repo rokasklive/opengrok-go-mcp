@@ -187,12 +187,39 @@ func inSetupTerms(message string) string {
 	).Replace(message)
 }
 
+// checkedFunctions describes the startup checks, which have the names of tools.
+var checkedFunctions = map[string]string{
+	"list_projects":             "the project list",
+	"search_code":               "code search",
+	"search_symbol_definitions": "symbol definitions",
+	"search_symbol_references":  "symbol references",
+	"get_file_context":          "reading files",
+	"list_files":                "file lists and project overviews",
+	"get_file_outline":          "file outlines",
+	"get_file_history":          "file history",
+	"server_side_sort":          "sorting",
+}
+
 func report(out io.Writer, server config.SavedServer, cfg config.Config, path string) {
 	fmt.Fprintf(out, "Connected to OpenGrok at %s\n", cfg.APIAddress())
 	if len(cfg.Projects) > 0 {
 		fmt.Fprintf(out, "Projects (%d): %s\n", len(cfg.Projects), listProjects(cfg.Projects))
 	} else {
 		fmt.Fprintln(out, "Projects: OpenGrok did not list any, so project names could not be checked.")
+	}
+
+	if len(cfg.Capabilities.Refused) > 0 {
+		missing := make([]string, 0, len(cfg.Capabilities.Refused))
+		for _, name := range cfg.Capabilities.Refused {
+			missing = append(missing, cmp.Or(checkedFunctions[name], name))
+		}
+		if cfg.OpenGrokAuthHeader == "" {
+			fmt.Fprintf(out, "\nOpenGrok refused some requests, so these are missing or limited without a login: %s.\n"+
+				"If you have a login, set OPENGROK_MCP_API_TOKEN and run setup again to test it.\n", strings.Join(missing, ", "))
+		} else {
+			fmt.Fprintf(out, "\nOpenGrok refused this login, so these are missing or limited: %s.\n"+
+				"Other functions can work even without a valid login. Check the login, and whether it has permission for these.\n", strings.Join(missing, ", "))
+		}
 	}
 
 	fmt.Fprintf(out, "\nSaved to %s (each run replaces what was saved before):\n  address: %s\n", path, server.Address)

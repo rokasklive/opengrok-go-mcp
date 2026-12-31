@@ -257,3 +257,66 @@ func TestSetupNamesTheAddressWithALogin(t *testing.T) {
 		}
 	}
 }
+
+func TestSetupSaysWhatTheLoginMayNotDo(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/projects/indexed") {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		if strings.HasSuffix(r.URL.Path, "/list") || strings.HasSuffix(r.URL.Path, "/file/defs") {
+			w.Header().Set("WWW-Authenticate", `Basic realm="files"`) // the client then stops asking
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		if strings.HasSuffix(r.URL.Path, "/search") {
+			_, _ = fmt.Fprint(w, `{"resultCount":1,"startDocument":0,"endDocument":0,"results":{"/platform/a.go":[{"line":"test","lineNumber":"1"}]}}`)
+			return
+		}
+		if r.URL.Path == "/source/" || r.URL.Path == "/source" {
+			_, _ = fmt.Fprint(w, `<select id="project"><option value="platform">platform</option></select>`)
+			return
+		}
+		workingOpenGrok(w, r)
+	}))
+	defer server.Close()
+	for token, want := range map[string]string{
+		"Basic jane:s3cret": "refused this login, so these are missing or limited: file lists and project overviews, file outlines, file history.", // the last was skipped
+		"":                  "these are missing or limited without a login: file lists and project overviews, file outlines.",
+	} {
+		path := setupHome(t)
+		t.Setenv("OPENGROK_MCP_API_TOKEN", token)
+		var out bytes.Buffer
+		if err := setup([]string{server.URL + "/source", "--default-project", "platform"}, &out); err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(out.String(), want) || token == "" && strings.Contains(out.String(), "refused this login") {
+			t.Errorf("login %t: want %q in\n%s", token != "", want, out.String())
+		}
+		if _, err := os.Stat(path); err != nil {
+			t.Errorf("the connection was not saved: %v", err)
+		}
+	}
+}
+
+func TestSetupSaysThatTheProjectListWasRefused(t *testing.T) {
+	setupHome(t)
+	t.Setenv("OPENGROK_MCP_API_TOKEN", "Basic jane:s3cret")
+	for _, refused := range []string{"/source/api/v1/projects/indexed", "/source/"} {
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			switch {
+			case r.URL.Path == refused:
+				w.WriteHeader(http.StatusForbidden)
+			case strings.HasSuffix(r.URL.Path, "/projects/indexed"):
+				_, _ = fmt.Fprint(w, "[]")
+			default:
+				workingOpenGrok(w, r) // the web UI has no list either
+			}
+		}))
+		defer server.Close()
+		var out bytes.Buffer
+		if err := setup([]string{server.URL + "/source"}, &out); err != nil || !strings.Contains(out.String(), "missing or limited: the project list.") {
+			t.Errorf("%s refused: error = %v, output:\n%s", refused, err, out.String())
+		}
+	}
+}

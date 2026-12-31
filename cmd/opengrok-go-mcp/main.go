@@ -233,6 +233,9 @@ func resolveProjectAllowlist(
 		logf("startup config: projects API returned empty list")
 	} else if apiErr != nil {
 		logf("startup config: projects API unavailable: %v", apiErr)
+		if refused(apiErr) {
+			cfg.Capabilities.Refused = []string{"list_projects"}
+		}
 	}
 	if opengrok.IsAuthRejection(apiErr) {
 		// Web-UI discovery would only resend the rejected credentials.
@@ -256,6 +259,9 @@ func resolveProjectAllowlist(
 	scraped, scrapeErr := resolver.ScrapeProjects(ctx)
 	if scrapeErr != nil {
 		logf("startup config: web-UI project scrape failed: %v", scrapeErr)
+		if refused(scrapeErr) {
+			cfg.Capabilities.Refused = []string{"list_projects"}
+		}
 		cfg.Projects = nil
 		cfg.ProjectSource = config.ProjectSourceNone
 		logf("startup config: project source=%s count=0", cfg.ProjectSource)
@@ -277,6 +283,7 @@ func resolveProjectAllowlist(
 	}
 
 	cfg.Projects = scraped
+	cfg.Capabilities.Refused = nil // nothing is missing
 	cfg.ProjectSource = config.ProjectSourceScraped
 	logf(
 		"startup config: project source=%s count=%d (web-UI discovery; best-effort project list)",
@@ -315,7 +322,25 @@ type capabilityChecker interface {
 	Search(context.Context, opengrok.SearchRequest) (opengrok.SearchResult, error)
 	FileContent(context.Context, string, string) (string, error)
 	FileDefinitions(context.Context, string, string) ([]opengrok.Definition, error)
-	History(context.Context, string, string, int, int) (opengrok.History, error)
+	History(context.Context, string, string, int, int, bool) (opengrok.History, error)
+}
+
+// probeLog logs the startup checks and keeps the names of those that OpenGrok refused.
+type probeLog struct {
+	logf    func(string, ...any)
+	refused []string
+}
+
+func (p *probeLog) failed(name string, err error, anyAuthedProbeSucceeded bool) {
+	logCapability(p.logf, name, false, formatProbeFailure(err, anyAuthedProbeSucceeded))
+	if refused(err) {
+		p.refused = append(p.refused, name)
+	}
+}
+
+func refused(err error) bool {
+	var status *opengrok.StatusError
+	return opengrok.IsAuthRejection(err) || errors.As(err, &status) && (status.Code == http.StatusUnauthorized || status.Code == http.StatusForbidden)
 }
 
 func detectCapabilities(
@@ -325,6 +350,7 @@ func detectCapabilities(
 	logf func(string, ...any),
 ) (config.Capabilities, error) {
 	var caps config.Capabilities
+	probes := &probeLog{logf: logf, refused: cfg.Capabilities.Refused}
 	caps.ListProjects = true
 	caps.Memory = cfg.Capabilities.Memory
 	switch cfg.ProjectSource {
@@ -338,9 +364,10 @@ func detectCapabilities(
 		logCapability(logf, "list_projects", true, "")
 	}
 
-	// A successful /projects/indexed call (source=api) is itself an authenticated
-	// probe success, so seed the flag — a later 401 then classifies as
-	// endpoint_disabled rather than unauthorized (R5 / FR-016).
+	// A successful /projects/indexed call (source=api) is itself a probe success, so
+	// seed the flag — a later 401 then classifies as endpoint_refused rather than
+	// unauthorized (R5 / FR-016). It does not prove that the login was accepted,
+	// because OpenGrok may answer without one.
 	anyAuthedProbeSucceeded := cfg.ProjectSource == config.ProjectSourceAPI
 	probeProjects := capabilityProbeProjects(cfg)
 	var searchErr error
@@ -350,7 +377,7 @@ func detectCapabilities(
 		opengrok.ModeFullText,
 		"test",
 		probeProjects,
-		logf,
+		probes,
 		"search_code",
 		&anyAuthedProbeSucceeded,
 	)
@@ -360,7 +387,7 @@ func detectCapabilities(
 		opengrok.ModeDefinition,
 		"test",
 		probeProjects,
-		logf,
+		probes,
 		"search_symbol_definitions",
 		&anyAuthedProbeSucceeded,
 	)
@@ -370,31 +397,33 @@ func detectCapabilities(
 		opengrok.ModeReference,
 		"test",
 		probeProjects,
-		logf,
+		probes,
 		"search_symbol_references",
 		&anyAuthedProbeSucceeded,
 	)
-	caps.GetFileContext = probeFileCapability(ctx, backend, cfg, logf, anyAuthedProbeSucceeded)
-	caps.ListFiles = probeFileListCapability(ctx, backend, cfg, logf, anyAuthedProbeSucceeded)
+
+	// Rejected credentials on these requests must not stop the tools that work.
+	optional := opengrok.BackgroundRead(ctx)
+	probeFile := findProbeFile(optional, backend, cfg, probeProjects)
+	caps.GetFileContext = probeFileCapability(optional, backend, cfg, probes, anyAuthedProbeSucceeded)
+	caps.ListFiles = probeFileListCapability(optional, backend, cfg, probes, anyAuthedProbeSucceeded)
 	caps.ListSymbols = caps.SearchSymbolDefinitions
 	if caps.ListSymbols {
 		logCapability(logf, "list_symbols", true, "enabled via search_symbol_definitions")
 	}
 
-	// Rejected credentials on these requests must not stop the tools that work.
-	optional := opengrok.BackgroundRead(ctx)
-	probeFile := findProbeFile(optional, backend, cfg, probeProjects)
-	caps.FileOutline = probeFileEndpoint(logf, "get_file_outline", probeFile, anyAuthedProbeSucceeded, func(project, path string) error {
+	caps.FileOutline = probeFileEndpoint(probes, "get_file_outline", probeFile, anyAuthedProbeSucceeded, func(project, path string) error {
 		_, err := backend.FileDefinitions(optional, project, path)
 		return err
 	})
-	caps.FileHistory = probeFileEndpoint(logf, "get_file_history", probeFile, anyAuthedProbeSucceeded, func(project, path string) error {
-		_, err := backend.History(optional, project, path, 0, 1)
+	caps.FileHistory = probeFileEndpoint(probes, "get_file_history", probeFile, anyAuthedProbeSucceeded, func(project, path string) error {
+		_, err := backend.History(optional, project, path, 0, 1, false)
 		return err
 	})
 
-	caps.ServerSideSort = probeSortCapability(ctx, backend, probeProjects, logf, anyAuthedProbeSucceeded)
+	caps.ServerSideSort = probeSortCapability(ctx, backend, probeProjects, probes, anyAuthedProbeSucceeded)
 
+	caps.Refused = probes.refused
 	if !caps.SearchCode && !caps.SearchSymbolDefinitions && !caps.SearchSymbolReferences {
 		return caps, fmt.Errorf("check OpenGrok access: no search capabilities are available: %w", searchErr)
 	}
@@ -463,7 +492,7 @@ func probeSearchCapability(
 	mode opengrok.Mode,
 	query string,
 	projects []string,
-	logf func(string, ...any),
+	probes *probeLog,
 	name string,
 	anyAuthedProbeSucceeded *bool,
 ) (bool, error) {
@@ -475,12 +504,12 @@ func probeSearchCapability(
 		Offset:   0,
 	})
 	if err != nil {
-		logCapability(logf, name, false, formatProbeFailure(err, *anyAuthedProbeSucceeded))
+		probes.failed(name, err, *anyAuthedProbeSucceeded)
 		return false, err
 	}
 
 	*anyAuthedProbeSucceeded = true
-	logCapability(logf, name, true, "")
+	logCapability(probes.logf, name, true, "")
 	return true, nil
 }
 
@@ -491,7 +520,7 @@ func probeSortCapability(
 	ctx context.Context,
 	backend capabilityChecker,
 	projects []string,
-	logf func(string, ...any),
+	probes *probeLog,
 	anyAuthedProbeSucceeded bool,
 ) bool {
 	var unsorted []opengrok.Hit
@@ -505,7 +534,11 @@ func probeSortCapability(
 			Sort:     sort,
 		})
 		if err != nil {
-			logCapability(logf, "server_side_sort", false, formatProbeFailure(err, anyAuthedProbeSucceeded))
+			if sort == "" {
+				logCapability(probes.logf, "server_side_sort", false, "not checked, because a search without sorting failed")
+				return false
+			}
+			probes.failed("server_side_sort", err, anyAuthedProbeSucceeded)
 			return false
 		}
 		if sort == "" {
@@ -514,12 +547,12 @@ func probeSortCapability(
 		}
 		sameFile := func(a, b opengrok.Hit) bool { return a.Project == b.Project && a.FilePath == b.FilePath }
 		if !slices.EqualFunc(unsorted, result.Hits, sameFile) {
-			logCapability(logf, "server_side_sort", true, "")
+			logCapability(probes.logf, "server_side_sort", true, "")
 			return true
 		}
 	}
 
-	logCapability(logf, "server_side_sort", false, "sorting did not change the order of a test search")
+	logCapability(probes.logf, "server_side_sort", false, "sorting did not change the order of a test search")
 	return false
 }
 
@@ -527,30 +560,30 @@ func probeFileCapability(
 	ctx context.Context,
 	backend capabilityChecker,
 	cfg config.Config,
-	logf func(string, ...any),
+	probes *probeLog,
 	anyAuthedProbeSucceeded bool,
 ) bool {
 	probeFile := cfg.ProbeFile
 	if probeFile == "" {
 		if cfg.OpenGrokWebBaseURL != "" {
-			logCapability(logf, "get_file_context", true, "raw web fallback configured without probe file")
+			logCapability(probes.logf, "get_file_context", true, "raw web fallback configured without probe file")
 			return true
 		}
-		logCapability(logf, "get_file_context", false, "OPENGROK_MCP_PROBE_FILE and OPENGROK_MCP_WEB_BASE_URL are not configured")
+		logCapability(probes.logf, "get_file_context", false, "OPENGROK_MCP_PROBE_FILE and OPENGROK_MCP_WEB_BASE_URL are not configured")
 		return false
 	}
 
 	project, filePath, ok := strings.Cut(strings.Trim(probeFile, "/"), "/")
 	if !ok || project == "" || filePath == "" {
-		logCapability(logf, "get_file_context", false, "OPENGROK_MCP_PROBE_FILE must be project/path")
+		logCapability(probes.logf, "get_file_context", false, "OPENGROK_MCP_PROBE_FILE must be project/path")
 		return false
 	}
 	if _, err := backend.FileContent(ctx, project, filePath); err != nil {
-		logCapability(logf, "get_file_context", false, formatProbeFailure(err, anyAuthedProbeSucceeded))
+		probes.failed("get_file_context", err, anyAuthedProbeSucceeded)
 		return false
 	}
 
-	logCapability(logf, "get_file_context", true, "")
+	logCapability(probes.logf, "get_file_context", true, "")
 	return true
 }
 
@@ -570,7 +603,7 @@ func findProbeFile(ctx context.Context, backend capabilityChecker, cfg config.Co
 // probeFileEndpoint checks an endpoint that needs the path of a file. Without a
 // file to ask for it stays enabled, and a call reports what is wrong.
 func probeFileEndpoint(
-	logf func(string, ...any),
+	probes *probeLog,
 	name string,
 	probeFile string,
 	anyAuthedProbeSucceeded bool,
@@ -578,14 +611,14 @@ func probeFileEndpoint(
 ) bool {
 	project, path, ok := strings.Cut(probeFile, "/")
 	if !ok || project == "" || path == "" {
-		logCapability(logf, name, true, "not checked, because no indexed file is known")
+		logCapability(probes.logf, name, true, "not checked, because no indexed file is known")
 		return true
 	}
 	if err := request(project, path); err != nil {
-		logCapability(logf, name, false, formatProbeFailure(err, anyAuthedProbeSucceeded))
+		probes.failed(name, err, anyAuthedProbeSucceeded)
 		return false
 	}
-	logCapability(logf, name, true, "")
+	logCapability(probes.logf, name, true, "")
 	return true
 }
 
@@ -593,7 +626,7 @@ func probeFileListCapability(
 	ctx context.Context,
 	backend capabilityChecker,
 	cfg config.Config,
-	logf func(string, ...any),
+	probes *probeLog,
 	anyAuthedProbeSucceeded bool,
 ) bool {
 	probeProjects := capabilityProbeProjects(cfg)
@@ -604,16 +637,16 @@ func probeFileListCapability(
 		project = cfg.DefaultProject
 	}
 	if project == "" {
-		logCapability(logf, "list_files", false, "no project configured for probe")
+		logCapability(probes.logf, "list_files", false, "no project configured for probe")
 		return false
 	}
 
 	if _, err := backend.ListFiles(ctx, project, ""); err != nil {
-		logCapability(logf, "list_files", false, formatProbeFailure(err, anyAuthedProbeSucceeded))
+		probes.failed("list_files", err, anyAuthedProbeSucceeded)
 		return false
 	}
 
-	logCapability(logf, "list_files", true, "")
+	logCapability(probes.logf, "list_files", true, "")
 	return true
 }
 
@@ -644,7 +677,7 @@ func classifyProbeError(err error, anyAuthedProbeSucceeded bool) (string, []stri
 		switch {
 		case statusErr.Code == http.StatusUnauthorized || statusErr.Code == http.StatusForbidden:
 			if anyAuthedProbeSucceeded {
-				return "endpoint_disabled", nil
+				return "endpoint_refused", nil
 			}
 			return "unauthorized", nil
 		case statusErr.Code >= 400 && statusErr.Code < 500:

@@ -146,8 +146,11 @@ func mapToolError(err error) ToolErrorBody {
 				"Resource not found at %s. Verify project and file_path from a search result, or narrow the query.",
 				status.Path,
 			)
-			if status.Path == "/list" {
+			switch status.Path {
+			case "/list":
 				message = "No such directory in this project. Pass a path relative to the project root, without the project name, or omit path to list the root."
+			case "/history", "/file/defs":
+				message = "OpenGrok has no such path in its copy of this project, which can be older than the file. To check the path, search for the file name with mode=path."
 			}
 		case http.StatusBadRequest:
 			code = codeQueryParserFailed

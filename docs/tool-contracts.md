@@ -158,6 +158,8 @@ indexed copy. It is in `get_project_overview`, and for each project in a list of
 projects. Each date takes one lookup in the history, with the usual [retries](configuration.md#retry), which
 simultaneous calls share. A response waits at most 2 seconds for them, and dates and failures are kept for a minute. It is left out if OpenGrok
 has no history for the project or does not answer in time. `NO_RESULTS` has it too if one project was searched.
+If the newest commit is more than 30 days older than the index, the list warns with `PROJECT_COPY_MAY_BE_OLD`: later changes, if any, are missing. The project
+may also just have no newer commits, which OpenGrok does not tell.
 
 **`get_file_outline`** (`opengrok_read` with `operation=outline`, `file.outline` in the
 gateway) lists what one file defines, in source order: `name`, `kind`, `signature`, `receiver` and
@@ -177,7 +179,11 @@ gateway) lists the commits that changed a file or directory, or the whole projec
 `date`, `author`, `message` and `url`. `url` shows what the commit changed in the file, compared
 to the commit before it, or for the first commit the file itself. OpenGrok has no web page for a
 whole commit, so commits of a directory or a project have no `url`: list the history of one of the files
-to get one. It is also missing if OpenGrok does not return the current file within 5 seconds, for example because it was deleted. A page has 10 commits by default and 100 at most; pass
+to get one. It is also missing if OpenGrok does not return the current file within 5 seconds, for example because it was deleted. The commits of a directory or a project have `files`
+instead: up to 10 changed files, relative to the project and including deleted ones. For a directory, these are only the files in it, because
+OpenGrok mixes up the others; the history of the project has all. If there are more, `files_total` is their number and
+`COMMIT_FILES_OMITTED` says how to find them. It also says so if the lists of files are too large to load, and the commits have none.
+A page has 10 commits by default and 100 at most; pass
 `next_cursor` for more. Here `total_hits` counts commits. Messages are cut at 500
 characters with `COMMIT_MESSAGES_SHORTENED`. The email addresses of authors are
 removed, also from trailers such as `Co-Authored-By`; others in a message stay. `NO_HISTORY` means that OpenGrok has none for this path. The
@@ -420,6 +426,8 @@ should be interpreted.
 | `SORT_DATE_IS_FILE_TIME` | On the first page with `sort=date`. The order follows the time of each file on the OpenGrok server, which can be later than its last change. OpenGrok does not send the time with a result. |
 | `KIND_FILTER_PAGE_LOCAL` | `list_symbols` kind filter applied page-locally |
 | `NO_HISTORY` | OpenGrok has no history for the path of a history request |
+| `COMMIT_FILES_OMITTED` | Commits in the history of a directory or project changed more than 10 files, or their lists of files were too large to load |
+| `PROJECT_COPY_MAY_BE_OLD` | In the project list, the newest commit of a project is more than 30 days older than the index |
 | `COMMIT_MESSAGES_SHORTENED` | Commit messages were cut: at 500 characters in the history of a file, at 2000 in a commit search |
 | `OUTLINE_TRUNCATED` | A file outline has more definitions than the page; the rest follow via `next_cursor` |
 | `ANNOTATIONS_UNAVAILABLE` | A file read has no blame data, or only for some lines, because OpenGrok has no more, failed, or took longer than 5 seconds. The content is complete. |
@@ -659,10 +667,15 @@ Examples:
 - If `OPENGROK_MCP_PROBE_FILE` is not configured, the server uses a configured
   web fallback URL to establish the capability; actual failures surface on the
   first real read.
-- The outline and history operations are checked on their own. Rejected credentials there
+- File reads, file lists, outlines and history are checked on their own. Rejected credentials there
   do not stop search. They do stop the other optional requests until a restart (blame, the
   index time and symbol names), because each rejection can count as a failed login. If the checked file no longer exists they are hidden too; set
   `OPENGROK_MCP_PROBE_FILE` to a file that does.
+- `opengrok://capabilities` lists missing capabilities in `gated`, each with a `reason_code` and a `remediation`. `PROBE_FAILED` means that
+  the check failed. `LOGIN_REFUSED` means that OpenGrok answered it with 401 or 403 although a login is set, `LOGIN_REQUIRED` the same
+  without one. `LOGIN_REFUSED` can also mean that it was
+  skipped because an earlier check had the login rejected. `ProjectList` and `ServerSideSort` are only listed for these two reasons: `list_projects` and sorting still work in part. Other requests can work
+  even without a valid login, so check the login as well as its permissions.
 - Gateway mode (`OPENGROK_MCP_TOOL_SURFACE=gateway`) is experimental; its
   manifest and operation names may change before 1.0.
 

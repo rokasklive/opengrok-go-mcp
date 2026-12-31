@@ -4,6 +4,7 @@ package mcpserver
 
 import (
 	"context"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -105,8 +106,14 @@ func (b *fakeBackend) Annotation(ctx context.Context, _ string, _ string) ([]ope
 	return b.annotation, b.annotationErr
 }
 
-func (b *fakeBackend) History(_ context.Context, _ string, _ string, start int, limit int) (opengrok.History, error) {
-	return opengrok.History{Entries: b.history[start:min(start+limit, len(b.history))], Total: len(b.history)}, nil
+func (b *fakeBackend) History(_ context.Context, _ string, _ string, start int, limit int, withFiles bool) (opengrok.History, error) {
+	entries := slices.Clone(b.history[start:min(start+limit, len(b.history))])
+	for i := range entries {
+		if !withFiles {
+			entries[i].Files = nil
+		}
+	}
+	return opengrok.History{Entries: entries, Total: len(b.history)}, nil
 }
 
 func (b *fakeBackend) IndexTime(context.Context) (time.Time, error) {

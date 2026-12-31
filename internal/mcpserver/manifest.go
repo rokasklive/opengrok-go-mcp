@@ -3,6 +3,8 @@
 package mcpserver
 
 import (
+	"slices"
+
 	"github.com/rokasklive/opengrok-go-mcp/internal/config"
 )
 
@@ -130,6 +132,7 @@ func fullToolCapabilities(cfg config.Config) []config.ToolCapability {
 func gatedCapabilities(cfg config.Config) []config.GatedCapability {
 	type gate struct {
 		name        string
+		probe       string // its name in Refused
 		enabled     bool
 		reason      string
 		remediation string
@@ -137,51 +140,74 @@ func gatedCapabilities(cfg config.Config) []config.GatedCapability {
 	gates := []gate{
 		{
 			name:        "SearchCode",
+			probe:       "search_code",
 			enabled:     cfg.Capabilities.SearchCode,
 			reason:      "PROBE_FAILED",
 			remediation: "Verify OpenGrok search access. If probes return 401/403, set OPENGROK_MCP_API_TOKEN and restart.",
 		},
 		{
 			name:        "SearchSymbolDefinitions",
+			probe:       "search_symbol_definitions",
 			enabled:     cfg.Capabilities.SearchSymbolDefinitions,
 			reason:      "PROBE_FAILED",
 			remediation: "Verify definition search is enabled on OpenGrok. Set OPENGROK_MCP_API_TOKEN if auth is required and restart.",
 		},
 		{
 			name:        "SearchSymbolReferences",
+			probe:       "search_symbol_references",
 			enabled:     cfg.Capabilities.SearchSymbolReferences,
 			reason:      "PROBE_FAILED",
 			remediation: "Verify reference search is enabled on OpenGrok. Set OPENGROK_MCP_API_TOKEN if auth is required and restart.",
 		},
 		{
 			name:        "GetFileContext",
+			probe:       "get_file_context",
 			enabled:     cfg.Capabilities.GetFileContext,
 			reason:      "PROBE_FAILED",
 			remediation: "Set OPENGROK_MCP_PROBE_FILE to a readable project/path and restart, or fix raw-file access.",
 		},
 		{
 			name:        "FileOutline",
+			probe:       "get_file_outline",
 			enabled:     cfg.Capabilities.FileOutline,
 			reason:      "PROBE_FAILED",
 			remediation: "Verify access to OpenGrok /file/defs. Set OPENGROK_MCP_API_TOKEN if auth is required, or OPENGROK_MCP_PROBE_FILE to an indexed project/path if the checked file no longer exists, and restart.",
 		},
 		{
 			name:        "FileHistory",
+			probe:       "get_file_history",
 			enabled:     cfg.Capabilities.FileHistory,
 			reason:      "PROBE_FAILED",
 			remediation: "Verify access to OpenGrok /history. Set OPENGROK_MCP_API_TOKEN if auth is required, or OPENGROK_MCP_PROBE_FILE to an indexed project/path if the checked file no longer exists, and restart.",
 		},
 		{
 			name:        "ListFiles",
+			probe:       "list_files",
 			enabled:     cfg.Capabilities.ListFiles,
 			reason:      "PROBE_FAILED",
 			remediation: "Verify OpenGrok /list access for the configured project. Set OPENGROK_MCP_API_TOKEN if auth is required and restart.",
 		},
 	}
+	// These work in part without the check, so they are only listed if the login is the reason.
+	for _, partial := range [][2]string{{"ProjectList", "list_projects"}, {"ServerSideSort", "server_side_sort"}} {
+		gates = append(gates, gate{name: partial[0], probe: partial[1], enabled: !slices.Contains(cfg.Capabilities.Refused, partial[1])})
+	}
 	out := make([]config.GatedCapability, 0)
 	for _, g := range gates {
 		if g.enabled {
 			continue
+		}
+		switch {
+		case !slices.Contains(cfg.Capabilities.Refused, g.probe):
+		case cfg.OpenGrokAuthHeader == "":
+			g.reason = "LOGIN_REQUIRED"
+			g.remediation = "OpenGrok did not allow this without a login. Set OPENGROK_MCP_API_TOKEN and restart."
+		default:
+			g.reason = "LOGIN_REFUSED"
+			g.remediation = "OpenGrok refused the login in OPENGROK_MCP_API_TOKEN for this or an earlier check, even if other requests work. Check the login and its permissions, and restart."
+		}
+		if g.name == "ListFiles" && cfg.Capabilities.SearchCode {
+			g.remediation += " Until then there is no file list or project overview, but a search with mode=path finds files."
 		}
 		out = append(out, config.GatedCapability{
 			Capability:  g.name,

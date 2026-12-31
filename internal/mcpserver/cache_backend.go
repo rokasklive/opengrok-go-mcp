@@ -143,8 +143,8 @@ func (c *CachingBackend) Annotation(ctx context.Context, project string, filePat
 }
 
 // History is not cached, because each page is a small request of its own.
-func (c *CachingBackend) History(ctx context.Context, project string, filePath string, start int, limit int) (opengrok.History, error) {
-	return c.backend.History(ctx, project, filePath, start, limit)
+func (c *CachingBackend) History(ctx context.Context, project string, filePath string, start int, limit int, withFiles bool) (opengrok.History, error) {
+	return c.backend.History(ctx, project, filePath, start, limit, withFiles)
 }
 
 // IndexTime is cached by the service, also when this cache is off.

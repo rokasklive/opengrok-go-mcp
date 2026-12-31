@@ -284,12 +284,19 @@ func (c *Client) Annotation(ctx context.Context, project string, filePath string
 	return lines, nil
 }
 
+// ErrResponseTooLarge is returned instead of a response that is cut.
+var ErrResponseTooLarge = errors.New("response exceeds the limit")
+
 // HistoryEntry is one commit. Author usually includes an email address.
 type HistoryEntry struct {
 	Revision string `json:"revision"`
 	Date     int64  `json:"date"` // milliseconds since 1970
 	Author   string `json:"author"`
 	Message  string `json:"message"`
+	// Files is only set for a directory, and only if it was asked for. The paths start
+	// with the project, and include files outside the directory, also ones that
+	// only other commits changed.
+	Files []string `json:"files"`
 }
 
 // History is a page of the commits that changed a path.
@@ -299,18 +306,18 @@ type History struct {
 }
 
 // History returns up to limit commits that changed a file or directory, newest
-// first. It is empty if OpenGrok has no history for the path.
-func (c *Client) History(ctx context.Context, project string, filePath string, start int, limit int) (History, error) {
+// first, for a directory with the files they changed if withFiles is set. It is empty if
+// OpenGrok has no history for the path.
+func (c *Client) History(ctx context.Context, project string, filePath string, start int, limit int, withFiles bool) (History, error) {
 	if slices.Contains(strings.Split(filePath, "/"), "..") {
 		return History{}, fmt.Errorf("history: %w", ErrInvalidFilePath)
 	}
 
 	body, err := c.do(ctx, "/history", url.Values{
-		"path":  {project + "/" + strings.TrimPrefix(filePath, "/")},
-		"start": {strconv.Itoa(start)},
-		"max":   {strconv.Itoa(limit)},
-		// Without this a directory's commits list every file they changed.
-		"withFiles": {"false"},
+		"path":      {project + "/" + strings.TrimPrefix(filePath, "/")},
+		"start":     {strconv.Itoa(start)},
+		"max":       {strconv.Itoa(limit)},
+		"withFiles": {strconv.FormatBool(withFiles)},
 	})
 	if err != nil {
 		return History{}, fmt.Errorf("history: %w", err)
@@ -548,8 +555,8 @@ func (c *Client) doGET(ctx context.Context, requestURL string, pathDesc string, 
 		if readErr != nil {
 			return nil, resp.StatusCode, nil, fmt.Errorf("GET %s: read response: %w", pathDesc, readErr)
 		}
-		if len(body) > maxResponseBytes {
-			return nil, resp.StatusCode, nil, fmt.Errorf("GET %s: response exceeds %d-byte limit", pathDesc, maxResponseBytes)
+		if len(body) > maxResponseBytes && resp.StatusCode < http.StatusMultipleChoices {
+			return nil, resp.StatusCode, nil, fmt.Errorf("GET %s: %w of %d bytes", pathDesc, ErrResponseTooLarge, maxResponseBytes)
 		}
 
 		lastBody = body
