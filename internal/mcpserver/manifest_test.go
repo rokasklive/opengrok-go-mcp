@@ -178,3 +178,21 @@ func TestGatedCapabilityNamesItsOperations(t *testing.T) {
 		}
 	}
 }
+
+func TestCapabilitiesListEachMemoryTool(t *testing.T) {
+	cfg := testConfig()
+	cfg.ToolSurface, cfg.Transport = config.ToolSurfaceFull, config.TransportStdio
+	cfg.Capabilities.Memory = true
+	var got []string
+	for _, tool := range BuildCapabilityReport(cfg).Tools {
+		if strings.HasPrefix(tool.Name, "memory_") {
+			if !slices.Equal(tool.Operations, []string{tool.Name}) {
+				t.Errorf("%s has operations %q", tool.Name, tool.Operations)
+			}
+			got = append(got, tool.Name)
+		}
+	}
+	if want := []string{"memory_set", "memory_get", "memory_list", "memory_delete", "memory_clear"}; !slices.Equal(got, want) {
+		t.Errorf("memory tools = %q, want %q", got, want)
+	}
+}

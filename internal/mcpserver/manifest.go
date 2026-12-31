@@ -108,6 +108,11 @@ func fullToolCapabilities(cfg config.Config) []config.ToolCapability {
 		{"get_file_outline", cfg.Capabilities.FileOutline, "Names, kinds, signatures and lines of what a file defines."},
 		{"get_file_history", cfg.Capabilities.FileHistory, "Commits that changed a file or directory."},
 		{"get_file_context", cfg.Capabilities.GetFileContext, "Read a line window in a file."},
+		{"memory_set", memoryToolsEnabled(cfg), "Store a value until the server stops."},
+		{"memory_get", memoryToolsEnabled(cfg), "Read a stored value."},
+		{"memory_list", memoryToolsEnabled(cfg), "List stored values."},
+		{"memory_delete", memoryToolsEnabled(cfg), "Delete a stored value."},
+		{"memory_clear", memoryToolsEnabled(cfg), "Delete all stored values."},
 	}
 	out := make([]config.ToolCapability, 0, len(specs))
 	for _, spec := range specs {
@@ -118,13 +123,6 @@ func fullToolCapabilities(cfg config.Config) []config.ToolCapability {
 			Name:       spec.name,
 			Operations: []string{spec.name},
 			Summary:    spec.summary,
-		})
-	}
-	if cfg.Capabilities.Memory && memoryToolsEnabled(cfg) {
-		out = append(out, config.ToolCapability{
-			Name:       "memory_set",
-			Operations: []string{"memory_set", "memory_get", "memory_list", "memory_delete", "memory_clear"},
-			Summary:    "Process-scoped ephemeral memory (stdio full surface only).",
 		})
 	}
 	return out

@@ -23,7 +23,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   them, instead of advice to set a token that is already set, and `LOGIN_REQUIRED` if none is set (#160).
 - The error for a path that a read, an outline or history does not find says how to check it, and that a file path can be that of a directory (#162).
 - `total_results` says how many results a search or symbol list has, if all are on the page. `total_hits` counts files (#163).
-- Entries of `gated` in `opengrok://capabilities` have the `operations` that need the missing capability (#164).
+- Entries of `gated` in `opengrok://capabilities` have the `operations` that need the missing capability (#164). In `tools`, each memory tool has
+  its own entry. Before, all five were operations of `memory_set`.
 - `remaining_in_files` says how many results the files of a page have left, in searches and symbol lists. `total_hits_unit` comes directly
   after `total_hits` (#152).
 - `find` says how to list the files that use a symbol if references in a few files fill the page, with the

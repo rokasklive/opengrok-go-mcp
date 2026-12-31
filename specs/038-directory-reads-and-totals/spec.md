@@ -33,3 +33,5 @@ An agent that reads a directory as a file learns that it can be one, and how to 
   A known total of 0 is there.
 - **FR-004** The error does not claim that the path is a directory, because OpenGrok gives the same answer for a file that does not exist.
   An outline of a directory is empty, and its warning says the same.
+- **FR-005** The advice for a path only names a search or file list that works.
+- **FR-006** `tools` has an entry for each memory tool, because each is a tool of its own.

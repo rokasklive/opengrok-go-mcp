@@ -151,9 +151,9 @@ func mapToolError(err error) ToolErrorBody {
 			case status.Path == "/list":
 				message = "No such directory in this project. Pass a path relative to the project root, without the project name, or omit path to list the root."
 			case status.Path == "/history":
-				message = "OpenGrok has no such path in its copy of this project, which can be older than the file. To check the path, search for the file name with mode=path."
+				message = "OpenGrok has no such path in its copy of this project, which can be older than the file."
 			case status.Path == "/file/defs", status.Path == "/file/content", strings.HasPrefix(status.Path, "/raw/"):
-				message = "OpenGrok found no file at " + status.Path + ". Its copy of this project can be older than the file, or the path is a directory. To find the file, or the files of a directory, search for its name or path with mode=path."
+				message = "OpenGrok found no such file (request: " + status.Path + "). Its copy of this project can be older than the file, or the path is a directory."
 				if strings.HasPrefix(status.Path, "/raw/") {
 					message += " If no file can be read, the web address of OpenGrok is wrong: check OPENGROK_MCP_WEB_BASE_URL."
 				}
@@ -203,9 +203,24 @@ func suggestionForStatus(code string) string {
 	}
 }
 
-func mapFileContentError(err error) error {
+// pathAdvice says how to find the right path, with what OpenGrok lets this server use.
+func (s *Service) pathAdvice() string {
+	const find = " To find a file, or the files of a directory, "
+	switch {
+	case s.cfg.Capabilities.SearchCode:
+		return find + "search for its name or path with mode=path."
+	case s.cfg.Capabilities.ListFiles:
+		return find + "list the files of the directory."
+	}
+	return ""
+}
+
+// fileError maps an error of a request for the path of a file or directory.
+func (s *Service) fileError(err error) error {
 	switch mapped := mapToolError(err); mapped.ErrorCode {
-	case codeFileNotFound, codeUpstreamHTTP:
+	case codeFileNotFound:
+		return &Error{Code: mapped.ErrorCode, Message: mapped.Message + s.pathAdvice()}
+	case codeUpstreamHTTP:
 		return &Error{Code: mapped.ErrorCode, Message: mapped.Message}
 	case codeInvalidFilePath:
 		return &Error{Code: mapped.ErrorCode, Message: mapped.Message, Suggestion: mapped.Suggestion}

@@ -315,15 +315,46 @@ func TestDescriptionsSayThatHistoryHasFiles(t *testing.T) {
 }
 
 func TestReadOfAnUnknownPathSaysThatItCanBeADirectory(t *testing.T) {
+	service := NewService(testConfig(), &fakeBackend{})
 	for _, path := range []string{"/raw/platform/src", "/file/content", "/file/defs"} {
-		message := mapToolError(&opengrok.StatusError{Code: 404, Path: path}).Message
-		if !strings.Contains(message, "directory") || !strings.Contains(message, "mode=path") || strings.Contains(message, "query") {
+		message := service.fileError(&opengrok.StatusError{Code: 404, Path: path}).Error()
+		if !strings.Contains(message, "directory") || !strings.Contains(message, "mode=path") || strings.Contains(message, "query") || strings.Contains(message, "at /file/") {
 			t.Errorf("%s: %s", path, message)
 		}
 	}
 	// If the web address is wrong, no file can be read.
-	message := mapFileContentError(&opengrok.StatusError{Code: 404, Path: "/raw/platform/src"}).Error()
+	message := service.fileError(&opengrok.StatusError{Code: 404, Path: "/raw/platform/src"}).Error()
 	if !strings.Contains(message, "/raw/platform/src") || !strings.Contains(message, "OPENGROK_MCP_WEB_BASE_URL") {
 		t.Errorf("raw file: %s", message)
+	}
+}
+
+// The advice for a path that was not found only names what works.
+func TestPathAdviceFollowsTheCapabilities(t *testing.T) {
+	notFound := &opengrok.StatusError{Code: 404, Path: "/raw/platform/a.go"}
+	for _, tt := range []struct {
+		search, list bool
+		want         string
+	}{
+		{true, true, "mode=path"},
+		{true, false, "mode=path"},
+		{false, true, "list the files"},
+		{false, false, ""},
+	} {
+		cfg := testConfig()
+		cfg.Capabilities.SearchCode, cfg.Capabilities.ListFiles = tt.search, tt.list
+		service := NewService(cfg, &fakeBackend{fileErr: notFound, definitions: map[string][]opengrok.Definition{"platform:src": {}}})
+		_, readErr := service.GetFileContext(context.Background(), FileContextInput{FilePath: "a.go"})
+		outline, err := service.GetFileOutline(context.Background(), FileOutlineInput{FilePath: "src"})
+		if err != nil || readErr == nil || outline.Warning == nil {
+			t.Fatalf("read error %v, outline %+v, %v", readErr, outline, err)
+		}
+		for _, text := range []string{readErr.Error(), *outline.Warning} {
+			for _, advice := range []string{"mode=path", "list the files"} {
+				if strings.Contains(text, advice) != (advice == tt.want) {
+					t.Errorf("search %t, list %t: %s", tt.search, tt.list, text)
+				}
+			}
+		}
 	}
 }

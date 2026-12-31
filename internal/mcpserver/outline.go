@@ -66,7 +66,7 @@ func (s *Service) GetFileOutline(ctx context.Context, input FileOutlineInput) (F
 
 	all, err := s.backend.FileDefinitions(ctx, project, filePath)
 	if err != nil {
-		return FileOutlineOutput{}, mapFileContentError(err)
+		return FileOutlineOutput{}, s.fileError(err)
 	}
 	definitions := slices.DeleteFunc(slices.Clone(all), func(d opengrok.Definition) bool {
 		if input.Kind == "" {
@@ -97,7 +97,7 @@ func (s *Service) GetFileOutline(ctx context.Context, input FileOutlineInput) (F
 			"This page has %d of %d definitions. Pass next_cursor for more, or set kind to narrow.", len(page), total))
 	}
 	if total == 0 {
-		message := "OpenGrok has no definitions for this path. ctags may not support the language of the file, or the path is a directory, which has no outline. To find the files of a directory, search for the path with mode=path."
+		message := "OpenGrok has no definitions for this path. ctags may not support the language of the file, or the path is a directory, which has no outline." + s.pathAdvice()
 		if len(all) > 0 {
 			kinds := map[string]bool{}
 			for _, d := range all {
