@@ -179,6 +179,88 @@ func TestReferenceSearchChecksKinds(t *testing.T) {
 	}
 }
 
+// A name after the end of the shortened snippet is still a reference.
+func TestReferenceOnLongLine(t *testing.T) {
+	backend := errorBackend()
+	backend.definitions["platform:server.go"][1].Text = "Code " + strings.Repeat("x", maxLocatedSnippetBytes) + " Error"
+	output, err := NewService(testConfig(), backend).SearchSymbolReferences(context.Background(), SymbolSearchInput{Symbol: "Error"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if output.Results[0].LineNumber != 80 || len(*output.Results[0].Snippet) != maxLocatedSnippetBytes {
+		t.Errorf("first result = %+v, want line 80", output.Results[0])
+	}
+}
+
+// With syntax that cannot be compared, find must not cite an unrelated function.
+func TestUnknownSyntaxIsNotVerified(t *testing.T) {
+	backend := &fakeBackend{
+		fileContent: "x\n",
+		searchResult: opengrok.SearchResult{TotalHits: 1, Hits: []opengrok.Hit{
+			{Project: "platform", FilePath: "a.go", LineNumber: 1, Tag: "argument", Snippet: strPtr("func Is(err Error) {")},
+		}},
+		definitions: map[string][]opengrok.Definition{"platform:a.go": {
+			{Symbol: "Is", Type: "func", Line: 1}, {Symbol: "Error", Type: "argument", Line: 1},
+		}},
+	}
+	service := NewService(testConfig(), backend)
+	search, err := service.SearchSymbolDefinitions(context.Background(), SymbolSearchInput{Symbol: "Eror~"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(search.Results) != 1 || search.Results[0].Kind != "argument" || !hasWarning(search.WarningFields, warnSymbolNamesMissing) {
+		t.Errorf("results = %+v, warnings = %+v", search.Results, search.Warnings)
+	}
+	found, err := service.FindSymbolAndReferences(context.Background(), FindSymbolAndReferencesInput{Symbol: "Eror~"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if found.Definition != nil {
+		t.Errorf("definition = %+v, want none", found.Definition)
+	}
+	list, err := service.ListSymbols(context.Background(), ListSymbolsInput{Symbol: "Eror~"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !hasWarning(list.WarningFields, warnSymbolNamesMissing) {
+		t.Errorf("list warnings = %+v", list.Warnings)
+	}
+}
+
+func TestMaxHitsPerFileWhenReadsFailLater(t *testing.T) {
+	backend := errorBackend()
+	backend.searchResult.Hits = backend.searchResult.Hits[:3]
+	service := NewService(testConfig(), backend)
+	first, err := service.SearchSymbolDefinitions(context.Background(), SymbolSearchInput{Symbol: "Error", PageSize: 1, MaxHitsPerFile: 2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	backend.definitions = nil
+	second, err := service.SearchSymbolDefinitions(context.Background(), SymbolSearchInput{Symbol: "Error", Cursor: first.NextCursor})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(second.Results) != 1 || second.Results[0].LineNumber != 84 {
+		t.Errorf("second page =\n%s\nwant line 84", resultLines(second.Results))
+	}
+}
+
+func TestWildcardListHidesArgumentsOnTheirOwnLine(t *testing.T) {
+	backend := &fakeBackend{
+		searchResult: opengrok.SearchResult{TotalHits: 1, Hits: []opengrok.Hit{{Project: "platform", FilePath: "a.go", LineNumber: 2, Tag: "argument", Snippet: strPtr("err Error,")}}},
+		definitions:  map[string][]opengrok.Definition{"platform:a.go": {{Symbol: "Error", Type: "argument", Line: 2}}},
+	}
+	for symbol, want := range map[string]int{"Err*": 0, "Error": 0, "": 1} {
+		output, err := NewService(testConfig(), backend).ListSymbols(context.Background(), ListSymbolsInput{Symbol: symbol})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(output.Symbols) != want {
+			t.Errorf("%q: symbols = %+v, want %d", symbol, output.Symbols, want)
+		}
+	}
+}
+
 func TestParametersOmittedWarning(t *testing.T) {
 	member, parameter := opengrok.Hit{}, opengrok.Hit{Snippet: strPtr("x")}
 	for _, tt := range []struct {
@@ -200,6 +282,11 @@ func TestParametersOmittedWarning(t *testing.T) {
 }
 
 func TestSymbolMatcher(t *testing.T) {
+	for _, query := range []string{"Eror~", "/Err.*/ OR Foo", "/Foo/ OR /Bar/", "/Err@/", `Er\ror`, "[A TO B]"} {
+		if symbolMatcher(query) != nil {
+			t.Errorf("symbolMatcher(%q) is not nil", query)
+		}
+	}
 	for _, tt := range []struct {
 		query, name string
 		want        bool
@@ -207,9 +294,9 @@ func TestSymbolMatcher(t *testing.T) {
 		{"Error", "Error", true}, {"Error", "error", false}, {"Error", "ErrorCode", false},
 		{"Err*", "ErrorCode", true}, {"/Err.*/", "Error", true}, {"/Err/", "Error", false},
 		{`"Error"`, "Error", true}, {"Foo OR Error", "Error", true}, {"Foo OR Bar", "Error", false},
-		{"Eror~", "Error", true}, {"/Err.*/ OR Foo", "Bar", true},
+		{`/a\/b/`, "a/b", true},
 		{"/Err.*/", "err", true}, {"Err*", "err", true}, {"Err*", "IsCode", false},
-		{"my-func", "my-func", true}, {"func", "my-func", true}, {"/Err@/", "Error", true},
+		{"my-func", "my-func", true}, {"func", "my-func", true},
 	} {
 		if got := symbolMatcher(tt.query)(tt.name); got != tt.want {
 			t.Errorf("symbolMatcher(%q)(%q) = %t", tt.query, tt.name, got)
@@ -218,7 +305,7 @@ func TestSymbolMatcher(t *testing.T) {
 }
 
 func TestDefinitionTextIsShort(t *testing.T) {
-	got := definitionText([]opengrok.Definition{{Type: "argument", Text: "x"}, {Type: "member", Text: strings.Repeat("é", maxLocatedSnippetBytes)}})
+	got := shortSnippet(definitionText([]opengrok.Definition{{Type: "argument", Text: "x"}, {Type: "member", Text: strings.Repeat("é", maxLocatedSnippetBytes)}}))
 	if got == nil || len(*got) != maxLocatedSnippetBytes {
 		t.Errorf("definitionText() = %v, want %d bytes", got, maxLocatedSnippetBytes)
 	}
@@ -255,5 +342,25 @@ func TestLargeSymbolListAdvice(t *testing.T) {
 	}
 	if largest, _ := message(ListSymbolsInput{PageSize: 100, PathPrefix: "src", FileType: "golang"}); strings.Contains(largest, "as few as") || strings.Contains(largest, "file_type") || !strings.Contains(largest, "narrower path_prefix") {
 		t.Errorf("message at the largest page = %q", largest)
+	}
+}
+
+// OpenGrok can leave out both the source text and the tag of a line.
+func TestFullTextRestoresUntaggedLines(t *testing.T) {
+	backend := &fakeBackend{
+		searchResult: opengrok.SearchResult{TotalHits: 1, Hits: []opengrok.Hit{
+			{Project: "platform", FilePath: "a.go", LineNumber: 1}, {Project: "platform", FilePath: "a.go", LineNumber: 2},
+		}},
+		definitions: map[string][]opengrok.Definition{"platform:a.go": {{Symbol: "Code", Type: "member", Text: "Code string", Line: 1}}},
+	}
+	output, err := NewService(testConfig(), backend).SearchCode(context.Background(), SearchCodeInput{Query: "Error"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := output.Results[0].Snippet; got == nil || *got != "Code string" {
+		t.Errorf("snippet = %v, want the source line", got)
+	}
+	if output.Results[1].Snippet != nil || !hasWarning(output.WarningFields, warnSymbolNamesMissing) {
+		t.Errorf("second result = %+v, warnings = %+v", output.Results[1], output.Warnings)
 	}
 }

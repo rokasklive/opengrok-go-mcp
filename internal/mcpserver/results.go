@@ -32,22 +32,23 @@ func compactResults(results []Result) []Result {
 }
 
 // selectLines returns the indexes of the hits from offset on that are not omitted
-// and within the limit per file. The limit counts from the first hit, so that a
-// file does not come back on every page.
-func selectLines(hits []opengrok.Hit, omitted []bool, maxHitsPerFile, offset int) []int {
-	fileCounts := make(map[fileKey]int)
-	var lines []int
-	for i, hit := range hits {
-		if omitted != nil && omitted[i] {
+// and within the limit per file, and for each how many hits of its file come
+// before it. fileHits is that number for the hit at offset, from earlier pages.
+func selectLines(hits []opengrok.Hit, omitted []bool, maxHitsPerFile, offset, fileHits int) (lines, before []int) {
+	keyOf := func(hit opengrok.Hit) fileKey { return fileKey{project: hit.Project, filePath: hit.FilePath} }
+	counts := make(map[fileKey]int)
+	if offset < len(hits) {
+		counts[keyOf(hits[offset])] = fileHits
+	}
+	for i := offset; i < len(hits); i++ {
+		key := keyOf(hits[i])
+		if omitted != nil && omitted[i] || maxHitsPerFile > 0 && counts[key] >= maxHitsPerFile {
 			continue
 		}
-		key := fileKey{project: hit.Project, filePath: hit.FilePath}
-		fileCounts[key]++
-		if i >= offset && (maxHitsPerFile <= 0 || fileCounts[key] <= maxHitsPerFile) {
-			lines = append(lines, i)
-		}
+		lines, before = append(lines, i), append(before, counts[key])
+		counts[key]++
 	}
-	return lines
+	return lines, before
 }
 
 // parseSort validates a sort order. It returns the order in lower case, empty for

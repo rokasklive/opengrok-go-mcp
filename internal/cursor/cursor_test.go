@@ -413,6 +413,7 @@ func TestDecodeRejectsSignedCursorWhenSecretMismatched(t *testing.T) {
 }
 
 func TestEncodeDecodeKeepsMaxHitsPerFile(t *testing.T) {
+	fileHits := 1
 	encoded, err := Encode(State{
 		Project:        "platform",
 		Query:          "simulateDepletion",
@@ -420,6 +421,7 @@ func TestEncodeDecodeKeepsMaxHitsPerFile(t *testing.T) {
 		PageSize:       20,
 		LineOffset:     3,
 		MaxHitsPerFile: 2,
+		FileHits:       &fileHits,
 	})
 	if err != nil {
 		t.Fatalf("Encode() error = %v, want nil", err)
@@ -429,8 +431,8 @@ func TestEncodeDecodeKeepsMaxHitsPerFile(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Decode() error = %v, want nil", err)
 	}
-	if state.MaxHitsPerFile != 2 {
-		t.Fatalf("MaxHitsPerFile = %d, want 2", state.MaxHitsPerFile)
+	if state.MaxHitsPerFile != 2 || *state.FileHits != 1 {
+		t.Fatalf("MaxHitsPerFile = %d, FileHits = %d, want 2 and 1", state.MaxHitsPerFile, *state.FileHits)
 	}
 }
 
@@ -448,5 +450,25 @@ func TestDecodeRejectsNegativeMaxHitsPerFile(t *testing.T) {
 
 	if _, err := Decode(encoded); err == nil {
 		t.Fatal("Decode() error = nil, want error")
+	}
+}
+
+// Before file_hits, line_offset counted only the lines within the limit per file.
+func TestDecodeRejectsOldCursorWithLimitPerFile(t *testing.T) {
+	state := State{Query: "q", Mode: "full_text", PageSize: 3, LineOffset: 3, MaxHitsPerFile: 2}
+	encode := func() string {
+		value, err := Encode(state)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return value
+	}
+	if _, err := Decode(encode()); err == nil {
+		t.Error("a cursor without file_hits was accepted")
+	}
+	hits := 0
+	state.FileHits = &hits
+	if _, err := Decode(encode()); err != nil {
+		t.Errorf("Decode() error = %v", err)
 	}
 }

@@ -209,7 +209,7 @@ func (s *Service) FindSymbolAndReferences(ctx context.Context, input FindSymbolA
 	candidates := slices.DeleteFunc(slices.Clone(defOutput.Results), func(r Result) bool { return r.Kind == "argument" })
 	if unchecked := len(defOutput.Results) - len(candidates); unchecked > 0 {
 		warnings.add(warnSymbolNamesMissing, fmt.Sprintf(
-			"OpenGrok tags %d matching lines as argument, and the definitions of their files could not be read to check them. They are left out, but one may define %q. A definition search returns them.",
+			uncheckedLines+" They are left out, but one may define %q. A definition search returns them.",
 			unchecked, input.Symbol))
 	}
 	if len(candidates) > 0 {
@@ -235,7 +235,7 @@ func (s *Service) FindSymbolAndReferences(ctx context.Context, input FindSymbolA
 	if definition == nil {
 		message := fmt.Sprintf("No definition found for symbol %q.", input.Symbol)
 		if defOutput.NextCursor != nil {
-			message = fmt.Sprintf("No definition of %q among the first matches, which are all parameters. A definition search can page through the rest.", input.Symbol)
+			message = fmt.Sprintf("No verified definition of %q on the first page of matches. A definition search can page through the rest.", input.Symbol)
 		}
 		warnings.add(warnNoDefinitionFound, message)
 	}

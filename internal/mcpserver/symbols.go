@@ -24,11 +24,11 @@ const (
 var plainSymbol = regexp.MustCompile(`^[\p{L}_$][\p{L}\p{N}_$]*$`)
 
 type namedSymbol struct {
-	hit             opengrok.Hit
-	line            int // index of the hit
-	name            string
-	kind            string
-	argumentOfOther bool // an argument on a line that defines something else
+	hit    opengrok.Hit
+	line   int // index of the hit
+	name   string
+	kind   string
+	hidden bool // an argument, listed only on request
 }
 
 func (s *Service) ListSymbols(ctx context.Context, input ListSymbolsInput) (ListSymbolsOutput, error) {
@@ -96,13 +96,13 @@ func (s *Service) ListSymbols(ctx context.Context, input ListSymbolsInput) (List
 	// The parameters of a function are definitions on its line too.
 	kept := map[int]bool{} // lines
 	for _, symbol := range named {
-		kept[symbol.line] = kept[symbol.line] || !symbol.argumentOfOther
+		kept[symbol.line] = kept[symbol.line] || !symbol.hidden
 	}
 	named = slices.DeleteFunc(named, func(symbol namedSymbol) bool {
 		if input.Kind != "" {
 			return !sameKind(symbol.kind, input.Kind)
 		}
-		return symbol.argumentOfOther
+		return symbol.hidden
 	})
 	// The next page starts at a line, because the number of symbols on a line
 	// depends on whether its file could be read. A line is not split, so one that
@@ -196,7 +196,7 @@ func (s *Service) ListSymbols(ctx context.Context, input ListSymbolsInput) (List
 	switch {
 	case unnamed > 0 && plainSymbol.MatchString(query):
 		warnings.add(warnSymbolNamesMissing, fmt.Sprintf(
-			"OpenGrok tags %d matching lines as argument, and the definitions of their files could not be read to check them. They may define the symbol, or be only a parameter or a field of it. Check the source before you cite one as a definition.",
+			uncheckedLines+" They may define the symbol, or be only a parameter or a field of it. Check the source before you cite one as a definition.",
 			unnamed,
 		))
 	case unnamed > 0:
@@ -204,6 +204,10 @@ func (s *Service) ListSymbols(ctx context.Context, input ListSymbolsInput) (List
 			"The definitions of some files could not be read, so %d matching lines have no symbol name. Their kind is a guess: a function with parameters may be listed as argument, and a kind filter may miss it. Use a smaller page_size or a narrower path_prefix, or read the file.",
 			unnamed,
 		))
+	}
+
+	if len(symbols) > 0 && symbolMatcher(query) == nil {
+		warnings.add(warnSymbolNamesMissing, "The query has syntax that this server cannot compare with names, so symbols can include others that are defined on a matching line. Check name.")
 	}
 
 	warnings.add(warnFieldsAsText, fieldsAsTextWarning(query, false, string(opengrok.ModeDefinition), false))
@@ -280,9 +284,9 @@ func (s *Service) nameSymbols(ctx context.Context, query string, project string,
 
 	// A search for one name returns the kind of that symbol, except for argument.
 	if plainSymbol.MatchString(query) {
-		checked, omitted, unchecked := s.checkArguments(ctx, query, project, hits)
+		checked, omitted, unchecked := s.checkArguments(ctx, query, project, hits, false)
 		for i, h := range checked {
-			symbols = append(symbols, namedSymbol{hit: h, line: i, name: query, kind: h.Tag, argumentOfOther: omitted[i]})
+			symbols = append(symbols, namedSymbol{hit: h, line: i, name: query, kind: h.Tag, hidden: omitted[i]})
 		}
 		return symbols, countTrue(unchecked)
 	}
@@ -297,18 +301,22 @@ func (s *Service) nameSymbols(ctx context.Context, query string, project string,
 			symbols = append(symbols, namedSymbol{hit: h, line: i, kind: h.Tag})
 			continue
 		}
-		matching := slices.DeleteFunc(slices.Clone(onLine), func(d opengrok.Definition) bool { return !matches(d.Symbol) })
-		if len(matching) == 0 {
-			matching = onLine
+		matching := onLine
+		found := false
+		if matches != nil {
+			named := slices.DeleteFunc(slices.Clone(onLine), func(d opengrok.Definition) bool { return !matches(d.Symbol) })
+			if found = len(named) > 0; found {
+				matching = named
+			}
 		}
 		if h.Snippet == nil {
-			h.Snippet = definitionText(onLine)
+			h.Snippet = shortSnippet(definitionText(onLine))
 		}
 		hasOther := slices.ContainsFunc(onLine, func(d opengrok.Definition) bool { return d.Type != "argument" })
 		for _, d := range matching {
 			symbols = append(symbols, namedSymbol{
 				hit: h, line: i, name: d.Symbol, kind: d.Type,
-				argumentOfOther: hasOther && d.Type == "argument",
+				hidden: d.Type == "argument" && (hasOther || found && query != "*"),
 			})
 		}
 	}

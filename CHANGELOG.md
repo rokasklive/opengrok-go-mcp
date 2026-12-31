@@ -44,7 +44,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `kind`. Before, a search for `Error` on OpenGrok 1.14.14 also returned the fields of the struct
   (#118). Reference searches return the same kinds, and no fields on lines without the name.
 - Snippets no longer contain text that is not in the source, such as `Codemcpserver.Error`, in any
-  search. They have the source line, or are `null` if it is not available (#118).
+  search. They have the source line, or are left out if it is not available (#118).
+- A cursor from an earlier version for a search with `max_hits_per_file` can return
+  `INVALID_CURSOR`. Repeat the search without it.
 - A search with `defs:` or `refs:` says that it returns all lines with the name, not only
   definitions or references, with the new warning `INLINE_FIELDS_PICK_FILES` (#130).
 - `LINE_NUMBER_UNKNOWN` no longer advises to look for the line if the query has only filters such

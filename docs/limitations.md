@@ -96,6 +96,7 @@ change before a stable release.
   to every line match of the files fetched for a page before the page is cut,
   so a capped file does not reappear on later pages. The cursor carries the
   cap (like `page_size`), so later pages keep the value the walk started with.
+  A cursor from 0.7 that has a cap and points into the middle of a window returns `INVALID_CURSOR`.
 
 - **Query normalization is helpful but not semantic.** Bare multi-word queries
   and text that looks like code, such as `fmt.Errorf(`, are auto-quoted as exact

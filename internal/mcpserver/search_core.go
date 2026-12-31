@@ -6,7 +6,6 @@ import (
 	"cmp"
 	"context"
 	"fmt"
-	"slices"
 	"strconv"
 	"strings"
 
@@ -84,7 +83,7 @@ func (s *Service) search(ctx context.Context, req searchRequest) (SearchOutput, 
 	pageSize := s.pageSize(req.pageSize)
 	maxHitsPerFile := req.maxHitsPerFile
 	offset := 0
-	lineOffset := 0
+	lineOffset, fileHits := 0, 0
 	if req.cursor != "" {
 		state, err := cursor.Decode(req.cursor)
 		if err != nil {
@@ -108,6 +107,9 @@ func (s *Service) search(ctx context.Context, req searchRequest) (SearchOutput, 
 		pageSize = s.pageSize(state.PageSize)
 		lineOffset = state.LineOffset
 		maxHitsPerFile = state.MaxHitsPerFile
+		if state.FileHits != nil {
+			fileHits = *state.FileHits
+		}
 	}
 
 	backendRequest := opengrok.SearchRequest{
@@ -168,16 +170,7 @@ func (s *Service) search(ctx context.Context, req searchRequest) (SearchOutput, 
 	rawHits := windowHits
 	isReference := req.mode == string(opengrok.ModeReference)
 	if isReference || req.mode == string(opengrok.ModeDefinition) {
-		windowHits, omitted, unchecked = s.checkArguments(ctx, query, project, windowHits)
-	}
-	if isReference {
-		// Parameters are references. Fields of the symbol are not, but OpenGrok
-		// returns them too, without their source text.
-		matches := symbolMatcher(query)
-		for i, hit := range windowHits {
-			omitted[i] = omitted[i] && rawHits[i].Snippet == nil && hit.Snippet != nil &&
-				!slices.ContainsFunc(plainName.FindAllString(*hit.Snippet, -1), matches)
-		}
+		windowHits, omitted, unchecked = s.checkArguments(ctx, query, project, windowHits, isReference)
 	}
 	warnings := newWarningSet()
 	if req.cursor == "" {
@@ -192,12 +185,12 @@ func (s *Service) search(ctx context.Context, req searchRequest) (SearchOutput, 
 	if req.maxLines > 0 && req.maxLines < lineCap {
 		lineCap, lineCapField = req.maxLines, "max_results"
 	}
-	lines := selectLines(windowHits, omitted, maxHitsPerFile, lineOffset)
+	lines, before := selectLines(windowHits, omitted, maxHitsPerFile, lineOffset, fileHits)
 	pageEnd := len(windowHits)
 	windowExhausted := true
 	if lineCap > 0 && len(lines) > lineCap {
 		remaining := len(lines) - lineCap
-		pageEnd = lines[lineCap]
+		pageEnd, fileHits = lines[lineCap], before[lineCap]
 		lines = lines[:lineCap]
 		windowExhausted = false
 		warnings.add(warnPageSizeTruncated, fmt.Sprintf(
@@ -230,6 +223,9 @@ func (s *Service) search(ctx context.Context, req searchRequest) (SearchOutput, 
 	} else {
 		nextState.Offset = offset
 		nextState.LineOffset = pageEnd
+		if maxHitsPerFile > 0 {
+			nextState.FileHits = &fileHits
+		}
 	}
 
 	nextCursor, err := s.nextCursor(nextState, result.TotalHits, windowExhausted)
@@ -243,17 +239,17 @@ func (s *Service) search(ctx context.Context, req searchRequest) (SearchOutput, 
 		switch {
 		case n > 0 && isReference:
 			warnings.add(warnSymbolNamesMissing, fmt.Sprintf(
-				"OpenGrok tags %d matching lines as argument, and the definitions of their files could not be read to check them. Their kind may be wrong, and those without a snippet may not contain the symbol.", n))
+				uncheckedLines+" Their kind may be wrong, and those without a snippet may not contain the symbol.", n))
 		case n > 0:
 			warnings.add(warnSymbolNamesMissing, fmt.Sprintf(
-				"OpenGrok tags %d matching lines as argument, and the definitions of their files could not be read to check them. They are included, but may be only a parameter or a field of the symbol. Check the source before you cite one as a definition.", n))
+				uncheckedLines+" They are included, but may be only a parameter or a field of the symbol. Check the source before you cite one as a definition.", n))
 		}
 	} else if req.includeSnippets == nil || *req.includeSnippets {
 		var noText []bool
 		hits, noText = s.restoreSnippets(ctx, project, hits)
 		if n := countTrue(noText); n > 0 {
 			warnings.add(warnSymbolNamesMissing, fmt.Sprintf(
-				"%d results have no snippet, because OpenGrok did not send the source text and the definitions of their files could not be read. Read the line to see it.", n))
+				"%d results have no snippet, because OpenGrok did not send the source text and the definitions of their files do not have it either. Read the line to see it.", n))
 		}
 	}
 	warnings.add(warnFieldsPickFiles, s.fieldsPickFilesWarning(req, result.TotalHits))

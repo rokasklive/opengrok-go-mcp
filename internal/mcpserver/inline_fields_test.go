@@ -14,17 +14,20 @@ import (
 
 func TestSearchedFields(t *testing.T) {
 	for query, want := range map[string][]string{
-		"Foo":                                {"full:"},
-		"date:[20260101 TO 20261231]":        {"date:"},
-		"+date: [20260101 TO 20261231]":      {"date:"},
-		"path:(a OR b) AND type:golang":      {"path:", "type:"},
-		`path:"a b" -Foo NOT Bar`:            {"path:"},
-		"hist:bugfix Foo":                    {"hist:", "full:"},
-		"Foo NOT (path:a OR defs:Bar)":       {"full:"},
-		"Foo !(defs:Bar OR refs:Baz)":        {"full:"},
-		"defs:/New.*/ -refs:Foo":             {"defs:"},
-		"+(refs:Foo) -(defs:Foo OR defs:Ba)": {"refs:"},
-		`"defs:Foo"`:                         {"full:"},
+		"Foo":                                           {"full:"},
+		"date:[20260101 TO 20261231]":                   {"date:"},
+		"+date: [20260101 TO 20261231]":                 {"date:"},
+		"path:(a OR b) AND type:golang":                 {"path:", "type:"},
+		`path:"a b" -Foo NOT Bar`:                       {"path:"},
+		"hist:bugfix Foo":                               {"hist:", "full:"},
+		"Foo NOT (path:a OR defs:Bar)":                  {"full:"},
+		"path:src NOT (defs:Foo OR (refs:Bar AND Baz))": {"path:"},
+		"path:(a OR (b AND c)) -(d OR e)":               {"path:"},
+		"defs:(Foo OR Bar) AND (path:a OR path:b)":      {"defs:", "path:"},
+		"Foo !(defs:Bar OR refs:Baz)":                   {"full:"},
+		"defs:/New.*/ -refs:Foo":                        {"defs:"},
+		"+(refs:Foo) -(defs:Foo OR defs:Ba)":            {"refs:"},
+		`"defs:Foo"`:                                    {"full:"},
 	} {
 		if got := searchedFields(query); !slices.Equal(got, want) {
 			t.Errorf("searchedFields(%q) = %v, want %v", query, got, want)

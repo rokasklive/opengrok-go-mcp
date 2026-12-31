@@ -50,7 +50,9 @@ var (
 	signedQueryTerm = regexp.MustCompile(termPattern(
 		`(?:[^\s+\-!():^\[\]"{}~*?\\/\x00\x60]` + unreserved + `*)?[\pL\pN_\x01]` + unreserved + `*`))
 
-	negatedGroup = regexp.MustCompile(`(?:\bNOT\s+|!)\(`)
+	// queryToken is the start of a group with its field, its end, or a term.
+	queryToken = regexp.MustCompile(`([+\-!]*)(?:(full|defs|refs|path|hist|type|date|project):)?\(|\)|[^\s()]+`)
+	queryRange = regexp.MustCompile(`[\[{][^\]}]*[\]}]`)
 
 	queryGroup = regexp.MustCompile(`([:+-])(?:\([^()]*\)|[\[{][^\]}]*[\]}])`)
 	termSuffix = regexp.MustCompile(`(?:~[\d.]*)?(?:\^[\d.]+)?$`)
@@ -227,25 +229,41 @@ func inlineFields(query string, isCode bool) []string {
 // words without one. Fields that only leave files out do not count.
 func searchedFields(query string) []string {
 	shape := maskRegexes(queryPhrase.ReplaceAllString(queryEscape.ReplaceAllString(query, "\x01"), "\x00"))
-	shape = negatedGroup.ReplaceAllString(joinFields(shape), "-(")
-	shape = strings.ReplaceAll(shape, "+(", "(")
-	shape = parentheses.Replace(queryGroup.ReplaceAllString(shape, "${1}x"))
+	shape = queryRange.ReplaceAllString(joinFields(shape), "x")
+	type group struct {
+		field   string
+		negated bool
+	}
+	groups := []group{{field: "full:"}}
 	var fields []string
-	negated := false
-	for _, term := range strings.Fields(shape) {
-		switch term {
-		case "AND", "OR", "&&", "||":
+	negated := false // by a NOT before the next term or group
+	for _, match := range queryToken.FindAllStringSubmatch(shape, -1) {
+		token, outer := match[0], groups[len(groups)-1]
+		switch {
+		case token == "AND" || token == "OR" || token == "&&" || token == "||":
 			continue
-		case "NOT", "!":
+		case token == "NOT" || token == "!":
 			negated = true
 			continue
-		}
-		if negated || strings.HasPrefix(term, "-") || strings.HasPrefix(term, "!") {
+		case token == ")":
+			groups = groups[:max(1, len(groups)-1)]
+			continue
+		case strings.HasSuffix(token, "("):
+			inner := group{field: outer.field, negated: outer.negated || negated || strings.ContainsAny(match[1], "-!")}
+			if match[2] != "" {
+				inner.field = match[2] + ":"
+			}
+			groups = append(groups, inner)
 			negated = false
 			continue
 		}
-		field := "full:"
-		if match := inlineField.FindStringSubmatch(term); match != nil {
+		excluded := outer.negated || negated || strings.HasPrefix(token, "-") || strings.HasPrefix(token, "!")
+		negated = false
+		if excluded {
+			continue
+		}
+		field := outer.field
+		if match := inlineField.FindStringSubmatch(token); match != nil {
 			field = match[1]
 		}
 		if !slices.Contains(fields, field) {

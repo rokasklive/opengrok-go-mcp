@@ -28,7 +28,7 @@ a larger page, not a filter that saves no calls.
 ## Constitution alignment
 
 - **MCP contract**: adds the warnings `PARAMETERS_OMITTED` and `INLINE_FIELDS_PICK_FILES`.
-  `snippet` can be `null` when OpenGrok sent no source text. **Breaking**: the gateway loses its
+  `snippet` can be missing (`null` in `list_symbols`) when OpenGrok sent no source text. **Breaking**: the gateway loses its
   memory operations, which the documentation never offered.
 - **Resource bounds**: one `/file/defs` request per file that has a line tagged `argument`, for at
   most 100 files and 5 seconds per page, cached, in definition and reference searches. Other searches only make them for lines without
@@ -42,7 +42,8 @@ a larger page, not a filter that saves no calls.
 - **FR-002** Lines that cannot be checked are returned with `SYMBOL_NAMES_UNAVAILABLE`. `find`
   leaves them out, as before.
 - **FR-003** The start of the next page does not depend on which files could be read.
-- **FR-004** `max_hits_per_file` counts only lines that are returned.
+- **FR-004** `max_hits_per_file` counts only lines that are returned. The cursor carries the count of
+  the current file. An older cursor that lacks it is rejected.
 - **FR-005** `INLINE_FIELDS_PICK_FILES` for `defs:` and `refs:` in `full_text` mode, unless they are
   negated or nothing matched.
 - **FR-006** `LINE_NUMBER_UNKNOWN` for a query with only filters says that there is no line.
