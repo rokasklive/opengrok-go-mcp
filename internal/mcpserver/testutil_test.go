@@ -27,6 +27,7 @@ type fakeBackend struct {
 	fileErr       error
 	fileErrors    map[string]error // key: "project:filePath"
 	panicFileRead bool
+	fileBlock     bool // wait for the deadline
 	fileProject   string
 	filePath      string
 	fileCallCount int
@@ -66,9 +67,13 @@ func (b *fakeBackend) Search(_ context.Context, req opengrok.SearchRequest) (ope
 	return b.searchResult, nil
 }
 
-func (b *fakeBackend) FileContent(_ context.Context, project string, filePath string) (string, error) {
+func (b *fakeBackend) FileContent(ctx context.Context, project string, filePath string) (string, error) {
 	if b.panicFileRead {
 		panic("file decoder panic")
+	}
+	if b.fileBlock {
+		<-ctx.Done()
+		return "", ctx.Err()
 	}
 	b.mu.Lock()
 	b.fileProject = project

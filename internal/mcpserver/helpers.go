@@ -278,7 +278,8 @@ func citation(title string, url string, line int) Citation {
 
 func invalidCursorError() error {
 	return &Error{
-		Code:    codeInvalidCursor,
-		Message: "Invalid cursor.",
+		Code:       codeInvalidCursor,
+		Message:    "Invalid cursor.",
+		Suggestion: "Repeat all other arguments of the call that returned this next_cursor, or leave out cursor to start again. A cursor also becomes invalid when the server is updated or the index changes.",
 	}
 }

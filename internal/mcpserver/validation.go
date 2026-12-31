@@ -7,7 +7,9 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"math"
 	"reflect"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -55,6 +57,11 @@ func (v *compactValidator) registerOperations(toolName string, operations []stri
 	v.tools[toolName] = tool
 }
 
+// registerTool is for a tool that is one operation, without a name.
+func (v *compactValidator) registerTool(toolName string, inputType reflect.Type) {
+	v.registerOperations(toolName, []string{""}, map[string]reflect.Type{"": inputType})
+}
+
 func validationForType(inputType reflect.Type) operationValidation {
 	for inputType != nil && inputType.Kind() == reflect.Pointer {
 		inputType = inputType.Elem()
@@ -100,6 +107,9 @@ func fieldValidationForType(fieldType reflect.Type) fieldValidation {
 		acceptNull = true
 		fieldType = fieldType.Elem()
 	}
+	if fieldType == reflect.TypeFor[json.RawMessage]() {
+		return fieldValidation{acceptNull: true, expected: "JSON"}
+	}
 	if fieldType.Kind() == reflect.Slice {
 		elem := fieldType.Elem()
 		for elem.Kind() == reflect.Pointer {
@@ -109,7 +119,7 @@ func fieldValidationForType(fieldType reflect.Type) fieldValidation {
 			kind:       fieldType.Kind(),
 			elemKind:   elem.Kind(),
 			slice:      true,
-			acceptNull: acceptNull,
+			acceptNull: true, // the schema allows it
 			expected:   expectedTypeName(fieldType.Kind(), elem.Kind()),
 		}
 	}
@@ -165,6 +175,10 @@ func (v *compactValidator) validate(params *mcp.CallToolParamsRaw) (ToolErrorBod
 		}
 	}
 
+	if op, ok := tool.operations[""]; ok {
+		return op.validate("", args, nil)
+	}
+
 	operationRaw, ok := args["operation"]
 	if !ok {
 		return missingRequiredFieldBody("", "operation", nil), true
@@ -177,7 +191,13 @@ func (v *compactValidator) validate(params *mcp.CallToolParamsRaw) (ToolErrorBod
 	if !ok {
 		return unknownOperationBody(params.Name, operation, tool.enabled), true
 	}
+	delete(args, "operation")
+	return op.validate(operation, args, tool.operations)
+}
 
+// validate checks the arguments of one operation. others are the operations of the
+// same tool.
+func (op operationValidation) validate(operation string, args map[string]json.RawMessage, others map[string]operationValidation) (ToolErrorBody, bool) {
 	// Unknown fields present in the call (excluding the operation discriminator),
 	// sorted for deterministic reporting. Surfaced both as the standalone
 	// UNKNOWN_FIELD error and folded into a MISSING_REQUIRED_FIELD error so an
@@ -186,9 +206,6 @@ func (v *compactValidator) validate(params *mcp.CallToolParamsRaw) (ToolErrorBod
 	// one round-trip at a time.
 	var unknownFields []string
 	for field := range args {
-		if field == "operation" {
-			continue
-		}
 		if _, known := op.fields[field]; !known {
 			unknownFields = append(unknownFields, field)
 		}
@@ -197,14 +214,11 @@ func (v *compactValidator) validate(params *mcp.CallToolParamsRaw) (ToolErrorBod
 
 	for _, field := range op.required {
 		if _, ok := args[field]; !ok {
-			return missingRequiredFieldBody(operation, field, unknownFields), true
+			return op.missingFieldBody(operation, field, unknownFields, others), true
 		}
 	}
 
 	for field, raw := range args {
-		if field == "operation" {
-			continue
-		}
 		validation, ok := op.fields[field]
 		if !ok {
 			continue
@@ -214,12 +228,7 @@ func (v *compactValidator) validate(params *mcp.CallToolParamsRaw) (ToolErrorBod
 		}
 	}
 	if len(unknownFields) > 0 {
-		field := unknownFields[0]
-		body := unknownFieldBody(operation, field, op.fieldNames())
-		if params.Name == "opengrok_search" && operation == "code" && field == "max_results" {
-			body.Suggestion = "Use `page_size` for `operation=code`. `max_results` is only supported by `operation=read`."
-		}
-		return body, true
+		return op.unknownFieldBody(operation, unknownFields, others), true
 	}
 
 	return ToolErrorBody{}, false
@@ -288,8 +297,12 @@ func kindMatches(value any, kind reflect.Kind) bool {
 		if !ok {
 			return false
 		}
-		_, err := strconv.ParseInt(n.String(), 10, 64)
-		return err == nil
+		if _, err := strconv.ParseInt(n.String(), 10, 64); err == nil {
+			return true
+		}
+		// The SDK reads 10.0 and 1e1 as integers too.
+		f, err := n.Float64()
+		return err == nil && f == math.Trunc(f) && math.Abs(f) < 1<<53
 	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
 		n, ok := value.(json.Number)
 		if !ok {
@@ -345,8 +358,8 @@ func missingRequiredFieldBody(operation string, field string, unknownFields []st
 	}
 	if len(unknownFields) > 0 {
 		joined := strings.Join(unknownFields, ", ")
-		message += fmt.Sprintf(" Also unrecognized: %s.", joined)
-		suggestion += fmt.Sprintf(" Remove unrecognized field(s) %s (this tool has no such parameter).", joined)
+		message += fmt.Sprintf(" Not accepted: %s.", joined)
+		suggestion += fmt.Sprintf(" Leave out %s.", joined)
 		details["unknown_fields"] = unknownFields
 	}
 	return ToolErrorBody{
@@ -370,26 +383,105 @@ func invalidFieldTypeBody(field string, expected string, got string) ToolErrorBo
 	}
 }
 
-func unknownFieldBody(operation string, field string, knownFields []string) ToolErrorBody {
-	return ToolErrorBody{
-		ErrorCode: codeUnknownField,
-		Message: fmt.Sprintf(
-			"Unknown field %q for operation %q.",
-			field,
-			operation,
-		),
-		Suggestion: fmt.Sprintf(
-			"%s is not a recognized parameter for %s; use one of: %s.",
-			field,
-			operation,
-			strings.Join(knownFields, ", "),
-		),
-		Details: map[string]any{
-			"operation":    operation,
-			"field":        field,
-			"known_fields": knownFields,
-		},
+func (op operationValidation) unknownFieldBody(operation string, unknownFields []string, others map[string]operationValidation) ToolErrorBody {
+	field := unknownFields[0]
+	knownFields := op.fieldNames()
+	message := fmt.Sprintf("Unknown field %q", field)
+	accepts := "Accepted fields"
+	if operation != "" {
+		message += fmt.Sprintf(" for operation %q", operation)
+		accepts += " of " + operation
 	}
+	details := map[string]any{
+		"operation":    operation,
+		"field":        field,
+		"known_fields": knownFields,
+	}
+	if len(unknownFields) > 1 {
+		message += fmt.Sprintf(". All unknown fields: %s", strings.Join(unknownFields, ", "))
+		details["unknown_fields"] = unknownFields
+	}
+	return ToolErrorBody{
+		ErrorCode:  codeUnknownField,
+		Message:    op.fixes(operation, unknownFields, others) + message + ".",
+		Suggestion: accepts + ": " + strings.Join(knownFields, ", ") + ".",
+		Details:    details,
+	}
+}
+
+func (op operationValidation) missingFieldBody(operation, field string, unknownFields []string, others map[string]operationValidation) ToolErrorBody {
+	body := missingRequiredFieldBody(operation, field, unknownFields)
+	body.Message = op.fixes(operation, unknownFields, others) + body.Message
+	return body
+}
+
+// similarFields has names that agents know from other tools, or from other operations,
+// and what may be meant. The first that the operation accepts is suggested.
+var similarFields = map[string][]string{
+	"limit":        {"page_size", "end_line"},
+	"offset":       {"start_line", "cursor"},
+	"count":        {"page_size"},
+	"max_results":  {"page_size"},
+	"max_count":    {"page_size"},
+	"head_limit":   {"page_size"},
+	"page_size":    {"max_results", "end_line"},
+	"page":         {"cursor"},
+	"next_cursor":  {"cursor"},
+	"path":         {"file_path", "path_prefix"},
+	"file":         {"file_path", "path_prefix", "path"},
+	"filename":     {"file_path", "path_prefix", "path"},
+	"file_path":    {"path_prefix", "path"},
+	"path_prefix":  {"file_path", "path"},
+	"directory":    {"path_prefix", "path", "file_path"},
+	"exclude":      {"path_exclude"},
+	"line":         {"line_number", "start_line"},
+	"start":        {"start_line"},
+	"end":          {"end_line"},
+	"before":       {"lines_before"},
+	"after":        {"lines_after"},
+	"lines_before": {"before"},
+	"lines_after":  {"after"},
+	"query":        {"symbol"},
+	"pattern":      {"query", "symbol"},
+	"regex":        {"query", "symbol"},
+	"name":         {"symbol", "query"},
+	"symbol":       {"query"},
+	"project":      {"projects"},
+	"projects":     {"project"},
+	"language":     {"file_type"},
+}
+
+// fixes says what to send instead of unknown fields. It is empty if nothing is
+// known, and otherwise ends with a space.
+func (op operationValidation) fixes(operation string, unknownFields []string, others map[string]operationValidation) string {
+	var fixes []string
+	for _, field := range unknownFields {
+		fix := ""
+		if i := slices.IndexFunc(similarFields[field], func(name string) bool { _, ok := op.fields[name]; return ok }); i >= 0 {
+			fix = fmt.Sprintf("Use %s instead of %s.", similarFields[field][i], field)
+			if _, ok := op.fields["end_line"]; ok && slices.Contains([]string{"limit", "offset", "page_size"}, field) {
+				fix = "Use start_line and end_line, which are both line numbers, to read a part of a file."
+			}
+		} else {
+			var accepting []string
+			for name, other := range others {
+				if _, ok := other.fields[field]; ok && name != operation {
+					accepting = append(accepting, "operation="+name)
+				}
+			}
+			sort.Strings(accepting)
+			if len(accepting) > 0 {
+				fix = fmt.Sprintf("Only %s accepts %s.", strings.Join(accepting, " or "), field)
+			}
+		}
+		if fix != "" && !slices.Contains(fixes, fix) {
+			fixes = append(fixes, fix)
+		}
+	}
+	if len(fixes) == 0 {
+		return ""
+	}
+	return strings.Join(fixes, " ") + " "
 }
 
 func unknownOperationBody(tool string, operation string, enabled []string) ToolErrorBody {

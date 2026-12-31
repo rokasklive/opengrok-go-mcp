@@ -5,6 +5,7 @@ package mcpserver
 import (
 	"context"
 	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/rokasklive/opengrok-go-mcp/internal/cursor"
@@ -13,6 +14,10 @@ import (
 func (s *Service) GetFileContext(ctx context.Context, input FileContextInput) (FileContextOutput, error) {
 	projects, err := s.resolveProjects(input.Project, nil, false)
 	if err != nil {
+		return FileContextOutput{}, err
+	}
+
+	if err := validateLineRange(input); err != nil {
 		return FileContextOutput{}, err
 	}
 
@@ -42,13 +47,53 @@ func (s *Service) GetFileContext(ctx context.Context, input FileContextInput) (F
 		read = s.windowedFileContext
 	}
 	output, err := read(projects[0], content, input)
-	if err == nil && input.IncludeAnnotations && output.EndLine > 0 {
-		s.annotate(ctx, &output)
+	if err == nil && input.IncludeAnnotations {
+		output.AnnotationsAvailable = new(bool)
+		if output.EndLine > 0 {
+			s.annotate(ctx, &output)
+		}
 		if ctx.Err() != nil {
 			return FileContextOutput{}, fmt.Errorf("file context: %w", ctx.Err())
 		}
 	}
+	if err == nil && output.EndLine > 0 && (input.LineNumbers == nil || *input.LineNumbers) {
+		output.Content = numberLines(output.Content, output.StartLine, output.EndLine)
+	}
 	return output, err
+}
+
+func validateLineRange(input FileContextInput) error {
+	if cursorValue(input.Cursor) != "" {
+		input.StartLine = 0 // the cursor has the next line
+	}
+	message := ""
+	switch {
+	case input.StartLine == 0 && input.EndLine == 0:
+	case input.LineNumber > 0:
+		message = "Use line_number with before and after, or start_line and end_line, but not both."
+	case input.StartLine < 0 || input.EndLine < 0:
+		message = "Use start_line and end_line of 1 or more. Lines cannot be counted from the end; total_lines of any read says how many there are."
+	case input.EndLine > 0 && input.EndLine < input.StartLine:
+		message = fmt.Sprintf("Use an end_line (%d) that is not before start_line (%d). It is a line number, not a count.", input.EndLine, input.StartLine)
+	}
+	if message == "" {
+		return nil
+	}
+	return &Error{Code: codeInvalidLineRange, Message: message}
+}
+
+// numberLines starts each of the lines from start to end with its number, as in
+// "12|text". Removing everything up to the first | restores the content.
+func numberLines(content string, start, end int) string {
+	var b strings.Builder
+	for n, line := range strings.SplitAfter(content, "\n") {
+		if start+n <= end { // not after the newline that ends the file
+			b.WriteString(strconv.Itoa(start + n))
+			b.WriteByte('|')
+		}
+		b.WriteString(line)
+	}
+	return b.String()
 }
 
 func (s *Service) windowedFileContext(project string, content string, input FileContextInput) (FileContextOutput, error) {
@@ -87,22 +132,25 @@ func (s *Service) windowedFileContext(project string, content string, input File
 }
 
 func (s *Service) pagedFileContext(project string, content string, input FileContextInput) (FileContextOutput, error) {
-	startLine := 1
+	startLine, lastLine := max(input.StartLine, 1), input.EndLine
 
 	if input.Cursor != nil && *input.Cursor != "" {
 		state, err := cursor.DecodeFile(*input.Cursor)
 		if err != nil {
 			return FileContextOutput{}, invalidCursorError()
 		}
-		if state.Project != project || state.FilePath != input.FilePath {
+		if state.Project != project || state.FilePath != input.FilePath || input.EndLine > 0 && input.EndLine != state.EndLine {
 			return FileContextOutput{}, invalidCursorError()
 		}
-		startLine = state.StartLine
+		startLine, lastLine = state.StartLine, state.EndLine
 	}
 
 	lines := fileLines(content)
 	totalLines := len(lines)
 
+	if totalLines == 0 && input.StartLine > 1 {
+		return FileContextOutput{}, &Error{Code: codeInvalidLineRange, Message: "Use no start_line: the file is empty."}
+	}
 	if totalLines == 0 {
 		return FileContextOutput{
 			Project:     project,
@@ -114,10 +162,21 @@ func (s *Service) pagedFileContext(project string, content string, input FileCon
 	}
 
 	if startLine > totalLines {
+		// Without end_line, a cursor after the end of a file that got shorter returns its last line.
+		if cursorValue(input.Cursor) == "" || lastLine > 0 {
+			return FileContextOutput{}, &Error{
+				Code:    codeInvalidLineRange,
+				Message: fmt.Sprintf("Use a start_line up to %d, the last line of the file. %d is after it.", totalLines, startLine),
+			}
+		}
 		startLine = totalLines
 	}
+	rangeEnd := lastLine // 0 without end_line
+	if lastLine == 0 || lastLine > totalLines {
+		lastLine = totalLines
+	}
 
-	endLine := min(startLine+filePageSize-1, totalLines)
+	endLine := min(startLine+filePageSize-1, lastLine)
 
 	var selectedContent string
 	if startLine == 1 && endLine == totalLines {
@@ -126,9 +185,13 @@ func (s *Service) pagedFileContext(project string, content string, input FileCon
 		selectedContent = strings.Join(lines[startLine-1:endLine], "\n")
 	}
 
-	truncated := endLine < totalLines
+	truncated := endLine < lastLine
 
-	fileLinks := s.links.File(project, input.FilePath, 0)
+	citedLine := 0
+	if input.StartLine > 0 {
+		citedLine = startLine
+	}
+	fileLinks := s.links.File(project, input.FilePath, citedLine)
 
 	var nextCursor *string
 	var hint *string
@@ -137,6 +200,7 @@ func (s *Service) pagedFileContext(project string, content string, input FileCon
 			Project:   project,
 			FilePath:  input.FilePath,
 			StartLine: endLine + 1,
+			EndLine:   rangeEnd,
 			PageSize:  filePageSize,
 		})
 		if err != nil {
@@ -144,6 +208,9 @@ func (s *Service) pagedFileContext(project string, content string, input FileCon
 		}
 		nextCursor = &encoded
 		hintText := fmt.Sprintf("File has %d lines, showing %d–%d. Pass next_cursor to read the next section.", totalLines, startLine, endLine)
+		if lastLine < totalLines {
+			hintText = fmt.Sprintf("Showing lines %d–%d of the range up to %d. Pass next_cursor to read the rest of it.", startLine, endLine, lastLine)
+		}
 		hint = &hintText
 	}
 
@@ -158,7 +225,7 @@ func (s *Service) pagedFileContext(project string, content string, input FileCon
 		Content:     selectedContent,
 		DisplayURL:  fileLinks.DisplayURL,
 		RawURL:      fileLinks.RawURL,
-		Citation:    citation(displayTitle(input.FilePath, 0), fileLinks.DisplayURL, 0),
+		Citation:    citation(displayTitle(input.FilePath, citedLine), fileLinks.DisplayURL, citedLine),
 		NextCursor:  nextCursor,
 		Hint:        hint,
 		ResourceURI: fileLinks.ResourceURI,
@@ -257,7 +324,7 @@ func extractCappedWindow(content string, lineNumber int, before int, after int) 
 	}
 	startLine, endLine, capped := windowBounds(totalLines, lineNumber, before, after)
 	return ResultContext{
-		Content:   strings.Join(lines[startLine-1:endLine], "\n"),
+		Content:   numberLines(strings.Join(lines[startLine-1:endLine], "\n"), startLine, endLine),
 		StartLine: startLine,
 		EndLine:   endLine,
 	}, capped

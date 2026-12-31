@@ -66,6 +66,8 @@ func (s *Service) searchDefinitions(ctx context.Context, input SymbolSearchInput
 		project:          input.Project,
 		projects:         input.Projects,
 		query:            input.Symbol,
+		pathPrefix:       input.PathPrefix,
+		pathExclude:      input.PathExclude,
 		mode:             string(opengrok.ModeDefinition),
 		pageSize:         input.PageSize,
 		cursor:           cursorValue(input.Cursor),
@@ -98,6 +100,8 @@ func (s *Service) searchReferences(ctx context.Context, input SymbolSearchInput)
 		project:          input.Project,
 		projects:         input.Projects,
 		query:            input.Symbol,
+		pathPrefix:       input.PathPrefix,
+		pathExclude:      input.PathExclude,
 		mode:             string(opengrok.ModeReference),
 		pageSize:         input.PageSize,
 		cursor:           cursorValue(input.Cursor),
@@ -133,16 +137,22 @@ func (s *Service) validateSymbolReferenceCursor(input SymbolSearchInput) error {
 		return err
 	}
 
+	pathFilter, _, err := symbolPathFilter(input.PathPrefix, input.PathExclude, false)
+	if err != nil {
+		return err
+	}
+
 	state, err := cursor.Decode(value)
 	if err != nil {
 		return invalidCursorError()
 	}
 
 	expected := cursor.State{
-		Project:  firstProject(projects),
-		Projects: projects,
-		Query:    input.Symbol,
-		Mode:     string(opengrok.ModeReference),
+		Project:    firstProject(projects),
+		Projects:   projects,
+		Query:      input.Symbol,
+		Mode:       string(opengrok.ModeReference),
+		PathPrefix: pathFilter,
 	}
 	if err := state.Validate(expected); err != nil {
 		return invalidCursorError()
@@ -155,6 +165,8 @@ func (s *Service) SearchCrossProjectReferences(ctx context.Context, input CrossP
 	symbolSearchInput := SymbolSearchInput{
 		Projects:         input.Projects,
 		Symbol:           input.Symbol,
+		PathPrefix:       input.PathPrefix,
+		PathExclude:      input.PathExclude,
 		PageSize:         input.PageSize,
 		Cursor:           input.Cursor,
 		IncludeLinks:     input.IncludeLinks,
@@ -211,6 +223,8 @@ func (s *Service) SearchImplementations(ctx context.Context, input Implementatio
 		Project:          input.Project,
 		Projects:         input.Projects,
 		Symbol:           input.Symbol,
+		PathPrefix:       input.PathPrefix,
+		PathExclude:      input.PathExclude,
 		PageSize:         input.PageSize,
 		Cursor:           input.Cursor,
 		IncludeLinks:     input.IncludeLinks,

@@ -55,7 +55,8 @@ If the snippet isn't enough, read the file with `opengrok_read`:
 }
 ```
 
-Or `read_file` in full mode.
+Or `read_file` in full mode. Add `start_line` and `end_line` to read only a part. Each line of
+`content` starts with its number, as in `12|text`, so you can cite it without counting.
 
 Alternatively, use `get_file_context` (or `operation=context`) with the exact
 `line_number` from the search result to get a targeted window.
@@ -69,9 +70,12 @@ Find the usages of the symbol in the project (`opengrok_symbols`), and follow
 {
   "operation": "references",
   "symbol": "ValidateEmail",
-  "project": "platform"
+  "project": "platform",
+  "path_exclude": "test"
 }
 ```
+
+`path_exclude` is optional. Here it leaves out tests.
 
 Or `search_symbol_references` in full mode.
 

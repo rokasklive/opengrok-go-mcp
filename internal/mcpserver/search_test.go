@@ -715,7 +715,7 @@ func TestExpandResultContextsAttachesWindow(t *testing.T) {
 	if got[0].Context.EndLine != 10 {
 		t.Fatalf("EndLine = %d, want 10", got[0].Context.EndLine)
 	}
-	want := strings.Join(lines, "\n")
+	want := numberLines(strings.Join(lines, "\n"), 1, 10)
 	if got[0].Context.Content != want {
 		t.Fatalf("Content = %q, want %q", got[0].Context.Content, want)
 	}
@@ -780,10 +780,10 @@ func TestExpandResultContextsDifferentProjectsSamePath(t *testing.T) {
 	if got[0].Context == nil || got[1].Context == nil {
 		t.Fatal("expected both results to have Context set")
 	}
-	if got[0].Context.Content != "alpha-two" {
+	if got[0].Context.Content != "2|alpha-two" {
 		t.Fatalf("result[0] content = %q, want alpha-two", got[0].Context.Content)
 	}
-	if got[1].Context.Content != "beta-two" {
+	if got[1].Context.Content != "2|beta-two" {
 		t.Fatalf("result[1] content = %q, want beta-two", got[1].Context.Content)
 	}
 }
@@ -1687,7 +1687,7 @@ func TestHighHitCountAdviceFitsTheSearch(t *testing.T) {
 	if code.Warning == nil || !strings.Contains(*code.Warning, "narrowing with path_prefix") {
 		t.Errorf("code search: warning = %v", code.Warning)
 	}
-	if references.Warning == nil || !strings.Contains(*references.Warning, "code search for the symbol with mode=reference") {
+	if references.Warning == nil || !strings.Contains(*references.Warning, "narrowing with path_prefix or path_exclude.") {
 		t.Errorf("symbol search: warning = %v", references.Warning)
 	}
 }

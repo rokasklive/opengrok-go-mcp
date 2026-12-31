@@ -52,7 +52,7 @@ func TestErrValidationClasses(t *testing.T) {
 			args:           map[string]any{"operation": "code", "query": "Engine", "frobnicate": true},
 			wantCode:       codeUnknownField,
 			wantMessage:    "frobnicate",
-			wantSuggestion: "not a recognized parameter",
+			wantSuggestion: "Accepted fields of code: ",
 		},
 	}
 
@@ -98,15 +98,11 @@ func TestCompactSearchResultLimitArguments(t *testing.T) {
 
 	result := call("code", "max_results")
 	body := mustToolErrorBody(t, result)
-	if body.ErrorCode != codeUnknownField || body.Message != `Unknown field "max_results" for operation "code".` {
+	if body.ErrorCode != codeUnknownField || body.Message != `Use page_size instead of max_results. Unknown field "max_results" for operation "code".` {
 		t.Fatalf("unexpected validation error: %+v", body)
 	}
-	want := "Use `page_size` for `operation=code`. `max_results` is only supported by `operation=read`."
-	if body.Suggestion != want {
-		t.Errorf("suggestion = %q, want %q", body.Suggestion, want)
-	}
-	if got := toolResultText(result); !strings.Contains(got, want) {
-		t.Errorf("error text = %q, want it to contain %q", got, want)
+	if got := toolResultText(result); !strings.HasPrefix(got, "Use page_size") {
+		t.Errorf("error text = %q, want it to start with the fix", got)
 	}
 
 	if result := call("code", "page_size"); result.IsError {
@@ -118,7 +114,7 @@ func TestCompactSearchResultLimitArguments(t *testing.T) {
 }
 
 // TestMissingRequiredFieldFlagsUnknownFields reproduces the offset/limit report:
-// opengrok_read has no offset/limit (pagination is cursor-based). When a call
+// opengrok_read has no offset/limit (it has start_line and end_line). When a call
 // both omits a required field and passes unknown ones, the missing-required
 // error now also names the unrecognized fields so the agent fixes both at once;
 // when the required field is present, the unknown fields surface on their own.
@@ -142,8 +138,8 @@ func TestMissingRequiredFieldFlagsUnknownFields(t *testing.T) {
 				t.Fatalf("message %q should mention %q", body.Message, want)
 			}
 		}
-		if !strings.Contains(body.Suggestion, "unrecognized") {
-			t.Fatalf("suggestion %q should tell the agent to remove unrecognized fields", body.Suggestion)
+		if !strings.Contains(body.Suggestion, "Leave out limit, offset") {
+			t.Fatalf("suggestion %q should tell the agent to leave out unknown fields", body.Suggestion)
 		}
 	})
 

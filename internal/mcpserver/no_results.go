@@ -20,6 +20,9 @@ var analyzerNames = strings.Fields(`
 	mandoc ocaml pascal perl php plain plsql powershell python r ruby rust scala sh
 	sql swift tar tcl terraform troff typescript uuencode vb verilog xml yaml zip`)
 
+// plainWords are several words without quotes or other syntax.
+var plainWords = regexp.MustCompile(`^\w+(?:\s+\w+)+$`)
+
 // proximity is a phrase such as "opengrok help"~10, whose words may be apart.
 var proximity = regexp.MustCompile(`"[^"]*"~\d+`)
 
@@ -67,6 +70,12 @@ func (s *Service) warnNoMatches(ctx context.Context, warnings *warningSet, mode,
 		advice = " Each part of a name must match completely: try a wildcard such as client*. A wildcard does not reach past a dot: use *_test, not *_test.go, and go, not *.go."
 	case opengrok.ModeHistory:
 		found = "No commits match."
+		if plainWord.MatchString(query) {
+			advice = " Words must match completely: try another form of the word, or a wildcard such as limitation*, which also finds limitations."
+		}
+		if s.cfg.Capabilities.FileHistory && s.cfg.Capabilities.GetFileContext {
+			advice += " The message may not name what the commit changed. To find the commit behind a line of code, read the file with include_annotations=true."
+		}
 	default:
 		if plainWord.MatchString(query) {
 			advice = " Words must match completely, so timeout does not find WithTimeout: try a wildcard such as *timeout*."
@@ -83,6 +92,13 @@ func (s *Service) warnNoMatches(ctx context.Context, warnings *warningSet, mode,
 	phrases := queryPhrase.FindAllString(proximity.ReplaceAllString(query, " "), -1)
 	if mode != string(opengrok.ModePath) && slices.ContainsFunc(phrases, isMultiWord) {
 		advice += " The words in quotes must follow each other exactly: try fewer of them, or remove the quotes and set tokenized:true where available."
+	}
+
+	if plainWords.MatchString(query) && !strings.Contains(query, " OR ") {
+		advice += " Every word must be in the same file: join the words with OR to find any of them."
+		if mode == string(opengrok.ModeHistory) {
+			advice = strings.Replace(advice, "in the same file", "in the same commit message", 1)
+		}
 	}
 
 	if mode != string(opengrok.ModePath) && hasRegex(pathFieldRegex.ReplaceAllString(query, " ")) {

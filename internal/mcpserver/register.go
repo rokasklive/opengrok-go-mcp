@@ -48,9 +48,9 @@ func (t *toolSet) register(server *mcp.Server, cfg config.Config, backend Backen
 	case config.ToolSurfaceCompact:
 		registerCompactTools(server, &t.coercer, &t.validator, service, cfg)
 	case config.ToolSurfaceGateway:
-		registerGatewayTools(server, &t.coercer, service, cfg)
+		registerGatewayTools(server, t, service, cfg)
 	default:
-		registerFullTools(server, &t.coercer, service, cfg)
+		registerFullTools(server, t, service, cfg)
 	}
 	registerResources(server, service, cfg)
 }

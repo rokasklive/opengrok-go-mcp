@@ -169,6 +169,9 @@ func fileContextFromReadFile(in ReadFileInput) FileContextInput {
 	return FileContextInput{
 		Project:            in.Project,
 		FilePath:           in.FilePath,
+		StartLine:          in.StartLine,
+		EndLine:            in.EndLine,
+		LineNumbers:        in.LineNumbers,
 		Cursor:             in.Cursor,
 		IncludeAnnotations: in.IncludeAnnotations,
 		IncludeLinks:       in.IncludeLinks,
@@ -183,6 +186,7 @@ func fileContextFromReadContext(in ReadContextInput) FileContextInput {
 		LineNumber:         in.LineNumber,
 		Before:             in.Before,
 		After:              in.After,
+		LineNumbers:        in.LineNumbers,
 		IncludeAnnotations: in.IncludeAnnotations,
 		IncludeLinks:       in.IncludeLinks,
 		ContextBudget:      in.ContextBudget,

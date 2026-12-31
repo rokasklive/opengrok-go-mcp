@@ -214,14 +214,11 @@ func jsonFieldName(field reflect.StructField) string {
 	return name
 }
 
-// addTool registers a tool and records its scalar-typed input fields with the
-// coercer, so string-encoded scalars can be coerced before validation. It is a
-// drop-in replacement for mcp.AddTool that keeps registration and coercion
-// metadata in sync.
-func addTool[In, Out any](server *mcp.Server, coercer *scalarCoercer, tool *mcp.Tool, handler mcp.ToolHandlerFor[In, Out]) {
-	if coercer != nil {
-		coercer.register(tool.Name, reflect.TypeFor[In]())
-	}
+// addTool registers a tool like mcp.AddTool, and its input fields for the middleware
+// that coerces and validates arguments.
+func addTool[In, Out any](server *mcp.Server, tools *toolSet, tool *mcp.Tool, handler mcp.ToolHandlerFor[In, Out]) {
+	tools.coercer.register(tool.Name, reflect.TypeFor[In]())
+	tools.validator.registerTool(tool.Name, reflect.TypeFor[In]())
 	registered := *tool
 	if registered.OutputSchema == nil && reflect.TypeFor[Out]() != reflect.TypeFor[any]() {
 		schema, err := schemaForType[Out]()

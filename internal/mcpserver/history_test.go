@@ -27,7 +27,7 @@ func TestFileHistory(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := HistoryItem{"r", "2026-01-01T10:00:00Z", "Ada Example", "Use a<b> and @tag\n\nCo-Authored-By: Bo"}
+	want := HistoryItem{Revision: "r", Date: "2026-01-01T10:00:00Z", Author: "Ada Example", Message: "Use a<b> and @tag\n\nCo-Authored-By: Bo", URL: "https://grok.example.com/source/diff/platform/a.go?r1=/platform/a.go%40r&r2=/platform/a.go%40r"}
 	if len(first.Commits) != historyPageSize || first.Commits[0] != want || first.TotalHits != historyPageSize+2 {
 		t.Errorf("first page = %+v", first)
 	}
@@ -119,8 +119,10 @@ func TestCommitSearchGroupsFilesByCommit(t *testing.T) {
 }
 
 func TestCommitSearchSaysThatCommitsSpanPages(t *testing.T) {
+	const other = "3d63cc7a Wed Apr 22 13:16:37 UTC 2026 ada feat: add cursor"
 	backend := &fakeBackend{searchResult: opengrok.SearchResult{TotalHits: 1, Hits: []opengrok.Hit{
 		{Project: "platform", FilePath: "a.go", Snippet: strPtr(fixCommit)}, {Project: "platform", FilePath: "b.go", Snippet: strPtr(fixCommit)},
+		{Project: "platform", FilePath: "a.go", Snippet: strPtr(other)}, {Project: "platform", FilePath: "b.go", Snippet: strPtr(other)},
 	}}}
 	service := NewService(testConfig(), backend)
 	for _, input := range []SearchCodeInput{{Query: "cursor", Mode: "history", PageSize: 1}, {Query: "hist:cursor", PageSize: 1}} {
@@ -131,6 +133,10 @@ func TestCommitSearchSaysThatCommitsSpanPages(t *testing.T) {
 		if got := warningCodes(first.WarningFields); !slices.Equal(got, []string{warnPageSizeTruncated, warnCommitsSpanPages}) {
 			t.Errorf("first page: warnings = %v", got)
 		}
+		// Files of the same commit neither fill the page nor count as more commits.
+		if len(first.Results) != 1 || !slices.Equal(first.Results[0].OtherFiles, []string{"b.go"}) || !strings.Contains(first.Warnings[0].Message, "hold 1 more ") {
+			t.Errorf("first page = %+v, %s", first.Results, first.Warnings[0].Message)
+		}
 		input.Cursor = first.NextCursor
 		last, err := service.SearchCode(context.Background(), input)
 		if err != nil {
@@ -138,6 +144,9 @@ func TestCommitSearchSaysThatCommitsSpanPages(t *testing.T) {
 		}
 		if got := warningCodes(last.WarningFields); last.HasMore || !slices.Equal(got, []string{warnCommitsSpanPages}) {
 			t.Errorf("last page: warnings = %v", got)
+		}
+		if len(last.Results) != 1 || !strings.HasPrefix(*last.Results[0].Snippet, "3d63cc7a") || len(last.Results[0].OtherFiles) != 1 {
+			t.Errorf("last page = %+v", last.Results)
 		}
 	}
 }

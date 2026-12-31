@@ -194,7 +194,7 @@ func TestListSymbolsKindFilterMetadataPresentWhenKindSet(t *testing.T) {
 	if !output.KindFilterActive {
 		t.Fatal("KindFilterActive = false, want true when kind is set")
 	}
-	if output.KindMatchesOnPage != len(output.Symbols) {
+	if output.KindMatchesOnPage == nil || *output.KindMatchesOnPage != len(output.Symbols) {
 		t.Fatalf("KindMatchesOnPage = %d, want %d", output.KindMatchesOnPage, len(output.Symbols))
 	}
 	if output.TotalHitsScope != "pre_kind_filter" {
@@ -220,8 +220,8 @@ func TestListSymbolsKindFilterMetadataAbsentWhenKindOmitted(t *testing.T) {
 	if output.KindFilterActive {
 		t.Fatal("KindFilterActive should be false when kind omitted")
 	}
-	if output.KindMatchesOnPage != 0 {
-		t.Fatalf("KindMatchesOnPage = %d, want 0 when absent", output.KindMatchesOnPage)
+	if output.KindMatchesOnPage != nil {
+		t.Fatalf("KindMatchesOnPage = %d, want none without a kind", *output.KindMatchesOnPage)
 	}
 	if output.TotalHitsScope != "" {
 		t.Fatalf("TotalHitsScope = %q, want empty when kind omitted", output.TotalHitsScope)

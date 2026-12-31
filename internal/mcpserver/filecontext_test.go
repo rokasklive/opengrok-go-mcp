@@ -35,7 +35,7 @@ func TestGetFileContextSlicesAroundLine(t *testing.T) {
 	if output.EndLine != 4 {
 		t.Fatalf("EndLine = %d, want 4", output.EndLine)
 	}
-	if output.Content != "two\nthree\nfour" {
+	if output.Content != "2|two\n3|three\n4|four" {
 		t.Fatalf("Content = %q, want selected lines", output.Content)
 	}
 	if output.DisplayURL != "https://grok.example.com/source/xref/platform/src/Engine.swift#3" {
@@ -69,7 +69,7 @@ func TestGetFileContextWithoutLineNumberReturnsFullFile(t *testing.T) {
 	if output.EndLine != 3 {
 		t.Fatalf("EndLine = %d, want 3", output.EndLine)
 	}
-	if output.Content != "one\ntwo\nthree\n" {
+	if output.Content != "1|one\n2|two\n3|three\n" {
 		t.Fatalf("Content = %q, want full file", output.Content)
 	}
 	if output.DisplayURL != "https://grok.example.com/source/xref/platform/src/Engine.swift" {
@@ -190,7 +190,7 @@ func TestGetFileContextNegativeBeforeAfterClampToZero(t *testing.T) {
 	if output.EndLine != 2 {
 		t.Fatalf("EndLine = %d, want 2", output.EndLine)
 	}
-	if output.Content != "two" {
+	if output.Content != "2|two" {
 		t.Fatalf("Content = %q, want selected line", output.Content)
 	}
 }
@@ -218,7 +218,7 @@ func TestGetFileContextLineBeyondEOFAnchorsToClampedLine(t *testing.T) {
 	if output.EndLine != 2 {
 		t.Fatalf("EndLine = %d, want 2", output.EndLine)
 	}
-	if output.Content != "two" {
+	if output.Content != "2|two" {
 		t.Fatalf("Content = %q, want selected line", output.Content)
 	}
 	if output.LineNumber != 2 {
@@ -265,7 +265,7 @@ func TestGetFileContextFullFileUnderCapReturnsAllContent(t *testing.T) {
 	if output.EndLine != 3 {
 		t.Fatalf("EndLine = %d, want 3", output.EndLine)
 	}
-	if output.Content != "one\ntwo\nthree\n" {
+	if output.Content != "1|one\n2|two\n3|three\n" {
 		t.Fatalf("Content = %q, want full file with trailing newline", output.Content)
 	}
 }

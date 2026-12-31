@@ -22,9 +22,7 @@ Compact tools publish the enabled operations' fields at the top level. A field
 that applies to only some operations starts its description with the operations
 that accept it. For example, with `opengrok_search`, use `page_size` to cap results
 per page. Use `max_results` with `operation=read` to cap matches selected for file
-context below `page_size`. If a code search receives `max_results`, it returns
-`UNKNOWN_FIELD` and suggests using `page_size` in both the structured error and
-the error text.
+context below `page_size`.
 
 **Project scoping** is controlled by three mutually exclusive fields:
 
@@ -69,12 +67,15 @@ process lifetime.
   Pass it verbatim to retrieve the next page. Do not construct or modify cursors
   manually.
 
-**`path_prefix`** (string) limits results to a path. It matches whole directory or file
+**`path_prefix`** (string) limits results to a path, in searches and in every symbol
+operation. In `find_symbol_and_references` it and `path_exclude` limit the definition as well as
+the references. It matches whole directory or file
 names anywhere in the path: `src/`, `internal/opengrok` or `client_test.go`, but not
 `_test.go`.
 
 **`path_exclude`** (string) takes one or more values separated by spaces, on
-search and search-and-read. It works in every mode, together with `path_prefix`, which
+search, search-and-read and every symbol operation. A cursor is only valid with the same
+value. It works in every mode, together with `path_prefix`, which
 also limits `path` searches:
 
 | Value | Leaves out |
@@ -92,6 +93,16 @@ case is ignored. Apart from a regex, values are never read as Lucene syntax, and
 `[ab]` stands for itself. A value between slashes counts as a regex only if it
 contains regex syntax: `/vendor/` is a directory. A value that starts with `!`, or
 too many values from lists in braces, fails with `INVALID_PATH_EXCLUDE`.
+
+**`start_line`** and **`end_line`** (integers) read exactly these lines of a file, both included,
+with `opengrok_read` `operation=file`, `read_file`, `get_file_context` and `file.read`.
+Either can be left out: the range then starts at line 1, or ends with the file. A range of more than 500
+lines has `truncated: true` and `next_cursor`, which stops at `end_line`. With `cursor`, `start_line` is ignored. If the file got shorter in the meantime and the rest of the range is gone, the call fails with `INVALID_LINE_RANGE`. An `end_line` after the end of the file
+is lowered to it. A `start_line` after it, a range that ends before it starts, a
+negative value, and a range together with `line_number` fail with `INVALID_LINE_RANGE`.
+
+**`line_numbers`** (boolean, default `true`) on file reads: `false` returns `content` without line
+numbers.
 
 **Compatibility rule:** adding a *required* input field to an existing tool is
 a breaking change. New inputs must be optional with a safe default. Removing
@@ -147,17 +158,32 @@ operation is hidden if `/file/defs` failed a check at startup. The check uses
 **`get_file_history`** (`opengrok_read` with `operation=history`, `file.history` in the
 gateway) lists the commits that changed a file or directory, or the whole project without
 `file_path`, newest first: `revision`,
-`date`, `author` and `message`. A page has 10 commits by default and 100 at most; pass
+`date`, `author`, `message` and `url`. `url` shows what the commit changed in the file, compared
+to the commit before it, or for the first commit the file itself. OpenGrok has no web page for a
+whole commit, so commits of a directory or a project have no `url`: list the history of one of the files
+to get one. It is also missing if OpenGrok does not return the current file within 5 seconds, for example because it was deleted. A page has 10 commits by default and 100 at most; pass
 `next_cursor` for more. Here `total_hits` counts commits. Messages are cut at 500
 characters with `COMMIT_MESSAGES_SHORTENED`. The email addresses of authors are
 removed, also from trailers such as `Co-Authored-By`; others in a message stay. `NO_HISTORY` means that OpenGrok has none for this path. The
 operation is hidden if `/history` failed the same check at startup.
 
+**Source in `content`** has the line number and `|` before each line, as in `12|text`, in file reads,
+search-and-read, the definition of `find_symbol_and_references`, the `context` of search
+results and file resources. They are the line numbers of the file, on later pages too. Removing everything up to the first `|` of each line
+restores the text exactly. File reads leave the numbers out with `line_numbers=false`.
+File reads return `display_url` and `raw_url` only if links are on.
+
+**`search_and_read`** returns no line twice in one response. If the lines around several matches in a file overlap,
+the first of these results has all of them in `content`. The others have an empty
+`content`, the same `start_line` and `end_line`, and `same_content_as_line`, the `line_number` of
+the result that has the lines. Each match is still one result, with its own `line_number` and
+`citation`, and counts for `page_size` and `max_results`.
+
 **File reads with `include_annotations=true`** also return `annotations`: for each revision
 its `lines` (such as `1-12,20`), `author`, `date` and the first line of the message as
 `summary`. They cover only the returned lines. The email addresses of authors
 are removed.
-`annotations_available` is true only if there are any. Blame takes one more request, for
+`annotations_available` is only in these responses, and true only if there are any. Blame takes one more request, for
 at most 5 seconds; if it fails or covers only some of the lines, the read succeeds with
 `ANNOTATIONS_UNAVAILABLE`. The content is then read again, not taken from the cache.
 
@@ -197,7 +223,7 @@ is ignored, so `method` matches `method in Engine`.
 When `list_symbols` is called with `kind` set, the response also includes:
 
 - `kind_filter_active` (boolean, `true`) — kind filtering was applied page-locally.
-- `kind_matches_on_page` (integer) — count of symbols on this page after the kind filter.
+- `kind_matches_on_page` (integer) — count of symbols on this page after the kind filter, also if it is 0.
 - `total_hits_scope` (`"pre_kind_filter"`) — `total_hits` counts the files with
   definitions before the kind filter.
 
@@ -212,6 +238,8 @@ When `list_symbols` is called with `kind` set, the response also includes:
   to source, as `[path:line](citation.url)`. This is the canonical link field.
 - `citation.markdown` (string, optional) — a ready-to-surface clickable link,
   `[title](url)`. Not in searches with `response_mode=compact`, and only if a URL is available.
+  In a commit search it shows the file as the commit left it, and so do `display_url` and `raw_url`. For the change, use the
+  `url` of the commit in the history of the file.
 - `other_files` (array of strings, optional) — in a commit search, the other files on this page
   that the commit changed.
 
@@ -239,7 +267,7 @@ payloads.
 **Commit searches** (`mode=history`, or `hist:` in a `full_text` query) return one result per commit
 and page. `snippet` has the revision, date, author and message, `line_number` is 0, `file_path` is
 the first file and `other_files` has the rest. OpenGrok pages by file, so a commit that changed many files can
-be on several pages, each with a part of its files. `COMMITS_SPAN_PAGES` says so when there is more than one page. The email addresses of authors are removed as in `get_file_history`. If an
+be on several pages, each with a part of its files. `page_size` and `max_results` count commits here: further files of a commit on the page do not fill it. `COMMITS_SPAN_PAGES` says so when there is more than one page. The email addresses of authors are removed as in `get_file_history`. If an
 author has none, an address in the first words of the message can be removed instead. Long
 commits are cut at 2000 characters with `COMMIT_MESSAGES_SHORTENED`. Addresses in source code stay.
 
@@ -307,16 +335,20 @@ Concrete error conditions that must fail with a clear message:
 - **Unsupported exclusions** — a `path_exclude` value that starts with `!`, or lists
   in braces that stand for more than 50 values, are rejected with
   `INVALID_PATH_EXCLUDE` (and a `suggestion`) before any OpenGrok request is sent.
-- **Compact validation failures** — wrong operation, missing required fields,
+- **Validation failures** — wrong operation, missing required fields,
   invalid field types, and unknown fields return `UNKNOWN_OPERATION`,
   `MISSING_REQUIRED_FIELD`, `INVALID_FIELD_TYPE`, or `UNKNOWN_FIELD` with a
-  `suggestion`. They must not leak a raw JSON Schema `oneOf` failure to agents.
+  `suggestion`, on every surface. Gateway payloads are checked like the arguments of a tool. If an unknown
+  field has a known equivalent, the message starts with it, as in `Use page_size instead of limit.`, or
+  with the operations that accept it, as in `Only operation=context accepts line_number.` Such names are not accepted as aliases. Errors must not leak a raw JSON Schema `oneOf` failure to agents.
   When a call both omits a required field and passes unrecognized ones,
   `MISSING_REQUIRED_FIELD` also names the unrecognized fields (message plus
   `details.unknown_fields`) so the agent corrects both causes in one round trip.
   Note: tools take no `offset`/`limit`; pagination is cursor-based
-  (`next_cursor` → `cursor`) and line windows use `operation=context` /
-  `get_file_context`.
+  (`next_cursor` → `cursor`), and a part of a file is read with `start_line` and `end_line`, or
+  around a line with `operation=context` / `get_file_context`.
+- **Line ranges** — a `start_line` or `end_line` that cannot be read fails with
+  `INVALID_LINE_RANGE`. The message starts with what to send instead.
 - **OpenGrok query parser failures** — upstream search `400` responses map to
   `QUERY_PARSER_FAILED` when the query parser rejected the syntax. The
   suggestion names the character or operator that probably caused it and shows the
@@ -346,14 +378,14 @@ should be interpreted.
 
 | Code | Meaning |
 |---|---|
-| `PAGE_SIZE_TRUNCATED` | The page's files hold more matching lines or symbols than `page_size` (or search-and-read `max_results`); the rest follow via `next_cursor` |
+| `PAGE_SIZE_TRUNCATED` | The page's files hold more matching lines, commits or symbols than `page_size` (or search-and-read `max_results`); the rest follow via `next_cursor` |
 | `COMMITS_SPAN_PAGES` | A commit search has more than one page. A commit can be on several, and `other_files` only has its files on this page |
 | `PAGE_SIZE_CAPPED` | The requested `page_size` is above the maximum, which was used instead |
 | `AUTO_QUOTED_QUERY` | Bare multi-word query, or text that looks like code, auto-wrapped in quotes |
 | `LOOSE_WORD_SEARCH` | Query sent as written, with words or parts of a name that match separately |
 | `PATH_EXCLUDE_MATCHES_PROJECT` | A `path_exclude` value matches the names of searched projects, so nothing from them is returned, or the names satisfy its wildcard, so only the rest of the value counts |
 | `INLINE_FIELDS_SEARCHED_AS_TEXT` | Fields such as `date:` or `-path:` outside `full_text` mode, where OpenGrok searches them as text |
-| `NO_RESULTS` | Nothing matched. Says when the index was last updated, if known, and what may be too strict: whole words, case-sensitive symbol names, a phrase, a regex, a date format, or a filter |
+| `NO_RESULTS` | Nothing matched. Says when the index was last updated, if known, and what may be too strict: whole words, case-sensitive symbol names, a phrase, a regex, a date format, or a filter. For commit searches it also says how to find the commit behind a line of code, if files can be read |
 | `FILE_TYPE_NO_MATCH` | Nothing matched, and `file_type` is not a known analyzer name |
 | `HIGH_HIT_COUNT` | `total_hits` above advisory threshold |
 | `SORT_UNSUPPORTED` | OpenGrok did not sort a test search at startup; sorting needs 1.14.5 or later. With `sort=date` the results are in relevance order. With `sort=path` they are sorted only within each page. |

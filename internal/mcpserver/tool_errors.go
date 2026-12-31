@@ -123,6 +123,7 @@ func mapToolError(err error) ToolErrorBody {
 			ErrorCode:  serviceErr.Code,
 			Message:    serviceErr.Message,
 			Suggestion: serviceErr.Suggestion,
+			Details:    serviceErr.Details,
 		}
 	}
 

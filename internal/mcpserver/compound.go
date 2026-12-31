@@ -3,6 +3,7 @@
 package mcpserver
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"slices"
@@ -100,6 +101,8 @@ func (s *Service) SearchAndRead(ctx context.Context, input SearchAndReadInput) (
 		readResults = append(readResults, compoundSearchHit(result, window))
 	}
 
+	joinWindows(readResults, fetched)
+
 	if failedReads > 0 {
 		unit := "file"
 		if failedReads > 1 {
@@ -137,6 +140,40 @@ func (s *Service) SearchAndRead(ctx context.Context, input SearchAndReadInput) (
 		WarningFields: warningFields,
 		Diagnostics:   searchOutput.Diagnostics,
 	}, nil
+}
+
+// joinWindows returns lines that several results of a file have in common only once.
+// Windows that overlap become one, in the first of the results.
+func joinWindows(results []SearchAndReadResult, fetched map[fileKey]fileFetchResult) {
+	files := map[fileKey][]int{}
+	for i, r := range results {
+		if r.StartLine > 0 {
+			key := fileKey{project: r.Project, filePath: r.FilePath}
+			files[key] = append(files[key], i)
+		}
+	}
+	for key, indexes := range files {
+		slices.SortFunc(indexes, func(a, b int) int { return cmp.Compare(results[a].StartLine, results[b].StartLine) })
+		for len(indexes) > 0 {
+			start, end, n := results[indexes[0]].StartLine, results[indexes[0]].EndLine, 1
+			for n < len(indexes) && results[indexes[n]].StartLine <= end {
+				end = max(end, results[indexes[n]].EndLine)
+				n++
+			}
+			if n > 1 {
+				first := slices.Min(indexes[:n])
+				for _, i := range indexes[:n] {
+					r := &results[i]
+					r.StartLine, r.EndLine = start, end
+					r.Content, r.SameContentAsLine = "", results[first].LineNumber
+				}
+				lines := fileLines(fetched[key].content)[start-1 : end]
+				results[first].Content = numberLines(strings.Join(lines, "\n"), start, end)
+				results[first].SameContentAsLine = 0
+			}
+			indexes = indexes[n:]
+		}
+	}
 }
 
 func compoundSearchHit(result Result, window ResultContext) SearchAndReadResult {
@@ -180,6 +217,8 @@ func (s *Service) FindSymbolAndReferences(ctx context.Context, input FindSymbolA
 		Project:          input.Project,
 		Projects:         input.Projects,
 		Symbol:           input.Symbol,
+		PathPrefix:       input.PathPrefix,
+		PathExclude:      input.PathExclude,
 		PageSize:         input.PageSize,
 		Cursor:           input.Cursor,
 		IncludeLinks:     input.IncludeLinks,
@@ -198,6 +237,8 @@ func (s *Service) FindSymbolAndReferences(ctx context.Context, input FindSymbolA
 		Project:          input.Project,
 		Projects:         input.Projects,
 		Symbol:           input.Symbol,
+		PathPrefix:       input.PathPrefix,
+		PathExclude:      input.PathExclude,
 		PageSize:         definitionPageSize,
 		IncludeLinks:     input.IncludeLinks,
 		IncludeSnippets:  input.IncludeSnippets,
@@ -244,6 +285,9 @@ func (s *Service) FindSymbolAndReferences(ctx context.Context, input FindSymbolA
 		message := fmt.Sprintf("No definition found for symbol %q.", input.Symbol)
 		if defOutput.NextCursor != nil {
 			message = fmt.Sprintf("No verified definition of %q on the first page of matches. A definition search can page through the rest.", input.Symbol)
+		}
+		if strings.TrimSpace(input.PathPrefix+input.PathExclude) != "" {
+			message += " path_prefix and path_exclude limit the definition too, so it may be outside them."
 		}
 		warnings.add(warnNoDefinitionFound, message)
 	}

@@ -8,6 +8,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- `start_line` and `end_line` read a part of a file, with `operation=file` and the file tools of the
+  other surfaces. A range that cannot be read returns `INVALID_LINE_RANGE` (#86).
+- `path_exclude` and `path_prefix` work in every symbol operation, on all surfaces (#136).
+- Commits have links. In the history of a file, `url` shows what each commit changed in it. In a
+  commit search, `citation.url` shows the file as the commit left it, not the current version (#138).
 - `opengrok_read` with `operation=outline` (`get_file_outline`, `file.outline` in the
   gateway) lists the name, kind, signature and line of what a file defines, 100 per page
   (#71).
@@ -39,6 +44,18 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **Breaking:** each line of `content` starts with its line number and `|`, as in `12|text`, in file reads,
+  search-and-read, `find`, the `context` of search results and file resources. File reads return the plain
+  text with `line_numbers=false`; elsewhere, remove everything up to the first `|` (#95).
+- **Breaking:** `search_and_read` returns lines that several matches share only once. The other
+  results have an empty `content` and `same_content_as_line`, the line of the result that has
+  them (#137).
+- **Breaking:** fields that say nothing are left out: `kind_matches_on_page` without a `kind`,
+  `annotations_available` without `include_annotations`, and `display_url` and `raw_url` of a file
+  read without links (#139, #140).
+- Errors for an unknown field start with the right one, such as `Use page_size instead of limit.` The full
+  surface now returns `UNKNOWN_FIELD`, `MISSING_REQUIRED_FIELD` and `INVALID_FIELD_TYPE` like the
+  compact one. The gateway does too. **Breaking:** it ignored unknown fields in a payload before (#86).
 - **Breaking:** search results with `response_mode=compact`, the default, no longer repeat the
   location. `result_id`, `resource_uri`, `symbol`, `attribution_source`, `citation.title`,
   `citation.line`, `citation.markdown` and the legacy `warning` are left out. `project` is only at
@@ -54,6 +71,14 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- `query` in search responses is what was sent, without the `path_exclude` and `path_prefix` that the
+  server adds (#141).
+- `page_size` counts commits in a commit search, not their files. Before, `PAGE_SIZE_TRUNCATED` could promise
+  more commits when only more files of the same one followed.
+- `INVALID_CURSOR` says how to continue. The description of `tokenized` and an empty search say that all words
+  must be in the file.
+- An empty commit search suggests another form of the word or a wildcard, and how to find the commit
+  behind a line of code (#142).
 - **Breaking:** a commit search returns one result per commit instead of one per file. The new
   `other_files` has the rest of its files on that page, and `COMMITS_SPAN_PAGES` says when a commit
   can be on other pages too. Commits are cut at 2000 characters, with

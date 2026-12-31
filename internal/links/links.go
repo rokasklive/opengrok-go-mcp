@@ -4,9 +4,12 @@ package links
 
 import (
 	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 )
+
+var gitHash = regexp.MustCompile(`^[0-9a-f]{40}$`)
 
 // FileLinks contains browser and MCP resource links for an OpenGrok file.
 type FileLinks struct {
@@ -53,6 +56,29 @@ func (b Builder) File(project string, filePath string, lineNumber int) FileLinks
 		RawURL:      rawURL,
 		ResourceURI: resourceURI,
 	}
+}
+
+// AtRevision returns the address of a file, which has no line, as a commit left it.
+func AtRevision(fileURL, revision string) string {
+	return fileURL + "?r=" + url.QueryEscape(shortRevision(revision))
+}
+
+// Diff builds the address of the change that a commit made to a file. previous is
+// the commit that changed the file before it.
+func (b Builder) Diff(project, filePath, previous, revision string) string {
+	at := func(revision string) string {
+		return strings.ReplaceAll(url.QueryEscape("/"+project+"/"+filePath+"@"+shortRevision(revision)), "%2F", "/")
+	}
+	return b.webBaseURL + "/diff/" + url.PathEscape(project) + "/" + escapePathSegments(filePath) +
+		"?r1=" + at(previous) + "&r2=" + at(revision)
+}
+
+// shortRevision shortens a Git hash, as OpenGrok does in commit searches.
+func shortRevision(revision string) string {
+	if gitHash.MatchString(revision) {
+		return revision[:12]
+	}
+	return revision
 }
 
 // Project builds an MCP resource URI for an OpenGrok project.

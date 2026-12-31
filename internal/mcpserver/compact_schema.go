@@ -107,6 +107,9 @@ func annotateOperationScope(
 			continue
 		}
 		scope := "operation=" + strings.Join(accepted, " or ") + " only"
+		if others := slices.DeleteFunc(slices.Clone(opNames), func(name string) bool { return slices.Contains(accepted, name) }); len(others) < len(accepted) {
+			scope = "not for operation=" + strings.Join(others, " or ")
+		}
 		if prop.Description == "" {
 			prop.Description = scope + "."
 			continue

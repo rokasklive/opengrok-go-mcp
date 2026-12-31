@@ -21,6 +21,7 @@ const (
 	codeUnknownOperation     = "UNKNOWN_OPERATION"
 	codeInvalidResponseMode  = "INVALID_RESPONSE_MODE"
 	codeInvalidContextBudget = "INVALID_CONTEXT_BUDGET"
+	codeInvalidLineRange     = "INVALID_LINE_RANGE"
 
 	defaultSearchMode = string(opengrok.ModeFullText)
 	defaultBefore     = 30
@@ -79,6 +80,7 @@ type Error struct {
 	Code       string
 	Message    string
 	Suggestion string
+	Details    map[string]any
 }
 
 func (e *Error) Error() string {

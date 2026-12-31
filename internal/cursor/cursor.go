@@ -170,6 +170,7 @@ type FileState struct {
 	Project   string `json:"project"`
 	FilePath  string `json:"file_path"`
 	StartLine int    `json:"start_line"`
+	EndLine   int    `json:"end_line,omitempty"` // last line of the requested range; 0 is the end of the file
 	PageSize  int    `json:"page_size"`
 }
 
@@ -192,6 +193,9 @@ func DecodeFile(value string) (FileState, error) {
 	}
 	if state.StartLine < 1 {
 		return FileState{}, fmt.Errorf("invalid cursor start line %d: must be >= 1", state.StartLine)
+	}
+	if state.EndLine != 0 && state.EndLine < state.StartLine {
+		return FileState{}, fmt.Errorf("invalid cursor end line %d: must be >= start line", state.EndLine)
 	}
 	if state.PageSize < 1 {
 		return FileState{}, fmt.Errorf("invalid cursor page size %d: must be >= 1", state.PageSize)

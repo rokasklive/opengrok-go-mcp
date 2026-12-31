@@ -47,6 +47,11 @@ func (s *Service) ListSymbols(ctx context.Context, input ListSymbolsInput) (List
 		query = "*"
 	}
 
+	pathFilter, excludes, err := symbolPathFilter(input.PathPrefix, input.PathExclude, false)
+	if err != nil {
+		return ListSymbolsOutput{Symbols: []SymbolItem{}}, err
+	}
+
 	if hasCursor {
 		state, err := cursor.Decode(*input.Cursor)
 		if err != nil {
@@ -57,7 +62,7 @@ func (s *Service) ListSymbols(ctx context.Context, input ListSymbolsInput) (List
 			Projects:   projects,
 			Query:      query,
 			Mode:       string(opengrok.ModeDefinition),
-			PathPrefix: exactPath(input.PathPrefix),
+			PathPrefix: pathFilter,
 			FileType:   input.FileType,
 		}
 		if err := state.Validate(expected); err != nil {
@@ -68,15 +73,20 @@ func (s *Service) ListSymbols(ctx context.Context, input ListSymbolsInput) (List
 		pageSize = s.pageSize(state.PageSize)
 	}
 
-	result, err := s.backend.Search(ctx, opengrok.SearchRequest{
+	request := opengrok.SearchRequest{
 		Projects:   projects,
 		Query:      query,
 		Mode:       opengrok.ModeDefinition,
-		PathPrefix: exactPath(input.PathPrefix),
+		PathPrefix: pathFilter,
 		FileType:   input.FileType,
 		Limit:      pageSize,
 		Offset:     offset,
-	})
+	}
+	regexRequest := request
+	if regexRequest.PathPrefix, _, err = symbolPathFilter(input.PathPrefix, input.PathExclude, true); err != nil {
+		return ListSymbolsOutput{Symbols: []SymbolItem{}}, err
+	}
+	result, err := s.searchExcluding(ctx, request, regexRequest)
 	if err != nil {
 		return ListSymbolsOutput{Symbols: []SymbolItem{}}, fmt.Errorf("list symbols: %w", err)
 	}
@@ -150,7 +160,7 @@ func (s *Service) ListSymbols(ctx context.Context, input ListSymbolsInput) (List
 		Mode:       string(opengrok.ModeDefinition),
 		Offset:     offset + pageSize,
 		PageSize:   pageSize,
-		PathPrefix: exactPath(input.PathPrefix),
+		PathPrefix: pathFilter,
 		FileType:   input.FileType,
 	}
 	if len(remaining) > 0 {
@@ -210,9 +220,14 @@ func (s *Service) ListSymbols(ctx context.Context, input ListSymbolsInput) (List
 		warnings.add(warnSymbolNamesMissing, "The query has syntax that this server cannot compare with names, so symbols can include others that are defined on a matching line. Check name.")
 	}
 
+	searched := projects
+	if len(searched) == 0 {
+		searched = s.cfg.Projects
+	}
+	warnings.add(warnPathExcludeProject, projectMatchWarning(excludes, searched))
 	warnings.add(warnFieldsAsText, fieldsAsTextWarning(query, false, string(opengrok.ModeDefinition), false))
 	if result.TotalHits == 0 {
-		s.warnNoMatches(ctx, warnings, string(opengrok.ModeDefinition), query, input.PathPrefix, "", input.FileType)
+		s.warnNoMatches(ctx, warnings, string(opengrok.ModeDefinition), query, input.PathPrefix, input.PathExclude, input.FileType)
 	}
 
 	out := ListSymbolsOutput{
@@ -225,7 +240,7 @@ func (s *Service) ListSymbols(ctx context.Context, input ListSymbolsInput) (List
 	out.TotalPagesIsMinimum = out.HasMore || hasCursor
 	if input.Kind != "" {
 		out.KindFilterActive = true
-		out.KindMatchesOnPage = len(symbols)
+		out.KindMatchesOnPage = &onPage
 		out.TotalHitsScope = "pre_kind_filter"
 	}
 	return out, nil
