@@ -144,17 +144,18 @@ func loginWarnings(cfg config.Config, shared bool) []string {
 }
 
 // connect is like the function connect, with the login the user gave. If the
-// user logs in during the check, it checks again with the new login.
+// user logs in during the check, here or in another process, it checks again.
 func (u *userLogin) connect(backend mcpserver.Backend) (config.Config, error) {
 	for {
 		cfg := u.cfg
+		store := u.currentStore()
 		cfg.OpenGrokAuthHeader = u.choose()
 		resolved, err := connect(cfg, u.client, backend)
 		if rejection := u.client.AuthRejection(); rejection != nil {
 			err = rejection
 		}
 		u.mu.Lock()
-		if u.header == cfg.OpenGrokAuthHeader {
+		if u.header == cfg.OpenGrokAuthHeader && u.store == store {
 			u.failed, u.changed = needsLogin(err), false
 			u.mu.Unlock()
 			return resolved, err
@@ -466,7 +467,7 @@ type savedLogin struct {
 
 // findLogin finds the server that the argument names. It is the name of a saved
 // server or an address, and can be missing if there is only one server.
-func findLogin(cfg config.Config, target, webAddress string, shared bool) (savedLogin, error) {
+func findLogin(cfg config.Config, target, webAddress string, shared, remove bool) (savedLogin, error) {
 	found := savedLogin{shared: shared}
 	isAddress := strings.Contains(target, "://") || target == "" && cfg.OpenGrokAPIBaseURL != ""
 	if isAddress && target != "" {
@@ -510,7 +511,7 @@ func findLogin(cfg config.Config, target, webAddress string, shared bool) (saved
 				same = append(same, server)
 			}
 		}
-		if len(same) > 1 {
+		if len(same) > 1 && !remove { // the login for the address alone can still be deleted
 			return found, fmt.Errorf("several saved servers have this address. Give the name of one: %s", config.ServerNames(same))
 		}
 		if len(same) == 1 {
@@ -594,7 +595,7 @@ OPENGROK_MCP_API_TOKEN. With one saved server, the name can be left out.
 	}
 	// The page of this command is always on this computer.
 	cfg.Transport, cfg.LoginPageURL = config.TransportStdio, ""
-	found, err := findLogin(cfg, target, webAddress, *shared)
+	found, err := findLogin(cfg, target, webAddress, *shared, *remove)
 	if err != nil {
 		return err
 	}

@@ -108,10 +108,11 @@ To use several OpenGrok servers, give each one a name:
 		return fmt.Errorf("nothing was saved: OpenGrok has no project %q. Projects: %s", server.DefaultProject, listProjects(cfg.Projects))
 	}
 
+	loginSaved := true
 	if header != "" {
-		server.Login = rand.Text()
+		server.Login = rand.Text() // also if it cannot be saved, so that no server sends the old one again
 		if err := login.NewNamedStore(server.Login, cfg.OpenGrokAPIBaseURL, cfg.OpenGrokWebBaseURL, false).Save(header); err != nil {
-			server.Login = ""
+			loginSaved = false
 			fmt.Fprintf(out, "The login could not be saved (%v), so each MCP client asks for it again.\n", err)
 		}
 	}
@@ -125,6 +126,9 @@ To use several OpenGrok servers, give each one a name:
 	for _, name := range dropped {
 		deleteLogin(name, cfg, false)
 		deleteLogin(name, cfg, true)
+	}
+	if !loginSaved {
+		saved.Login = ""
 	}
 	servers, _ = config.LoadServers()
 	report(out, saved, cfg, path, servers)
@@ -143,7 +147,7 @@ func parseAddress(flags *flag.FlagSet, args []string) (string, error) {
 			return "", err
 		}
 		if flags.NArg() > 0 {
-			return "", fmt.Errorf("%s takes one address; a login goes in OPENGROK_MCP_API_TOKEN, never in an argument", flags.Name())
+			return "", fmt.Errorf("%s takes one address; a login goes on the page that opens, never in an argument", flags.Name())
 		}
 	}
 	return strings.TrimSpace(address), nil
@@ -154,7 +158,7 @@ func parseAddress(flags *flag.FlagSet, args []string) (string, error) {
 func cleanAddress(name, address string) (string, error) {
 	if strings.Contains(address, "@") {
 		return "", fmt.Errorf("nothing was saved: %s contains an @, so it may contain a login. "+
-			"Give it without the login, and set the variable OPENGROK_MCP_API_TOKEN to \"Basic <user>:<password>\"", name)
+			"Give it without the login. A page asks for it", name)
 	}
 	if end := strings.IndexAny(address, "?#"); end >= 0 {
 		address = address[:end]

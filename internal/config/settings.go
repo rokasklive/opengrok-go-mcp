@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -59,7 +60,20 @@ func (s SavedServer) Addresses() (api, web string) {
 func (s SavedServer) SameAddress(other SavedServer) bool {
 	api, web := s.Addresses()
 	otherAPI, otherWeb := other.Addresses()
-	return api == otherAPI && web == otherWeb
+	return NormalizeAddress(api) == NormalizeAddress(otherAPI) && NormalizeAddress(web) == NormalizeAddress(otherWeb)
+}
+
+// NormalizeAddress returns the same text for two ways to write one address.
+func NormalizeAddress(address string) string {
+	parsed, err := url.Parse(strings.TrimRight(address, "/"))
+	if err != nil {
+		return address
+	}
+	parsed.Scheme, parsed.Host = strings.ToLower(parsed.Scheme), strings.ToLower(parsed.Host)
+	if port := map[string]string{"http": ":80", "https": ":443"}[parsed.Scheme]; port != "" {
+		parsed.Host = strings.TrimSuffix(parsed.Host, port)
+	}
+	return parsed.String()
 }
 
 // SettingsPath returns the same path on every system. MCP clients start servers
@@ -100,8 +114,8 @@ func checkServers(servers []SavedServer) error {
 			return fmt.Errorf("the server %q has no address", server.Name)
 		}
 		for _, address := range []string{server.Address, server.WebAddress} {
-			if err := rejectLogin(fmt.Sprintf("the address of the server %q", server.Name), address); err != nil {
-				return err
+			if strings.Contains(address, "@") {
+				return fmt.Errorf("the address of the server %q must not contain \"@\". Remove a login from it; the login page asks for one. Write an \"@\" in a path as %%40", server.Name)
 			}
 		}
 	}
@@ -339,9 +353,12 @@ func (s *Saved) Update(name string, several bool) {
 	s.several.Store(several)
 }
 
+// Several reports whether calls have to name a server.
+func (s *Saved) Several() bool { return s.several.Load() }
+
 // ResourceRoot is the start of every resource address of the server.
 func (s *Saved) ResourceRoot() string {
-	if s == nil || !s.several.Load() {
+	if s == nil || !s.Several() {
 		return "opengrok://"
 	}
 	return ServerResourceRoot + s.Name() + "/"

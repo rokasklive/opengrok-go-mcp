@@ -371,7 +371,7 @@ Concrete error conditions that must fail with a clear message:
   request is sent until the server restarts, or until the user logs in again on the
   [login page](configuration.md#login-page).
 - **OpenGrok not usable yet** — the server connects to its client before it has
-  checked OpenGrok. Until a check succeeds, every tool, memory tools included, fails
+  checked OpenGrok. Until a check succeeds, every tool, memory tools included (except with saved servers), fails
   with one of these codes. `message` gives the cause and `suggestion` the setting to
   change. Reading a resource fails with the same text.
 

@@ -27,17 +27,13 @@ type Runtime struct {
 	handler      mcp.MethodHandler
 	session      *mcp.ServerSession
 	instructions *atomic.Value
-	changed      atomic.Pointer[func()]
 }
 
-// NewRuntime is like NewStartingMCPServer, for a saved server.
-func NewRuntime(cfg config.Config, backend Backend, version string, connect ConnectFunc, login Login) *Runtime {
+// NewRuntime is like NewStartingMCPServer, for a saved server. It calls changed
+// when a check has changed the tools.
+func NewRuntime(cfg config.Config, backend Backend, version string, connect ConnectFunc, login Login, changed func()) *Runtime {
 	r := &Runtime{}
-	r.serve(newStartingMCPServer(cfg, backend, version, connect, login, func() {
-		if changed := r.changed.Load(); changed != nil {
-			(*changed)()
-		}
-	}))
+	r.serve(newStartingMCPServer(cfg, backend, version, connect, login, changed))
 	return r
 }
 

@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -30,8 +31,11 @@ type recordingOpenGrok struct {
 	name  string
 	mu    sync.Mutex
 	seen  map[string]bool
+	asked int           // requests so far
 	login string        // required if set
 	hold  chan struct{} // if set, requests wait for it
+	// partly refuses the project list and history without a login.
+	partly bool
 }
 
 func newRecordingOpenGrok(t *testing.T, name string) *recordingOpenGrok {
@@ -45,6 +49,7 @@ func newRecordingOpenGrok(t *testing.T, name string) *recordingOpenGrok {
 func (g *recordingOpenGrok) serve(w http.ResponseWriter, r *http.Request) {
 	got := r.Header.Get("Authorization")
 	g.mu.Lock()
+	g.asked++
 	if got != "" {
 		g.seen[got] = true
 	}
@@ -65,6 +70,12 @@ func (g *recordingOpenGrok) serve(w http.ResponseWriter, r *http.Request) {
 			hits = append(hits, fmt.Sprintf(`{"line":"only %s","lineNumber":"%d"}`, g.name, line+1))
 		}
 		_, _ = fmt.Fprintf(w, `{"resultCount":1,"startDocument":0,"endDocument":0,"results":{"/platform/%s.go":[%s]}}`, g.name, strings.Join(hits, ","))
+	case "/source/api/v1/history", "/source/api/v1/projects/indexed":
+		if g.partly && got == "" {
+			w.WriteHeader(http.StatusForbidden)
+			return
+		}
+		workingOpenGrok(w, r)
 	case "/source/raw/platform/" + g.name + ".go", "/source/api/v1/file/content":
 		_, _ = fmt.Fprintf(w, "only %s\n", g.name)
 	default:
@@ -76,6 +87,22 @@ func (g *recordingOpenGrok) require(login string) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	g.login = login
+}
+
+// wantRequest waits for the first request. The credential store of the tests
+// cannot be read and written at the same time.
+func (g *recordingOpenGrok) wantRequest(t *testing.T) {
+	t.Helper()
+	for range 500 {
+		g.mu.Lock()
+		asked := g.asked
+		g.mu.Unlock()
+		if asked > 0 {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatal("no request")
 }
 
 func (g *recordingOpenGrok) logins() string {
@@ -839,5 +866,123 @@ func TestEditsDuringCalls(t *testing.T) {
 		if got := grok.logins(); got != "Bearer for-"+name {
 			t.Errorf("%s received %q", name, got)
 		}
+	}
+}
+
+// Each notice makes a client read all tools again.
+func TestFirstUseOfAServerIsNoChangeOfTheTools(t *testing.T) {
+	setupHome(t)
+	for _, name := range []string{"work", "oss"} {
+		saveServer(t, config.SavedServer{Name: name, Address: newRecordingOpenGrok(t, name).URL + "/source"})
+	}
+	server, _, _ := savedServer(t, nil)
+	changed := make(chan struct{}, 100)
+	session := connectTo(t, server, &mcp.ClientOptions{
+		ToolListChangedHandler: func(context.Context, *mcp.ToolListChangedRequest) { changed <- struct{}{} },
+	})
+	for _, name := range []string{"work", "oss"} {
+		if body, raw := call(t, session, "opengrok_search", map[string]any{"operation": "code", "query": "x", "allow_all_projects": true, "server": name}); body.ErrorCode != "" {
+			t.Fatal(raw)
+		}
+	}
+	select {
+	case <-changed:
+		t.Error("the client was told that the tools changed")
+	case <-time.After(300 * time.Millisecond):
+	}
+}
+
+// OpenGrok also answers without a login, so nothing else would ask for it again.
+func TestLoginSavedDuringACheckIsUsed(t *testing.T) {
+	setupHome(t)
+	keyring.MockInit()
+	grok := newRecordingOpenGrok(t, "work")
+	hold := make(chan struct{})
+	grok.hold = hold
+	saved := saveServer(t, config.SavedServer{Name: "work", Address: grok.URL + "/source"})
+	session := savedSession(t, nil)
+	grok.wantRequest(t) // the check has read the login, and waits
+	saveServerLogin(t, saved, "Bearer mine")
+	listed(t, session) // reads the file
+	close(hold)
+	wantResult(t, session)
+	if got := grok.logins(); got != "Bearer mine" {
+		t.Errorf("received %q", got)
+	}
+}
+
+func TestCapabilitiesSayWhatHelpsASavedServer(t *testing.T) {
+	setupHome(t)
+	keyring.MockInit()
+	grok := newRecordingOpenGrok(t, "work")
+	grok.partly = true
+	saved := saveServer(t, config.SavedServer{Name: "work", Address: grok.URL + "/source"})
+	saveServer(t, config.SavedServer{Name: "oss", Address: newRecordingOpenGrok(t, "oss").URL + "/source"})
+	session := savedSession(t, nil)
+	read := func() string {
+		t.Helper()
+		result, err := session.ReadResource(t.Context(), &mcp.ReadResourceParams{URI: "opengrok://server/work/capabilities"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return result.Contents[0].Text
+	}
+	text := read()
+	if !strings.Contains(text, "LOGIN_REQUIRED") || !strings.Contains(text, "opengrok-go-mcp login work") || strings.Contains(text, "OPENGROK_MCP_") {
+		t.Errorf("without a login: %s", text)
+	}
+	saveServerLogin(t, saved, "Bearer mine")
+	if text := read(); strings.Contains(text, "LOGIN_REQUIRED") {
+		t.Errorf("after the login, without a restart: %s", text)
+	}
+}
+
+func TestSetupDropsARejectedLoginEvenIfTheNewOneCannotBeSaved(t *testing.T) {
+	setupHome(t)
+	keyring.MockInit()
+	t.Cleanup(keyring.MockInit)
+	grok := newRecordingOpenGrok(t, "work")
+	grok.require("Bearer new")
+	saved := saveServer(t, config.SavedServer{Name: "work", Address: grok.URL + "/source"})
+	saveServerLogin(t, saved, "Bearer old")
+	old := servers(t)[0].Login
+	useBrowser(t, func(link string) {
+		keyring.MockInitWithError(errors.New("locked"))
+		resp, err := http.PostForm(link, map[string][]string{"token": {"new"}})
+		if err == nil {
+			resp.Body.Close()
+		}
+	})
+	var out bytes.Buffer
+	if err := setup([]string{grok.URL + "/source"}, &out); err != nil {
+		t.Fatal(err)
+	}
+	if servers(t)[0].Login == old {
+		t.Error("the rejected login is still in use")
+	}
+	if strings.Contains(out.String(), "login: in the credential store") || !strings.Contains(out.String(), "could not be saved") {
+		t.Errorf("output:\n%s", out.String())
+	}
+}
+
+func TestLoginForAnAddressOfTwoServersCanBeDeleted(t *testing.T) {
+	setupHome(t)
+	keyring.MockInit()
+	const address = "https://opengrok.example.com/source"
+	saveServer(t, config.SavedServer{Name: "work", Address: address})
+	saveServerLogin(t, servers(t)[0], "Bearer mine")
+	saveServer(t, config.SavedServer{Name: "again", Address: "https://OpenGrok.example.com:443/source"})
+	store := login.NewStore(address+"/api/v1", address, false)
+	if err := store.Save("Bearer mine"); err != nil {
+		t.Fatal(err)
+	}
+	if err := runLogin([]string{address}, &bytes.Buffer{}); err == nil || !strings.Contains(err.Error(), "work, again") {
+		t.Errorf("login: %v", err)
+	}
+	if err := runLogin([]string{address, "--remove"}, &bytes.Buffer{}); err != nil {
+		t.Fatal(err)
+	}
+	if left, _ := store.Load(); left != "" || servers(t)[0].Login == "" {
+		t.Errorf("address login %q, login of work %q", left, servers(t)[0].Login)
 	}
 }

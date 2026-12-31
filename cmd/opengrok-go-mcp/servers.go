@@ -31,7 +31,7 @@ func newSavedServers(cfg config.Config) (*mcp.Server, http.Handler) {
 	return mcpserver.NewRouter(cfg, version, s.open), s
 }
 
-func (s *savedServers) open(entry config.SavedServer, saved *config.Saved) *mcpserver.Runtime {
+func (s *savedServers) open(entry config.SavedServer, saved *config.Saved, changed func()) *mcpserver.Runtime {
 	log.Printf("startup config: server=%s", entry.Name)
 	cfg, err := s.shared.ForServer(entry, saved)
 	var httpClient *http.Client
@@ -42,14 +42,14 @@ func (s *savedServers) open(entry config.SavedServer, saved *config.Saved) *mcps
 		log.Printf("opengrok-go-mcp: server %s: %v", entry.Name, err)
 		runtime := mcpserver.NewRuntime(cfg, nil, version, func() (config.Config, error) {
 			return cfg, inSavedTerms(saved, configProblem(err))
-		}, nil)
+		}, nil, changed)
 		runtime.Retry = true
 		return runtime
 	}
 	parts := newServerParts(cfg, httpClient)
 	parts.login.entry = entry
 	parts.login.useStore(entry.LoginName(parts.login.shared()))
-	runtime := mcpserver.NewRuntime(cfg, parts.backend, version, parts.connect, parts.login)
+	runtime := mcpserver.NewRuntime(cfg, parts.backend, version, parts.connect, parts.login, changed)
 	runtime.Update = parts.login.update
 	if parts.login.page != nil {
 		s.mu.Lock()
@@ -94,7 +94,7 @@ func inSavedTerms(saved *config.Saved, err error) error {
 	case mcpserver.CodeAPINotFound:
 		changed.Suggestion = "Ask the user to check the address. It is that of the OpenGrok start page (such as https://opengrok.example.com/source). " +
 			"The command " + command + " tests and saves another one." + callAgain +
-			" If the address is right, a sign-in page of a proxy may be in front of OpenGrok."
+			" If the address is right, a sign-in page may be in front of OpenGrok. If OpenGrok accepts a login or token there, the command \"opengrok-go-mcp login " + saved.Name() + "\" saves one."
 	default:
 		changed.Suggestion = strings.TrimSuffix(inSetupTerms(problem.Suggestion), retryWithoutRestart) +
 			" The command " + command + " changes the address and these settings." + callAgain

@@ -7,11 +7,10 @@ package login
 import (
 	"encoding/json"
 	"errors"
-	"net/url"
-	"strings"
 	"sync"
 	"time"
 
+	"github.com/rokasklive/opengrok-go-mcp/internal/config"
 	"github.com/zalando/go-keyring"
 )
 
@@ -47,11 +46,11 @@ type loaded struct {
 // NewStore returns the store for the login of an OpenGrok with these addresses.
 // The login is sent to both, so it belongs to the pair.
 func NewStore(apiAddress, webAddress string, shared bool) *Store {
-	store := &Store{service: personalService, account: normalize(webAddress)}
+	store := &Store{service: personalService, account: config.NormalizeAddress(webAddress)}
 	if shared {
 		store.service = sharedService
 	}
-	if api := normalize(apiAddress); api != store.account+"/api/v1" {
+	if api := config.NormalizeAddress(apiAddress); api != store.account+"/api/v1" {
 		store.account = api + " " + store.account
 	}
 	return store
@@ -69,20 +68,8 @@ type namedLogin struct {
 // name there is no login, but Load still finds out if the store can be used.
 func NewNamedStore(name, apiAddress, webAddress string, shared bool) *Store {
 	store := NewStore(apiAddress, webAddress, shared)
-	store.account, store.api, store.web = "login "+name, normalize(apiAddress), normalize(webAddress)
+	store.account, store.api, store.web = "login "+name, config.NormalizeAddress(apiAddress), config.NormalizeAddress(webAddress)
 	return store
-}
-
-func normalize(address string) string {
-	parsed, err := url.Parse(strings.TrimRight(address, "/"))
-	if err != nil {
-		return address
-	}
-	parsed.Scheme, parsed.Host = strings.ToLower(parsed.Scheme), strings.ToLower(parsed.Host)
-	if port := map[string]string{"http": ":80", "https": ":443"}[parsed.Scheme]; port != "" {
-		parsed.Host = strings.TrimSuffix(parsed.Host, port)
-	}
-	return parsed.String()
 }
 
 // Load returns the saved Authorization header, or "" if there is none. After an

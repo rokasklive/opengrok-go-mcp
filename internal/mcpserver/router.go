@@ -4,6 +4,7 @@ package mcpserver
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -30,7 +31,7 @@ const (
 // client sees the server of that one. With several, each call names one.
 type router struct {
 	cfg  config.Config
-	open func(config.SavedServer, *config.Saved) *Runtime
+	open OpenFunc
 	// all lists every tool, for the time before a server is known and for
 	// several servers. It also has the memory bank of the process.
 	all    *Runtime
@@ -52,9 +53,12 @@ type savedRuntime struct {
 	entry config.SavedServer
 }
 
+// OpenFunc connects to a saved server. The runtime calls changed when its tools change.
+type OpenFunc func(entry config.SavedServer, saved *config.Saved, changed func()) *Runtime
+
 // NewRouter returns a server for the saved servers. cfg has the settings that
 // they share, and open connects to one of them.
-func NewRouter(cfg config.Config, version string, open func(config.SavedServer, *config.Saved) *Runtime) *mcp.Server {
+func NewRouter(cfg config.Config, version string, open OpenFunc) *mcp.Server {
 	cfg = withAllTools(cfg)
 	r := &router{
 		cfg: cfg, open: open, all: &Runtime{}, runtimes: map[string]*savedRuntime{},
@@ -139,9 +143,11 @@ func (r *router) runtime(entry config.SavedServer) *savedRuntime {
 	}
 	saved := config.NewSaved(entry.ID, entry.Name)
 	saved.Update(entry.Name, r.several)
-	runtime := &savedRuntime{Runtime: r.open(entry, saved), saved: saved, entry: entry}
-	changed := r.notify
-	runtime.changed.Store(&changed)
+	runtime := &savedRuntime{saved: saved, entry: entry, Runtime: r.open(entry, saved, func() {
+		if !saved.Several() { // with several, the list does not depend on one of them
+			r.notify()
+		}
+	})}
 	r.runtimes[entry.ID] = runtime
 	return runtime
 }
@@ -190,7 +196,7 @@ func (r *router) pick(name string, named bool) (runtime *savedRuntime, several b
 		}
 		return nil, true, &ToolErrorBody{
 			ErrorCode: codeServerRequired, Details: details, Suggestion: suggestion,
-			Message: fmt.Sprintf("Several OpenGrok servers are used here, so each call needs the field server. Servers: %s.", names),
+			Message: fmt.Sprintf("Each call needs the field server, because this MCP server has several OpenGrok servers, or had until now. Servers: %s.", names),
 		}
 	}
 	i, _ := config.FindServer(r.servers, strings.ToLower(strings.TrimSpace(name)))
@@ -460,7 +466,7 @@ func toolWithServer(tool *mcp.Tool, servers []config.SavedServer) (*mcp.Tool, er
 	}
 	addProperty(input, map[string]any{
 		"type":        "string",
-		"description": fmt.Sprintf("The OpenGrok server that the user means: %s.", config.ServerNames(servers)),
+		"description": fmt.Sprintf("The OpenGrok server that the user means: %s.", cmp.Or(config.ServerNames(servers), "none is saved now")),
 	})
 	required, _ := input["required"].([]any)
 	input["required"] = append([]any{serverField}, required...)
