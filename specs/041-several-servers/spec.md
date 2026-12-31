@@ -55,7 +55,7 @@ No address is configured. The first tool call offers a link to add a server, and
 
 - **FR-017** A login belongs to one entry and its exact address. A rename keeps it. A new address needs a new login, also if the old address comes back later. So does a new OAuth provider or client ID. Two entries can have the same address and different logins.
 - **FR-018** Logging out, a new login and removing a server count in all running MCP servers with their next call. Removing a server deletes its login; if that fails, the page says so and offers to try again.
-- **FR-019** OAuth uses the authorization code flow with PKCE, in the browser of the user. It needs the address of the provider and a client ID. OpenGrok has no login of its own, so the proxy in front of it must accept the token as `Authorization: Bearer`. The details get their own spec before that part is built.
+- **FR-019** OAuth uses the authorization code flow with PKCE, in the browser of the user. It needs the address of the provider and a client ID. OpenGrok has no login of its own, so the proxy in front of it must accept the token as `Authorization: Bearer`. Each server needs its own client ID; two servers with the same provider and client ID are refused. The details get their own spec before that part is built.
 - **FR-020** For OAuth only the refresh token is saved, in the credential store. Without one, the login lasts until the MCP server ends or the token expires. Then the login is offered again.
 
 - **FR-024** A login is only sent to addresses below the API or web address of its server, including after a redirect. The same address on `https` instead of `http` is allowed. Today Go also sends it to subdomains and other ports of the same host.

@@ -44,15 +44,34 @@ For `tools/list` it adds `server` to deep copies of the input and output schemas
 
 ## OAuth
 
-It comes last and gets its own spec, because the hard parts are not in our code:
+It comes last and gets its own spec. A trial on 2027-01-01 with Dex 2.46.1, oauth2-proxy 7.15.6 and OpenGrok 1.14.21 on one computer showed that the approach works. A search with our current binary and a token from the browser login returned results.
 
-- Which token the proxy accepts. For example, oauth2-proxy needs `--skip-jwt-bearer-tokens` and checks that the token was issued for its client ID. That can mean the ID token instead of the access token. The kind is a setting, never tried out.
-- Several MCP processes share one refresh token, and many providers end the login if an old one is used twice. Renewal holds the lock and reads the saved token again. A crash between renewal and saving means a new login.
-- Windows stores at most 2560 bytes for a login and macOS about 3000. A refresh token that is too long is kept for the session only, and the page says so.
-- The page must open the provider with a link, not with a form that redirects, since its content policy forbids that.
-- Provider address checked exactly, one-time `state` for each login, callback on `127.0.0.1` with a free or a fixed port. Client secrets come later, if anybody needs them.
+| Question | Result |
+|---|---|
+| Which token does the proxy accept? | Both the access and the ID token, because with Dex both are signed and issued for our client ID. We send the access token. Providers with other access tokens were not tried |
+| What must the proxy allow? | `--skip-jwt-bearer-tokens` and `--extra-jwt-issuers=<provider>=<our client ID>`. Without the second, it answers 403 |
+| Sign-in | PKCE works without a client secret, and a wrong verifier is refused. A free port on `127.0.0.1` works if the provider allows any port for the client. If one address is registered, every other port is refused |
+| Renewal | Each one returns a new refresh token and new access and ID tokens. The old refresh token is refused, but the newest one keeps working |
+| Two processes renew at once | One succeeds. The other gets `invalid_request`, not `invalid_grant` |
+| The same user signs in twice with one client ID | **The first login ends.** Dex keeps one refresh token for each user and client |
+| Expired token | 403 with the sign-in page, 403 as text, or 401 with `--api-route`. No `WWW-Authenticate` in any case |
+| Length | Refresh token 72 bytes, access token 778, ID token 824 |
+| Opening the provider from the page | A form that redirects is blocked by `form-action 'self'` in the built-in Chromium browser. A link works |
 
-It uses `golang.org/x/oauth2`, already an indirect dependency. First test: a throwaway provider and proxy.
+What follows from it:
+
+- **One client ID for each server.** Two aliases with the same provider and client ID are refused. Otherwise a login for one ends the other, and a server could use the token it gets at the other one. HTTP mode and personal use need different client IDs too, and so does the same person on two computers, at least with Dex.
+- **Renew before the token expires, by its lifetime, never by the answer.** Today an expired token that gives 403 is reported as missing permission, and one that gives 401 stops the server until a restart. With OAuth, a 401 or 403 causes one renewal and one more try. A second refusal is an answer like now.
+- **Renewal holds the lock and reads the saved token again.** Any error from the provider, except a network failure, first reads the saved token again, and only then asks for a new login. A crash between renewal and saving means a new login.
+- **The proxy must not pass our token on to OpenGrok.** OpenGrok answers 400 to an unknown `Bearer` token over `http`. oauth2-proxy removed it by default. The docs must say so for other proxies.
+- **A free and a fixed port.** The fixed one is a setting.
+- **The page opens the provider with a link.**
+- Windows stores at most 2560 bytes for a login and macOS about 3000. A longer refresh token is kept for the session only, and the page says so.
+- Provider address checked exactly, one-time `state` for each login. Client secrets come later, if anybody needs them.
+
+It uses `golang.org/x/oauth2`, already an indirect dependency.
+
+Not tried: Keycloak, Entra ID, Okta, Google, other proxies, `https`, and the login form in a real browser up to the callback, which a script did.
 
 ## Constitution check
 

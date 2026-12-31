@@ -26,5 +26,5 @@ Tests come first in each part. Fake servers record every login they receive.
 
 ## 3. OAuth
 
-- [ ] T017 Try a throwaway provider with oauth2-proxy and write the spec from what works.
-- [ ] T018 Build it from that spec.
+- [x] T017 Try a throwaway provider with oauth2-proxy. Results are in `plan.md`.
+- [ ] T018 Write the OAuth spec from the results, then build it. Test expiry with 401 and 403, two processes that renew at once, and a second sign-in.
