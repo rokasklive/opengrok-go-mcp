@@ -30,7 +30,7 @@ No response says that it is the last page while more follow.
 - **MCP contract**: adds instructions, tool titles, `newest_commit_at` and `receiver`. **Breaking**: `page`,
   `total_pages`, `line_number` and `snippet` are left out when they say nothing, and the default profile has no joined
   `warning` and no long citation in file reads.
-- **Resource bounds**: one history request of one commit per project, for at most 10 projects and 2 seconds
+- **Resource bounds**: one history lookup of one commit per project, with the usual retries, for at most 10 projects and 2 seconds
   in total, kept for a minute. Instructions stay under 1,000 characters.
 - **Surfaces**: the same on all three. Instructions name the tools of each.
 

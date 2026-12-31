@@ -25,7 +25,7 @@ func buildGatewayRegistry(service *Service, cfg config.Config) map[string]gatewa
 		registry["projects.list"] = gatewayOperation{
 			Manifest: GatewayOperation{
 				Name:        "projects.list",
-				Description: "List indexed OpenGrok projects. With up to 10 projects, newest_commit_at shows how old the indexed copy of each is.",
+				Description: "List indexed OpenGrok projects. With up to 10 projects, newest_commit_at is the newest commit in the indexed copy of each; later changes are not in it.",
 			},
 			Call: gatewayCall(service.ListProjects),
 		}
@@ -83,7 +83,7 @@ func buildGatewayRegistry(service *Service, cfg config.Config) map[string]gatewa
 		registry["project.overview"] = gatewayOperation{
 			Manifest: GatewayOperation{
 				Name:        "project.overview",
-				Description: "Get project overview with file and directory counts, and newest_commit_at, which shows how old the indexed copy is.",
+				Description: "Get project overview with file and directory counts, and newest_commit_at, the newest commit in the indexed copy; later changes are not in it.",
 			},
 			Call: gatewayCall(service.GetProjectOverview),
 		}

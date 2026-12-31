@@ -13,7 +13,7 @@ func registerFullTools(server *mcp.Server, tools *toolSet, service *Service, cfg
 	if cfg.Capabilities.ListProjects {
 		addTool(server, tools, &mcp.Tool{
 			Name:        "list_projects",
-			Description: "List indexed OpenGrok projects. Results are paginated (50 per page); pass next_cursor to retrieve subsequent pages. total_projects is always returned so agents know the full count. With up to 10 projects, newest_commit_at shows how old the indexed copy of each is.",
+			Description: "List indexed OpenGrok projects. Results are paginated (50 per page); pass next_cursor to retrieve subsequent pages. total_projects is always returned so agents know the full count. With up to 10 projects, newest_commit_at is the newest commit in the indexed copy of each; later changes are not in it.",
 			Annotations: readOnlyToolAnnotations,
 		}, func(ctx context.Context, req *mcp.CallToolRequest, input ListProjectsInput) (*mcp.CallToolResult, ListProjectsOutput, error) {
 			output, err := service.ListProjects(ctx, input)
@@ -155,7 +155,7 @@ func registerFullTools(server *mcp.Server, tools *toolSet, service *Service, cfg
 		addTool(server, tools, &mcp.Tool{
 			Name: "list_symbols",
 			Description: joinDescriptionParts(
-				`List symbol definitions in OpenGrok, optionally filtered by ctags kind (class, interface, function, method, etc.) and scoped to a path. Use this for structural, architect-oriented queries: "what classes exist in this package?", "find all interfaces under src/api/". Combine path_prefix and kind for precise structural inventory. For broad sweeps across a large codebase, set include_snippets=false to reduce token cost — the warning field will tell you if the result set is large and how many additional calls full enumeration would require. Results are lean — use read_file or get_file_context to drill into a specific symbol. Omit project unless the user explicitly names one.`,
+				`List symbol definitions in OpenGrok, optionally filtered by ctags kind (class, interface, function, method, etc.) and scoped to a path. Use this for structural, architect-oriented queries: "what classes exist in this package?", "find all interfaces under src/api/". Combine path_prefix and kind for precise structural inventory. For broad sweeps across a large codebase, set include_snippets=false to reduce token cost — a LARGE_SYMBOL_LIST entry in warnings tells you if the result set is large and how many additional calls full enumeration would require. Results are lean — use read_file or get_file_context to drill into a specific symbol. Omit project unless the user explicitly names one.`,
 				compactClaimSlot("Nature", natureClaimID),
 				`When kind is set, total_hits is pre-filter scope; heed kind_filter_active and total_hits_scope in the response.`,
 				compactEconomyHint,
@@ -183,7 +183,7 @@ func registerFullTools(server *mcp.Server, tools *toolSet, service *Service, cfg
 	if cfg.Capabilities.ListFiles {
 		addTool(server, tools, &mcp.Tool{
 			Name:        "get_project_overview",
-			Description: "Get a high-level overview of an OpenGrok project: total file/directory counts, a per-language breakdown (files, lines, and percent per language), top-level directory and file entries, and newest_commit_at, which shows how old the indexed copy is. In a large project the counts may be minimums; a warning then says so. Use this to answer questions like \"what languages does this project use?\".",
+			Description: "Get a high-level overview of an OpenGrok project: total file/directory counts, a per-language breakdown (files, lines, and percent per language), top-level directory and file entries, and newest_commit_at, the newest commit in the indexed copy; later changes are not in it. In a large project the counts may be minimums; a warning then says so. Use this to answer questions like \"what languages does this project use?\".",
 			Annotations: readOnlyToolAnnotations,
 		}, func(ctx context.Context, req *mcp.CallToolRequest, input ProjectOverviewInput) (*mcp.CallToolResult, ProjectOverviewOutput, error) {
 			output, err := service.GetProjectOverview(ctx, input)

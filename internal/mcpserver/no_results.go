@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/rokasklive/opengrok-go-mcp/internal/opengrok"
 )
@@ -112,7 +113,7 @@ func (s *Service) warnNoMatches(ctx context.Context, warnings *warningSet, proje
 
 	newest := ""
 	if len(projects) == 1 {
-		newest = s.newestCommit(ctx, projects[0])
+		newest = s.newestCommit(ctx, projects[0], time.Now().Add(indexTimeTimeout))
 	}
 	message := found
 	if indexed := s.indexTime(ctx); indexed != "" {
@@ -121,7 +122,7 @@ func (s *Service) warnNoMatches(ctx context.Context, warnings *warningSet, proje
 		message += " The index may be older than the code."
 	}
 	if newest != "" {
-		message += fmt.Sprintf(" The newest commit in the copy of %s is from %s. Later changes are missing.", projects[0], newest)
+		message += fmt.Sprintf(" The newest commit in the copy of %s is from %s. Changes since then, if any, are missing.", projects[0], newest)
 	} else if s.cfg.Capabilities.FileHistory {
 		message += " The newest commit in the history of the project shows how old."
 	}

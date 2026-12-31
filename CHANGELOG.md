@@ -10,7 +10,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - The server sends instructions that tell agents when to use OpenGrok and in which order, for the tools of the
   active surface. Every tool has a `title` (#83).
-- `newest_commit_at` shows how old the indexed copy of a project is, in the overview and in lists of up to 10
+- `newest_commit_at` is the date of the newest commit in the indexed copy of a project, in the overview and in lists of up to 10
   projects. An empty search in one project says it too (#121).
 - Outlines have the parameters of Go methods, and their type in `receiver` (#146).
 - `FIRST_MATCH_ONLY` suggests a reference search if the phrase calls one symbol, such as `client.Do(` (#145).

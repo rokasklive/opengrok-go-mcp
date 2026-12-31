@@ -125,6 +125,9 @@ func (s *Service) GetFileOutline(ctx context.Context, input FileOutlineInput) (F
 // goReceiver finds the type in "func (s *Service) Run() error {".
 var goReceiver = regexp.MustCompile(`^func \((?:[\p{L}_][\p{L}\p{N}_]*\s+)?([^()]+)\)\s*[\p{L}_]`)
 
+// quotedLiteral is a string. A single quote can also start a lifetime in Rust.
+var quotedLiteral = regexp.MustCompile("\"(?:[^\"\\\\]|\\\\.)*\"|`[^`]*`")
+
 // signatureOf returns the parameters of a definition. OpenGrok 1.14.14 has the owning
 // type in Signature for fields and Go methods, so those of a function are taken from its
 // source line. If they go on in the next line, they end with an ellipsis.
@@ -136,12 +139,16 @@ func signatureOf(d opengrok.Definition) string {
 	if !slices.Contains([]string{"func", "function", "method", "constructor"}, kind) {
 		return ""
 	}
-	_, rest, found := strings.Cut(d.Text, d.Symbol+"(")
-	if !found {
+	start := regexp.MustCompile(`(?:^|[^\p{L}\p{N}_])` + regexp.QuoteMeta(d.Symbol) + `\s*\(`).FindStringIndex(d.Text)
+	if start == nil {
 		return ""
 	}
-	depth := 1
-	for i, r := range rest[:min(len(rest), maxLocatedSnippetBytes)] {
+	rest := d.Text[start[1]-1:]
+	rest = strings.ToValidUTF8(rest[:min(len(rest), maxLocatedSnippetBytes)], "")
+	// Parentheses in a literal, such as an annotation or a default value, do not count.
+	code := quotedLiteral.ReplaceAllStringFunc(rest, func(literal string) string { return strings.Repeat(" ", len(literal)) })
+	depth := 0
+	for i, r := range code {
 		switch r {
 		case '(':
 			depth++
@@ -149,11 +156,10 @@ func signatureOf(d opengrok.Definition) string {
 			depth--
 		}
 		if depth == 0 {
-			return "(" + rest[:i+1]
+			return rest[:i+1]
 		}
 	}
-	rest = strings.TrimSpace(strings.ToValidUTF8(rest[:min(len(rest), maxLocatedSnippetBytes)], ""))
-	return strings.TrimSpace("("+rest) + "…"
+	return strings.TrimSpace(rest) + "…"
 }
 
 func requiredFilePath(filePath string) (string, error) {

@@ -152,14 +152,15 @@ when OpenGrok last updated its index, for the whole server. It is fetched at mos
 minute, and left out if OpenGrok does not report it. Results cannot include a later
 change. A project can be older than that. `newest_commit_at` is the date of the newest commit in its
 indexed copy. It is in `get_project_overview`, and for each project in a list of at most 10
-projects. Each date takes one request. A response waits at most 2 seconds for them, and dates and failures are kept for a minute. It is left out if OpenGrok
+projects. Each date takes one lookup in the history, with the usual [retries](configuration.md#retry), which
+simultaneous calls share. A response waits at most 2 seconds for them, and dates and failures are kept for a minute. It is left out if OpenGrok
 has no history for the project or does not answer in time. `NO_RESULTS` has it too if one project was searched.
 
 **`get_file_outline`** (`opengrok_read` with `operation=outline`, `file.outline` in the
 gateway) lists what one file defines, in source order: `name`, `kind`, `signature`, `receiver` and
 `line_number`. `receiver` is the type of a Go method, such as `*Service`. `signature` has the parameters. For Go
 methods, which OpenGrok 1.14.14 sends without them, they come from the source line, and end with `…` if they
-go on in the next line. There is no last line, because OpenGrok does not have it.
+go on in the next line or are very long. There is no last line, because OpenGrok does not have it.
 `kind` filters as in `list_symbols`; without it, function parameters
 (`argument`) are left out. A page has 100 definitions by default and 500 at most;
 `truncated=true` comes with `OUTLINE_TRUNCATED` and `next_cursor`, and `total_hits` counts
@@ -403,7 +404,7 @@ should be interpreted.
 | `LOOSE_WORD_SEARCH` | Query sent as written, with words or parts of a name that match separately |
 | `PATH_EXCLUDE_MATCHES_PROJECT` | A `path_exclude` value matches the names of searched projects, so nothing from them is returned, or the names satisfy its wildcard, so only the rest of the value counts |
 | `INLINE_FIELDS_SEARCHED_AS_TEXT` | Fields such as `date:` or `-path:` outside `full_text` mode, where OpenGrok searches them as text |
-| `NO_RESULTS` | Nothing matched. Says when the index was last updated and how old the copy of the project is, if known, and what may be too strict: whole words, case-sensitive symbol names, a phrase, a regex, a date format, or a filter. For commit searches it also says how to find the commit behind a line of code, if files can be read |
+| `NO_RESULTS` | Nothing matched. Says when the index was last updated and the date of the newest commit in the copy of the project, if known, and what may be too strict: whole words, case-sensitive symbol names, a phrase, a regex, a date format, or a filter. For commit searches it also says how to find the commit behind a line of code, if files can be read |
 | `FILE_TYPE_NO_MATCH` | Nothing matched, and `file_type` is not a known analyzer name |
 | `HIGH_HIT_COUNT` | `total_hits` above advisory threshold |
 | `SORT_UNSUPPORTED` | OpenGrok did not sort a test search at startup; sorting needs 1.14.5 or later. With `sort=date` the results are in relevance order. With `sort=path` they are sorted only within each page. |
@@ -422,7 +423,7 @@ should be interpreted.
 | `STALE_SEARCH_HIT` | One or more indexed lines are past EOF in fetched source. Those hits have no source window and link to the file. |
 | `ATTRIBUTION_UNCERTAIN` | One or more hits have uncertain project attribution. Those hits have no source window or links. |
 | `CONTEXT_WINDOW_CAPPED` | Search-and-read context windows were capped at 500 lines |
-| `FIRST_MATCH_ONLY` | OpenGrok matched a phrase per file, not per line. Each file is listed once, at its first match, and at least one file contains more. If the phrase calls one symbol, as in `client.Do(`, it suggests a reference search for it. |
+| `FIRST_MATCH_ONLY` | OpenGrok matched a phrase per file, not per line. Each file is listed once, at its first match, and at least one file contains more. If the phrase calls one symbol, as in `client.Do(`, it suggests a reference search for it, unless the matched lines spell the name differently. |
 | `LINE_NUMBER_UNKNOWN` | One or more hits have no `line_number` and no snippet. The file matches, but the position is unknown, or the query has only filters such as `date:` and there is no line to find. Their citations link to the file. |
 | `EXPANSION_BUDGET_HIGH` | Context that was added without `expand_context=true` is at least 4 KB and ~50% of the snippet and context text on the page; use economy profile or `expand_context=false` |
 | `NO_DEFINITION_FOUND` | The definition search returned no hits. |

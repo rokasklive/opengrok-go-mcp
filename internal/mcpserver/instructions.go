@@ -5,6 +5,7 @@ package mcpserver
 import (
 	"context"
 	"fmt"
+	"strconv"
 	"strings"
 	"sync/atomic"
 
@@ -44,6 +45,9 @@ var toolTitles = map[string]string{
 	"memory_clear":                    "Clear the memory",
 }
 
+// maxNamedProjectBytes keeps the instructions under 1,000 characters.
+const maxNamedProjectBytes = 200
+
 // serverInstructions tells an agent when to use this server and in which order. Some
 // clients load only this and the names of the tools at the start of a session, so it
 // names the tools of the surface, and only those that are enabled.
@@ -64,12 +68,16 @@ func serverInstructions(cfg config.Config) string {
 		listProjects, search, symbols, read = "list_projects", "search_code", "search_symbol_definitions", "read_file"
 	}
 
+	defaultProject := strconv.Quote(cfg.DefaultProject)
+	if len(defaultProject) > maxNamedProjectBytes {
+		defaultProject = "the configured default"
+	}
 	var steps []string
 	switch {
 	case cfg.DefaultProject != "" && c.ListProjects:
-		steps = append(steps, fmt.Sprintf("Without project, calls use %q. For other code, find its project with %s.", cfg.DefaultProject, listProjects))
+		steps = append(steps, fmt.Sprintf("Without project, calls use %s. For other code, find its project with %s.", defaultProject, listProjects))
 	case cfg.DefaultProject != "":
-		steps = append(steps, fmt.Sprintf("Without project, calls use %q.", cfg.DefaultProject))
+		steps = append(steps, fmt.Sprintf("Without project, calls use %s.", defaultProject))
 	case c.ListProjects:
 		steps = append(steps, fmt.Sprintf("Find the project with %s. Do not guess it from the name of the local repository.", listProjects))
 	}

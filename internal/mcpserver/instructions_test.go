@@ -62,6 +62,21 @@ func TestInstructionsNameOnlyEnabledTools(t *testing.T) {
 	}
 }
 
+// The limit holds for any project name.
+func TestInstructionsStayShortWithLongProject(t *testing.T) {
+	cfg := testConfig()
+	cfg.Capabilities = allCapabilities()
+	for _, name := range []string{strings.Repeat("p", 500), strings.Repeat("\"", 99), strings.Repeat("\"", 101)} {
+		cfg.DefaultProject = name
+		for _, surface := range []string{config.ToolSurfaceFull, config.ToolSurfaceCompact, config.ToolSurfaceGateway} {
+			cfg.ToolSurface = surface
+			if text := serverInstructions(cfg); len(text) >= 1000 || !strings.Contains(text, "Without project, calls use") {
+				t.Errorf("%s: %d characters: %s", surface, len(text), text)
+			}
+		}
+	}
+}
+
 // A client that connects after OpenGrok has answered gets instructions without the
 // tools that turned out not to work.
 func TestInstructionsFollowCapabilities(t *testing.T) {

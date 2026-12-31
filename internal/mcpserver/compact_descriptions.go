@@ -25,7 +25,7 @@ const (
 
 var compactOperationBlurbs = map[string]map[string]string{
 	"opengrok_projects": {
-		"list":     "operation=list returns indexed projects (paginated; pass next_cursor), index_updated_at, when OpenGrok last updated its index, and, for up to 10 projects, newest_commit_at, which shows how old the indexed copy of each is",
+		"list":     "operation=list returns indexed projects (paginated; pass next_cursor), index_updated_at, when OpenGrok last updated its index, and, for up to 10 projects, newest_commit_at, the newest commit in the indexed copy of each",
 		"files":    "operation=files lists files under an optional path in a project (paginated; pass next_cursor)",
 		"overview": "operation=overview returns language breakdown, file/directory counts, and top-level entries — use for \"what languages does project X use?\", and newest_commit_at",
 	},
@@ -41,7 +41,7 @@ var compactOperationBlurbs = map[string]map[string]string{
 		"find":            "operation=find returns the first definition with surrounding context plus references in one call, and where other definitions are; symbol required. " + staleCitationHint,
 		"implementations": "operation=implementations finds candidate implementations (best-effort — OpenGrok has no semantic implementation map); symbol required",
 		"cross_project":   "operation=cross_project finds references across projects, grouped by project; symbol required",
-		"list":            "operation=list lists the name, kind and line of definitions in a path; optional path_prefix, kind (page-local — heed warning), file_type; set include_snippets=false for broad sweeps",
+		"list":            "operation=list lists the name, kind and line of definitions in a path; optional path_prefix, kind (page-local — heed warnings), file_type; set include_snippets=false for broad sweeps",
 	},
 	"opengrok_read": {
 		"file":    "operation=file returns a file, or its lines from start_line to end_line, up to 500 per call; file_path required",

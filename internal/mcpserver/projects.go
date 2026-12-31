@@ -348,7 +348,7 @@ func (s *Service) GetProjectOverview(ctx context.Context, input ProjectOverviewI
 
 	return ProjectOverviewOutput{
 		Project:        project,
-		NewestCommitAt: s.newestCommit(ctx, project),
+		NewestCommitAt: s.newestCommit(ctx, project, time.Now().Add(indexTimeTimeout)),
 		TotalFiles:     totalFiles,
 		TotalDirs:      totalDirs,
 		TopDirs:        topDirs,
