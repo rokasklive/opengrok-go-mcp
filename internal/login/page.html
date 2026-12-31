@@ -15,12 +15,8 @@ body { margin: 0; min-height: 100vh; min-height: 100svh; display: flex; align-it
 #scene { --u: max(1vw, 1.55vh); --middle: 66%; position: fixed; inset: 0; overflow: hidden; perspective: calc(100 * var(--u)); perspective-origin: var(--middle) 34%;
   background: linear-gradient(#dcdab0 80%, #15122a 80%); /* below the sheets on tall screens */ }
 #world { position: absolute; left: var(--middle); top: 34%; width: 0; height: 0; transform-style: preserve-3d; }
-#world img { position: absolute; max-width: none; left: calc(var(--x) * var(--u)); top: calc(var(--y) * var(--u)); width: calc(var(--w) * var(--u));
+#world > * { position: absolute; max-width: none; left: calc(var(--x) * var(--u)); top: calc(var(--y) * var(--u)); width: calc(var(--w) * var(--u));
   transform-origin: calc(var(--x) * -1 * var(--u)) calc(var(--y) * -1 * var(--u)); transform: translateZ(calc(var(--z) * var(--u))) scale(calc(1 - var(--z) / 100)); }
-@media (prefers-reduced-motion: no-preference) {
-  #world img { animation: sway var(--t, 9s) ease-in-out infinite alternate; }
-  @keyframes sway { from { translate: calc(var(--s) * -1 * var(--u)) 0; rotate: calc(var(--r) * -1); } to { translate: calc(var(--s) * var(--u)) calc(var(--b) * var(--u)); rotate: var(--r); } }
-}
 
 main { position: relative; width: 25rem; margin: 2rem 0 2rem clamp(1.5rem, 6vw, 8rem); padding: 1.75rem; background: var(--paper); border-radius: 6px; box-shadow: 0 0 0 2px var(--ink), 0 0 0 9px var(--paper), 5px 8px 22px 9px rgb(26 18 51 / .45); }
 h1 { margin: 0 0 1rem; font-size: 1.75rem; line-height: 1.15; font-weight: 900; color: var(--blue); }
@@ -50,12 +46,12 @@ button:active { background: #0f2569; }
 </head>
 <body>
 <div id="scene" aria-hidden="true"><div id="world">
-<img src="{{.Picture "sun"}}" alt="" style="--x:-18.5;--y:-19;--w:37;--z:-160;--t:16s;--s:0;--b:0.4;--r:0deg">
-<img src="{{.Picture "far"}}" alt="" style="--x:-76;--y:4;--w:128;--z:-115;--t:5.5s;--s:1.2;--b:0.6;--r:0.3deg">
-<img src="{{.Picture "back"}}" alt="" style="--x:-77;--y:-4;--w:130;--z:-80;--t:4.6s;--s:-1.7;--b:1.1;--r:-0.6deg">
-<img src="{{.Picture "middle"}}" alt="" style="--x:-78;--y:5;--w:134;--z:-48;--t:4.1s;--s:2;--b:1.2;--r:0.7deg">
-<img src="{{.Picture "near"}}" alt="" style="--x:-76;--y:10;--w:136;--z:-16;--t:3.7s;--s:-2.1;--b:1.4;--r:-0.7deg">
-<img src="{{.Picture "front"}}" alt="" style="--x:-80;--y:9;--w:136;--z:16;--t:3.2s;--s:2.3;--b:1.5;--r:0.8deg">
+<img src="{{.Picture "sun"}}" alt="" style="--x:-18.5;--y:-19;--w:37;--z:-160">
+<img src="{{.Picture "far"}}" alt="" style="--x:-76;--y:4;--w:128;--z:-115">
+<img src="{{.Picture "back"}}" alt="" style="--x:-77;--y:-4;--w:130;--z:-80">
+<img src="{{.Picture "middle"}}" alt="" style="--x:-78;--y:5;--w:134;--z:-48">
+<img src="{{.Picture "near"}}" alt="" style="--x:-76;--y:10;--w:136;--z:-16">
+<img src="{{.Picture "front"}}" alt="" style="--x:-80;--y:9;--w:136;--z:16">
 </div></div>
 <main>
 {{if .Done}}
