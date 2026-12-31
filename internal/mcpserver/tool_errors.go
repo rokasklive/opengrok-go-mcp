@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strings"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/rokasklive/opengrok-go-mcp/internal/opengrok"
@@ -146,11 +147,13 @@ func mapToolError(err error) ToolErrorBody {
 				"Resource not found at %s. Verify project and file_path from a search result, or narrow the query.",
 				status.Path,
 			)
-			switch status.Path {
-			case "/list":
+			switch {
+			case status.Path == "/list":
 				message = "No such directory in this project. Pass a path relative to the project root, without the project name, or omit path to list the root."
-			case "/history", "/file/defs":
+			case status.Path == "/history":
 				message = "OpenGrok has no such path in its copy of this project, which can be older than the file. To check the path, search for the file name with mode=path."
+			case status.Path == "/file/defs", status.Path == "/file/content", strings.HasPrefix(status.Path, "/raw/"):
+				message = "OpenGrok has no such file in its copy of this project, which can be older than the file. The path can also be a directory. To find the file, or the files of a directory, search for its name or path with mode=path."
 			}
 		case http.StatusBadRequest:
 			code = codeQueryParserFailed

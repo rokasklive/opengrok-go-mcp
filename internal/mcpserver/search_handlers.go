@@ -210,6 +210,7 @@ func (s *Service) SearchCrossProjectReferences(ctx context.Context, input CrossP
 		Projects:         groups,
 		TotalHits:        searchOutput.TotalHits,
 		TotalHitsUnit:    totalHitsFiles,
+		TotalResults:     searchOutput.TotalResults,
 		RemainingInFiles: searchOutput.RemainingInFiles,
 		ResultsOnPage:    len(searchOutput.Results),
 		PageSize:         searchOutput.PageSize,

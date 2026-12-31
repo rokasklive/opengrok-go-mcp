@@ -59,7 +59,9 @@ type Pagination struct {
 	TotalHits  int `json:"total_hits"`            // global count of matching documents
 	// TotalHitsUnit is only set for searches. Elsewhere total_hits counts the same items
 	// as the results, and total_pages is exact.
-	TotalHitsUnit string  `json:"total_hits_unit,omitempty"`
+	TotalHitsUnit string `json:"total_hits_unit,omitempty"`
+	// TotalResults is only set for searches, and only if all results are on this page.
+	TotalResults  int     `json:"total_results,omitempty"`
 	ResultsOnPage int     `json:"results_on_page"` // len(results) in this response
 	HasMore       bool    `json:"has_more"`        // true when more pages exist (next_cursor != nil)
 	NextCursor    *string `json:"next_cursor"`     // always present (null when no further pages)
@@ -398,6 +400,7 @@ type CrossProjectReferencesOutput struct {
 	Projects         []ProjectReferenceGroup `json:"projects"`
 	TotalHits        int                     `json:"total_hits"` // matching documents
 	TotalHitsUnit    string                  `json:"total_hits_unit"`
+	TotalResults     int                     `json:"total_results,omitempty"`
 	RemainingInFiles int                     `json:"remaining_in_files,omitempty"`
 	ResultsOnPage    int                     `json:"results_on_page"` // results in this response
 	PageSize         int                     `json:"page_size"`
@@ -477,6 +480,7 @@ type SearchAndReadOutput struct {
 	Query            string                `json:"query"`
 	TotalHits        int                   `json:"total_hits"` // matching documents
 	TotalHitsUnit    string                `json:"total_hits_unit"`
+	TotalResults     int                   `json:"total_results,omitempty"`
 	RemainingInFiles int                   `json:"remaining_in_files,omitempty"`
 	Results          []SearchAndReadResult `json:"results"`
 	ResultsOnPage    int                   `json:"results_on_page"` // results in this response
@@ -545,6 +549,7 @@ type FindSymbolAndReferencesOutput struct {
 	References       []Result             `json:"references"`
 	TotalHits        int                  `json:"total_hits"` // matching documents
 	TotalHitsUnit    string               `json:"total_hits_unit"`
+	TotalResults     int                  `json:"total_results,omitempty"`
 	RemainingInFiles int                  `json:"remaining_in_files,omitempty"`
 	ResultsOnPage    int                  `json:"results_on_page"`  // references in this response
 	TotalRefs        int                  `json:"total_references"` // same as total_hits; kept for compatibility

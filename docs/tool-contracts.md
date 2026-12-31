@@ -139,6 +139,8 @@ answered for the first time, they can name a tool that turns out not to be avail
   `total_references` is the same number. `total_hits_unit` is left out where `total_hits`
   counts the results themselves: file listings and file outlines, and commits in the
   history of a path.
+- `total_results` (integer, optional) — in searches and symbol lists, the number of results if all of them are on this
+  page. It is left out if there are more pages, and on later pages.
 - `remaining_in_files` (integer, optional) — in searches and symbol lists, how many results the files of
   this page have left. `next_cursor` continues with them before it goes on to further files. It is no
   total: how many results the files of later pages have is not known.
@@ -148,7 +150,7 @@ answered for the first time, they can name a tool that turns out not to be avail
 - `results_on_page` (integer) — the number of results in this response, always
   equal to `len(results)`. Code-search results are one per matching **line**, so
   this and `total_hits` are different units and need not agree. OpenGrok reports
-  no global line count, so there is no global counterpart to this field.
+  no global line count, so the only global counterpart is `total_results`, if everything fits on one page.
 
 **`list_projects`** and `opengrok://capabilities` carry `index_updated_at` (RFC 3339, UTC):
 when OpenGrok last updated its index, for the whole server. It is fetched at most once a
@@ -671,10 +673,11 @@ Examples:
   do not stop search. They do stop the other optional requests until a restart (blame, the
   index time and symbol names), because each rejection can count as a failed login. If the checked file no longer exists they are hidden too; set
   `OPENGROK_MCP_PROBE_FILE` to a file that does.
-- `opengrok://capabilities` lists missing capabilities in `gated`, each with a `reason_code` and a `remediation`. `PROBE_FAILED` means that
+- `opengrok://capabilities` lists missing capabilities in `gated`, each with a `reason_code`, a `remediation` and, in
+  `operations`, the operations of the current tool surface that need it, such as `opengrok_projects operation=files`. An operation can need several. `PROBE_FAILED` means that
   the check failed. `LOGIN_REFUSED` means that OpenGrok answered it with 401 or 403 although a login is set, `LOGIN_REQUIRED` the same
   without one. `LOGIN_REFUSED` can also mean that it was
-  skipped because an earlier check had the login rejected. `ProjectList` and `ServerSideSort` are only listed for these two reasons: `list_projects` and sorting still work in part. Other requests can work
+  skipped because an earlier check had the login rejected. `ProjectList` and `ServerSideSort` are only listed for these two reasons: `list_projects` and sorting still work in part, so they have no `operations`. Other requests can work
   even without a valid login, so check the login as well as its permissions.
 - Gateway mode (`OPENGROK_MCP_TOOL_SURFACE=gateway`) is experimental; its
   manifest and operation names may change before 1.0.

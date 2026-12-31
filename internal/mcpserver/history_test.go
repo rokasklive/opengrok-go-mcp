@@ -313,3 +313,12 @@ func TestDescriptionsSayThatHistoryHasFiles(t *testing.T) {
 		t.Errorf("gateway: %s", gateway)
 	}
 }
+
+func TestReadOfAnUnknownPathSaysThatItCanBeADirectory(t *testing.T) {
+	for _, path := range []string{"/raw/platform/src", "/file/content", "/file/defs"} {
+		message := mapToolError(&opengrok.StatusError{Code: 404, Path: path}).Message
+		if !strings.Contains(message, "directory") || !strings.Contains(message, "mode=path") || strings.Contains(message, "query") {
+			t.Errorf("%s: %s", path, message)
+		}
+	}
+}

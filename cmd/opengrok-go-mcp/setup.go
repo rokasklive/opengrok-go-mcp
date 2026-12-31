@@ -200,6 +200,10 @@ var checkedFunctions = map[string]string{
 	"server_side_sort":          "sorting",
 }
 
+// operationNames is for the words in checkedFunctions, because the names depend on the
+// tool surface of the client.
+const operationNames = "In a client, the resource opengrok://capabilities names the operations that this affects.\n"
+
 func report(out io.Writer, server config.SavedServer, cfg config.Config, path string) {
 	fmt.Fprintf(out, "Connected to OpenGrok at %s\n", cfg.APIAddress())
 	if len(cfg.Projects) > 0 {
@@ -215,10 +219,10 @@ func report(out io.Writer, server config.SavedServer, cfg config.Config, path st
 		}
 		if cfg.OpenGrokAuthHeader == "" {
 			fmt.Fprintf(out, "\nOpenGrok refused some requests, so these are missing or limited without a login: %s.\n"+
-				"If you have a login, set OPENGROK_MCP_API_TOKEN and run setup again to test it.\n", strings.Join(missing, ", "))
+				"If you have a login, set OPENGROK_MCP_API_TOKEN and run setup again to test it.\n"+operationNames, strings.Join(missing, ", "))
 		} else {
 			fmt.Fprintf(out, "\nOpenGrok refused this login, so these are missing or limited: %s.\n"+
-				"Other functions can work even without a valid login. Check the login, and whether it has permission for these.\n", strings.Join(missing, ", "))
+				"Other functions can work even without a valid login. Check the login, and whether it has permission for these.\n"+operationNames, strings.Join(missing, ", "))
 		}
 	}
 

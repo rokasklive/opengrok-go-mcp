@@ -146,3 +146,35 @@ func TestGatedCapabilitySaysThatTheLoginWasRefused(t *testing.T) {
 		}
 	}
 }
+
+func TestGatedCapabilityNamesItsOperations(t *testing.T) {
+	for surface, want := range map[string]map[string][]string{
+		config.ToolSurfaceCompact: {
+			"ListFiles":               {"opengrok_projects operation=files", "opengrok_projects operation=overview"},
+			"SearchSymbolDefinitions": {"opengrok_symbols operation=definitions", "opengrok_symbols operation=find", "opengrok_symbols operation=list"},
+			"GetFileContext":          {"opengrok_search operation=read", "opengrok_symbols operation=find", "opengrok_read operation=file", "opengrok_read operation=context"},
+			"ProjectList":             nil,
+		},
+		config.ToolSurfaceFull: {
+			"ListFiles":   {"list_files", "get_project_overview"},
+			"FileHistory": {"get_file_history"},
+		},
+		config.ToolSurfaceGateway: {
+			"ListFiles":   {"files.list", "project.overview"},
+			"FileOutline": {"file.outline"},
+		},
+	} {
+		cfg := testConfig()
+		cfg.ToolSurface = surface
+		cfg.Capabilities = config.Capabilities{Refused: []string{"list_projects"}}
+		got := map[string][]string{}
+		for _, gated := range BuildCapabilityReport(cfg).Gated {
+			got[gated.Capability] = gated.Operations
+		}
+		for capability, operations := range want {
+			if found, ok := got[capability]; !ok || !slices.Equal(found, operations) {
+				t.Errorf("%s: %s turns off %q, want %q", surface, capability, found, operations)
+			}
+		}
+	}
+}

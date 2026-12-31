@@ -27,9 +27,11 @@ type ToolCapability struct {
 
 // GatedCapability describes a probed-but-disabled capability family.
 type GatedCapability struct {
-	Capability  string `json:"capability"`
-	ReasonCode  string `json:"reason_code"`
-	Remediation string `json:"remediation"`
+	Capability string `json:"capability"`
+	// Operations are those of the tool surface that need the capability.
+	Operations  []string `json:"operations,omitempty"`
+	ReasonCode  string   `json:"reason_code"`
+	Remediation string   `json:"remediation"`
 }
 
 // ProjectCatalogMeta describes the startup-resolved project list.

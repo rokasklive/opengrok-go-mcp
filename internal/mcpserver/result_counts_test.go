@@ -145,3 +145,38 @@ func TestFindSymbolAndReferencesReportsPaginationCounts(t *testing.T) {
 		t.Fatalf("results_on_page = %d, len(references) = %d, want equal and non-zero", out.ResultsOnPage, len(out.References))
 	}
 }
+
+// total_hits counts files, so a page with all results says how many they are.
+func TestTotalResultsNeedsAllResultsOnThePage(t *testing.T) {
+	backend := &fakeBackend{searchResult: opengrok.SearchResult{TotalHits: 1, Hits: []opengrok.Hit{
+		{Project: "platform", FilePath: "a.go", LineNumber: 1, Snippet: strPtr("func Engine() {}")},
+		{Project: "platform", FilePath: "a.go", LineNumber: 5, Snippet: strPtr("func Engine2() {}")},
+	}}, fileContent: "func Engine() {}\n"}
+	service := NewService(testConfig(), backend)
+	ctx := context.Background()
+	check := func(name string, onPage, total, want int, next *string, err error) {
+		t.Helper()
+		if err != nil || total != want || want > 0 && onPage != want || (want == 0) != (next != nil) {
+			t.Errorf("%s: total_results = %d, want %d; results_on_page = %d, next_cursor = %v, %v", name, total, want, onPage, next, err)
+		}
+	}
+	search, err := service.SearchCode(ctx, SearchCodeInput{Query: "Engine"})
+	check("search", search.ResultsOnPage, search.TotalResults, 2, search.NextCursor, err)
+	list, err := service.ListSymbols(ctx, ListSymbolsInput{})
+	check("list", list.ResultsOnPage, list.TotalResults, 2, list.NextCursor, err)
+	read, err := service.SearchAndRead(ctx, SearchAndReadInput{Query: "Engine"})
+	check("read", read.ResultsOnPage, read.TotalResults, 2, read.NextCursor, err)
+	find, err := service.FindSymbolAndReferences(ctx, FindSymbolAndReferencesInput{Symbol: "Engine"})
+	check("find", find.ResultsOnPage, find.TotalResults, find.ResultsOnPage, find.NextCursor, err)
+	cross, err := service.SearchCrossProjectReferences(ctx, CrossProjectReferencesInput{Symbol: "Engine", Projects: []string{"platform"}})
+	check("cross", cross.ResultsOnPage, cross.TotalResults, cross.ResultsOnPage, cross.NextCursor, err)
+
+	first, err := service.SearchCode(ctx, SearchCodeInput{Query: "Engine", PageSize: 1})
+	check("first page", first.ResultsOnPage, first.TotalResults, 0, first.NextCursor, err)
+	last, err := service.SearchCode(ctx, SearchCodeInput{Query: "Engine", PageSize: 1, Cursor: first.NextCursor})
+	if err != nil || last.NextCursor != nil || last.TotalResults != 0 {
+		t.Errorf("last page: total_results = %d, want none, %v", last.TotalResults, err)
+	}
+	firstList, err := service.ListSymbols(ctx, ListSymbolsInput{PageSize: 1})
+	check("first list page", firstList.ResultsOnPage, firstList.TotalResults, 0, firstList.NextCursor, err)
+}
