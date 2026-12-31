@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"reflect"
 	"sort"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -26,13 +27,7 @@ func buildGatewayRegistry(service *Service, cfg config.Config) map[string]gatewa
 				Name:        "projects.list",
 				Description: "List indexed OpenGrok projects.",
 			},
-			Call: func(ctx context.Context, raw json.RawMessage) (any, error) {
-				var input ListProjectsInput
-				if err := json.Unmarshal(raw, &input); err != nil {
-					return nil, fmt.Errorf("decode payload: %w", err)
-				}
-				return service.ListProjects(ctx, input)
-			},
+			Call: gatewayCall(service.ListProjects),
 		}
 	}
 
@@ -42,13 +37,7 @@ func buildGatewayRegistry(service *Service, cfg config.Config) map[string]gatewa
 				Name:        "search.code",
 				Description: joinDescriptionParts("Search code in OpenGrok (full-text, path, history, definition, or reference).", "Inline fields such as -path:legacy, defs:ClassName or date:[20260101 TO 20261231] (file time on the server, not the commit date) work in full_text mode only.", compactClaimSlot("Nature", natureClaimID), compactClaimSlot("Unsupported and pitfalls", "bare-regex", "wildcard-in-phrase", "inheritance", "call-graph")),
 			},
-			Call: func(ctx context.Context, raw json.RawMessage) (any, error) {
-				var input SearchCodeInput
-				if err := json.Unmarshal(raw, &input); err != nil {
-					return nil, fmt.Errorf("decode payload: %w", err)
-				}
-				return service.SearchCode(ctx, input)
-			},
+			Call: gatewayCall(service.SearchCode),
 		}
 	}
 
@@ -58,13 +47,7 @@ func buildGatewayRegistry(service *Service, cfg config.Config) map[string]gatewa
 				Name:        "search.definitions",
 				Description: joinDescriptionParts("Search symbol definitions in OpenGrok.", compactClaimSlot("Nature", natureClaimID)),
 			},
-			Call: func(ctx context.Context, raw json.RawMessage) (any, error) {
-				var input SymbolSearchInput
-				if err := json.Unmarshal(raw, &input); err != nil {
-					return nil, fmt.Errorf("decode payload: %w", err)
-				}
-				return service.SearchSymbolDefinitions(ctx, input)
-			},
+			Call: gatewayCall(service.SearchSymbolDefinitions),
 		}
 	}
 
@@ -74,13 +57,7 @@ func buildGatewayRegistry(service *Service, cfg config.Config) map[string]gatewa
 				Name:        "search.references",
 				Description: joinDescriptionParts("Search symbol references in OpenGrok.", compactClaimSlot("Nature", natureClaimID)),
 			},
-			Call: func(ctx context.Context, raw json.RawMessage) (any, error) {
-				var input SymbolSearchInput
-				if err := json.Unmarshal(raw, &input); err != nil {
-					return nil, fmt.Errorf("decode payload: %w", err)
-				}
-				return service.SearchSymbolReferences(ctx, input)
-			},
+			Call: gatewayCall(service.SearchSymbolReferences),
 		}
 	}
 
@@ -90,13 +67,7 @@ func buildGatewayRegistry(service *Service, cfg config.Config) map[string]gatewa
 				Name:        "symbols.list",
 				Description: joinDescriptionParts("List symbol definitions in OpenGrok, optionally filtered by kind and path. Kinds differ by language: a Go method is a func.", compactClaimSlot("Nature", natureClaimID)),
 			},
-			Call: func(ctx context.Context, raw json.RawMessage) (any, error) {
-				var input ListSymbolsInput
-				if err := json.Unmarshal(raw, &input); err != nil {
-					return nil, fmt.Errorf("decode payload: %w", err)
-				}
-				return service.ListSymbols(ctx, input)
-			},
+			Call: gatewayCall(service.ListSymbols),
 		}
 	}
 
@@ -106,13 +77,7 @@ func buildGatewayRegistry(service *Service, cfg config.Config) map[string]gatewa
 				Name:        "files.list",
 				Description: "List files in an OpenGrok project directory.",
 			},
-			Call: func(ctx context.Context, raw json.RawMessage) (any, error) {
-				var input ListFilesInput
-				if err := json.Unmarshal(raw, &input); err != nil {
-					return nil, fmt.Errorf("decode payload: %w", err)
-				}
-				return service.ListFiles(ctx, input)
-			},
+			Call: gatewayCall(service.ListFiles),
 		}
 
 		registry["project.overview"] = gatewayOperation{
@@ -120,13 +85,7 @@ func buildGatewayRegistry(service *Service, cfg config.Config) map[string]gatewa
 				Name:        "project.overview",
 				Description: "Get project overview with file and directory counts.",
 			},
-			Call: func(ctx context.Context, raw json.RawMessage) (any, error) {
-				var input ProjectOverviewInput
-				if err := json.Unmarshal(raw, &input); err != nil {
-					return nil, fmt.Errorf("decode payload: %w", err)
-				}
-				return service.GetProjectOverview(ctx, input)
-			},
+			Call: gatewayCall(service.GetProjectOverview),
 		}
 	}
 
@@ -136,13 +95,7 @@ func buildGatewayRegistry(service *Service, cfg config.Config) map[string]gatewa
 				Name:        "search.implementations",
 				Description: joinDescriptionParts("Search candidate implementations and usages of a symbol.", compactClaimSlot("Nature", natureClaimID), compactClaimSlot("Unsupported and pitfalls", "inheritance", "call-graph")),
 			},
-			Call: func(ctx context.Context, raw json.RawMessage) (any, error) {
-				var input ImplementationSearchInput
-				if err := json.Unmarshal(raw, &input); err != nil {
-					return nil, fmt.Errorf("decode payload: %w", err)
-				}
-				return service.SearchImplementations(ctx, input)
-			},
+			Call: gatewayCall(service.SearchImplementations),
 		}
 
 		registry["search.cross_project_references"] = gatewayOperation{
@@ -150,13 +103,7 @@ func buildGatewayRegistry(service *Service, cfg config.Config) map[string]gatewa
 				Name:        "search.cross_project_references",
 				Description: "Search symbol references across multiple projects.",
 			},
-			Call: func(ctx context.Context, raw json.RawMessage) (any, error) {
-				var input CrossProjectReferencesInput
-				if err := json.Unmarshal(raw, &input); err != nil {
-					return nil, fmt.Errorf("decode payload: %w", err)
-				}
-				return service.SearchCrossProjectReferences(ctx, input)
-			},
+			Call: gatewayCall(service.SearchCrossProjectReferences),
 		}
 	}
 
@@ -164,29 +111,17 @@ func buildGatewayRegistry(service *Service, cfg config.Config) map[string]gatewa
 		registry["file.read"] = gatewayOperation{
 			Manifest: GatewayOperation{
 				Name:        "file.read",
-				Description: "Read full file content from OpenGrok.",
+				Description: "Read a file from OpenGrok, or its lines from start_line to end_line, up to 500 per call; if truncated is true, pass next_cursor as cursor. Each line of content starts with its number and |, as in 12|text; line_numbers=false leaves that out.",
 			},
-			Call: func(ctx context.Context, raw json.RawMessage) (any, error) {
-				var input FileContextInput
-				if err := json.Unmarshal(raw, &input); err != nil {
-					return nil, fmt.Errorf("decode payload: %w", err)
-				}
-				return service.GetFileContext(ctx, input)
-			},
+			Call: gatewayCall(service.GetFileContext),
 		}
 
 		registry["file.context"] = gatewayOperation{
 			Manifest: GatewayOperation{
 				Name:        "file.context",
-				Description: "Read a line window around a specific line number in a file.",
+				Description: "Read a line window around line_number in a file, sized with before and after. Each line of content starts with its number and |, as in 12|text; line_numbers=false leaves that out.",
 			},
-			Call: func(ctx context.Context, raw json.RawMessage) (any, error) {
-				var input FileContextInput
-				if err := json.Unmarshal(raw, &input); err != nil {
-					return nil, fmt.Errorf("decode payload: %w", err)
-				}
-				return service.GetFileContext(ctx, input)
-			},
+			Call: gatewayCall(service.GetFileContext),
 		}
 	}
 
@@ -196,13 +131,7 @@ func buildGatewayRegistry(service *Service, cfg config.Config) map[string]gatewa
 				Name:        "file.outline",
 				Description: "List what one file defines: the name, kind, signature and line of each class, function, field and so on, in source order. Use it before reading a long file, then read the lines you need. Kinds come from ctags and differ by language: a Go method is a func. Function parameters are left out unless kind=argument.",
 			},
-			Call: func(ctx context.Context, raw json.RawMessage) (any, error) {
-				var input FileOutlineInput
-				if err := json.Unmarshal(raw, &input); err != nil {
-					return nil, fmt.Errorf("decode payload: %w", err)
-				}
-				return service.GetFileOutline(ctx, input)
-			},
+			Call: gatewayCall(service.GetFileOutline),
 		}
 	}
 
@@ -210,15 +139,9 @@ func buildGatewayRegistry(service *Service, cfg config.Config) map[string]gatewa
 		registry["file.history"] = gatewayOperation{
 			Manifest: GatewayOperation{
 				Name:        "file.history",
-				Description: "List the commits that changed one file or directory, or the whole project if file_path is omitted, newest first: revision, date, author and message. Use it to learn what changed, when and by whom. To search commit messages across a project, use a code search with mode=history. For the commit behind a single line, read the file with include_annotations=true.",
+				Description: "List the commits that changed one file or directory, or the whole project if file_path is omitted, newest first: revision, date, author, message and, for a file, the url of the change. Use it to learn what changed, when and by whom. To search commit messages across a project, use a code search with mode=history. For the commit behind a single line, read the file with include_annotations=true.",
 			},
-			Call: func(ctx context.Context, raw json.RawMessage) (any, error) {
-				var input FileHistoryInput
-				if err := json.Unmarshal(raw, &input); err != nil {
-					return nil, fmt.Errorf("decode payload: %w", err)
-				}
-				return service.GetFileHistory(ctx, input)
-			},
+			Call: gatewayCall(service.GetFileHistory),
 		}
 	}
 
@@ -226,15 +149,9 @@ func buildGatewayRegistry(service *Service, cfg config.Config) map[string]gatewa
 		registry["compound.search_and_read"] = gatewayOperation{
 			Manifest: GatewayOperation{
 				Name:        "compound.search_and_read",
-				Description: joinDescriptionParts("Search OpenGrok and read the file content around each match in a single call.", "Inline fields such as -path:legacy, defs:ClassName or date:[20260101 TO 20261231] (file time on the server, not the commit date) work in full_text mode only.", staleCitationHint+".", compactClaimSlot("Nature", natureClaimID), compactClaimSlot("Unsupported and pitfalls", "bare-regex", "wildcard-in-phrase", "inheritance", "call-graph")),
+				Description: joinDescriptionParts("Search OpenGrok and read the file content around each match in a single call. Each line of content starts with its number and |. Lines that matches share come once: same_content_as_line names the result that has them.", "Inline fields such as -path:legacy, defs:ClassName or date:[20260101 TO 20261231] (file time on the server, not the commit date) work in full_text mode only.", staleCitationHint+".", compactClaimSlot("Nature", natureClaimID), compactClaimSlot("Unsupported and pitfalls", "bare-regex", "wildcard-in-phrase", "inheritance", "call-graph")),
 			},
-			Call: func(ctx context.Context, raw json.RawMessage) (any, error) {
-				var input SearchAndReadInput
-				if err := json.Unmarshal(raw, &input); err != nil {
-					return nil, fmt.Errorf("decode payload: %w", err)
-				}
-				return service.SearchAndRead(ctx, input)
-			},
+			Call: gatewayCall(service.SearchAndRead),
 		}
 	}
 
@@ -244,23 +161,40 @@ func buildGatewayRegistry(service *Service, cfg config.Config) map[string]gatewa
 				Name:        "compound.find_symbol_and_references",
 				Description: joinDescriptionParts("Find a symbol's first definition and its paginated references in a single call, and where other definitions are.", staleCitationHint+".", compactClaimSlot("Nature", natureClaimID), compactClaimSlot("Unsupported and pitfalls", "inheritance", "call-graph")),
 			},
-			Call: func(ctx context.Context, raw json.RawMessage) (any, error) {
-				var input FindSymbolAndReferencesInput
-				if err := json.Unmarshal(raw, &input); err != nil {
-					return nil, fmt.Errorf("decode payload: %w", err)
-				}
-				return service.FindSymbolAndReferences(ctx, input)
-			},
+			Call: gatewayCall(service.FindSymbolAndReferences),
 		}
 	}
 
 	return registry
 }
 
-func registerGatewayTools(server *mcp.Server, coercer *scalarCoercer, service *Service, cfg config.Config) {
+// gatewayCall decodes the payload of an operation and checks its fields, like the
+// arguments of a tool.
+func gatewayCall[In, Out any](call func(context.Context, In) (Out, error)) func(context.Context, json.RawMessage) (any, error) {
+	op := validationForType(reflect.TypeFor[In]())
+	return func(ctx context.Context, raw json.RawMessage) (any, error) {
+		if len(raw) == 0 {
+			raw = json.RawMessage("{}")
+		}
+		var args map[string]json.RawMessage
+		if err := json.Unmarshal(raw, &args); err != nil {
+			return nil, fmt.Errorf("decode payload: %w", err)
+		}
+		if body, invalid := op.validate("", args, nil); invalid {
+			return nil, &Error{Code: body.ErrorCode, Message: body.Message, Suggestion: body.Suggestion}
+		}
+		var input In
+		if err := json.Unmarshal(raw, &input); err != nil {
+			return nil, fmt.Errorf("decode payload: %w", err)
+		}
+		return call(ctx, input)
+	}
+}
+
+func registerGatewayTools(server *mcp.Server, tools *toolSet, service *Service, cfg config.Config) {
 	registry := buildGatewayRegistry(service, cfg)
 
-	addTool(server, coercer, &mcp.Tool{
+	addTool(server, tools, &mcp.Tool{
 		Name:        "opengrok_discover",
 		Description: "List available gateway operations for OpenGrok. Returns the full operation manifest with names and descriptions.",
 		Annotations: readOnlyToolAnnotations,
@@ -277,7 +211,7 @@ func registerGatewayTools(server *mcp.Server, coercer *scalarCoercer, service *S
 		return nil, GatewayDiscoverOutput{Operations: operations}, nil
 	})
 
-	addTool(server, coercer, &mcp.Tool{
+	addTool(server, tools, &mcp.Tool{
 		Name:        "opengrok_call",
 		Description: "Call an OpenGrok gateway operation. Use opengrok_discover to list available operations and their payload schemas.",
 		InputSchema: map[string]any{

@@ -256,6 +256,9 @@ change before a stable release.
   that the line exists in the fetched file. An edit can still shift it to
   different content, so verify the snippet before treating it as evidence.
 
+- **Symbol searches with path filters do not see the rest.** `find` with `path_prefix` or
+  `path_exclude` returns no definition if it is outside them.
+
 - **Line-centred context windows are capped at 500 lines.** `before`/`after`
   on file context and `lines_before`/`lines_after` on search-and-read cannot
   pull more than 500 lines (one page of a paged file read) around a line. The
@@ -316,6 +319,11 @@ change before a stable release.
 - **A commit can be on several pages.** OpenGrok pages commit searches by file, and this server
   groups the files of a commit only within a page. `COMMITS_SPAN_PAGES` says when there is more than
   one page. `total_hits` counts files, not commits.
+- **A commit has no page of its own.** The OpenGrok web UI shows what a commit changed in one file, not
+  the whole commit. The history of a file links to that, compared to the commit before it in this
+  history. For a file that was renamed, the link can fail, because the older version has another path.
+  Links in commit searches show the file as the commit left it, and fail if the commit deleted it.
+  To tell a file from a directory, a history request for a path also reads its content.
 - **A page can hold fewer results than `page_size` suggests is available.**
   OpenGrok pages by file while `page_size` caps returned *lines*, so a
   line-dense file spans several pages. The surplus is not lost — `next_cursor`

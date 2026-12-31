@@ -25,10 +25,9 @@ var compactOperationBlurbs = map[string]map[string]string{
 	},
 	"opengrok_search": {
 		"code": "operation=code searches text, file paths (mode=path), or commit messages (mode=history, one result per commit). " +
-			"Fields such as defs:, path: or date:[20260101 TO 20261231] (file time on the server, not the commit date) work only without mode, or with mode=full_text. " +
-			"Provide query and use page_size to limit results per page",
-		"read": "operation=read searches and returns file context around matches in one call. " +
-			"Provide query and optionally use max_results to cap matches below page_size. " + staleCitationHint,
+			"Fields such as defs:, path: or date:[20260101 TO 20261231] (file time on the server, not the commit date) work only without mode, or with mode=full_text",
+		"read": "operation=read searches and returns the numbered lines around matches in one call. Lines that matches share come once: same_content_as_line names the result that has them. " +
+			staleCitationHint,
 	},
 	"opengrok_symbols": {
 		"definitions":     "operation=definitions finds symbol definitions; symbol required",
@@ -36,12 +35,12 @@ var compactOperationBlurbs = map[string]map[string]string{
 		"find":            "operation=find returns the first definition with surrounding context plus references in one call, and where other definitions are; symbol required. " + staleCitationHint,
 		"implementations": "operation=implementations finds candidate implementations (best-effort — OpenGrok has no semantic implementation map); symbol required",
 		"cross_project":   "operation=cross_project finds references across projects, grouped by project; symbol required",
-		"list":            "operation=list lists the name, kind and line of definitions in a path; optional path_prefix, kind (page-local — heed warning; differs by language: a Go method is a func), file_type; set include_snippets=false for broad sweeps",
+		"list":            "operation=list lists the name, kind and line of definitions in a path; optional path_prefix, kind (page-local — heed warning), file_type; set include_snippets=false for broad sweeps",
 	},
 	"opengrok_read": {
-		"file":    "operation=file returns full file content (paginated via next_cursor when truncated; total_lines always returned); file_path required",
+		"file":    "operation=file returns a file, or its lines from start_line to end_line, up to 500 per call; file_path required",
 		"outline": "operation=outline lists what a file defines (name, kind, signature, line) — use it before reading a long file, to read only the lines you need; optional kind; file_path required",
-		"history": "operation=history lists the commits that changed a file or directory, or the whole project without file_path, newest first (paginated; pass next_cursor); to search commit messages use opengrok_search with mode=history",
+		"history": "operation=history lists the commits that changed a file or directory, or the whole project without file_path, newest first, with a url that shows the change of each to a file (paginated; pass next_cursor); to search commit messages use opengrok_search with mode=history",
 		"context": "operation=context returns a line window around line_number (tune with before/after); file_path and line_number required",
 	},
 }
@@ -94,7 +93,8 @@ func compactReadDescription(cfg config.Config) string {
 	if cfg.Capabilities.GetFileContext {
 		content = joinDescriptionParts(
 			"Use project + file_path (and line_number for context) from a prior search/symbol result",
-			"No offset/limit params: page a truncated file (truncated=true) with cursor from next_cursor; for a slice use operation=context with line_number + before/after",
+			"Each line of content starts with its number and |, as in 12|text; cite that number",
+			"For a part of a file, use operation=file with start_line and end_line, or operation=context (there is no offset/limit); if truncated=true, pass next_cursor as cursor",
 			"Do not WebFetch display_url/raw_url — this tool sends configured auth and falls back to /raw",
 			"Cite the file as [path:line](citation.url)",
 		)
@@ -106,7 +106,6 @@ func compactReadDescription(cfg config.Config) string {
 		compactClaimSlot("Supported", defaultProjectClaimID),
 		compactReadExample(cfg),
 		compactDefaultProjectSlot(cfg),
-		compactEconomyHint,
 		content,
 		compactCapabilitiesSlot(),
 	)

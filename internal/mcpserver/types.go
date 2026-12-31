@@ -29,6 +29,8 @@ type SymbolSearchInput struct {
 	Project          string   `json:"project,omitempty" jsonschema:"OpenGrok project; omit unless the user explicitly names one"`
 	Projects         []string `json:"projects,omitempty" jsonschema:"several OpenGrok projects; omit unless the user explicitly names them"`
 	Symbol           string   `json:"symbol" jsonschema:"REQUIRED. Symbol name, case-sensitive, without quotes, such as PaymentProcessor or New*"`
+	PathPrefix       string   `json:"path_prefix,omitempty" jsonschema:"only results under this path: whole directory or file names, such as \"src/\" or \"api/client_test.go\", not part of a name"`
+	PathExclude      string   `json:"path_exclude,omitempty" jsonschema:"paths to leave OUT, separated by spaces: test drops every name that contains it; vendor/ and server.go match whole names; *_test.go and *.{js,ts} are wildcards"`
 	PageSize         int      `json:"page_size,omitempty" jsonschema:"maximum results per page; {page_size}. Follow next_cursor for the rest, until it is null"`
 	Cursor           *string  `json:"cursor,omitempty" jsonschema:"next_cursor from the previous response; repeat the other arguments"`
 	IncludeLinks     *bool    `json:"include_links,omitempty" jsonschema:"whether to return display_url and raw_url; {include_links}"`
@@ -133,7 +135,7 @@ type Citation struct {
 }
 
 type ResultContext struct {
-	Content   string `json:"content"`
+	Content   string `json:"content"` // each line starts with its number, as in "12|"
 	StartLine int    `json:"start_line"`
 	EndLine   int    `json:"end_line"`
 }
@@ -166,6 +168,9 @@ type FileContextInput struct {
 	LineNumber         int     `json:"line_number,omitempty" jsonschema:"line to center the window on, such as a line_number of a search result; omit to read the whole file"`
 	Before             int     `json:"before,omitempty" jsonschema:"lines before line_number; 0 uses the default of context_budget"`
 	After              int     `json:"after,omitempty" jsonschema:"lines after line_number; 0 uses the default of context_budget"`
+	StartLine          int     `json:"start_line,omitempty" jsonschema:"first line to read, instead of the whole file"`
+	EndLine            int     `json:"end_line,omitempty" jsonschema:"last line to read; default is the end of the file"`
+	LineNumbers        *bool   `json:"line_numbers,omitempty" jsonschema:"false leaves out the line number and | that start each line of content"`
 	IncludeAnnotations bool    `json:"include_annotations,omitempty" jsonschema:"true adds blame: the commit that last changed each returned line; can take seconds"`
 	IncludeLinks       *bool   `json:"include_links,omitempty" jsonschema:"whether to return display_url and raw_url; {include_links}"`
 	Cursor             *string `json:"cursor,omitempty" jsonschema:"next_cursor from the previous response; repeat the other arguments"`
@@ -176,6 +181,9 @@ type FileContextInput struct {
 type ReadFileInput struct {
 	Project            string  `json:"project,omitempty" jsonschema:"OpenGrok project; omit unless the user explicitly names one"`
 	FilePath           string  `json:"file_path" jsonschema:"REQUIRED. Project-relative path, such as the file_path of a search result"`
+	StartLine          int     `json:"start_line,omitempty" jsonschema:"first line to read, instead of the whole file"`
+	EndLine            int     `json:"end_line,omitempty" jsonschema:"last line to read; default is the end of the file"`
+	LineNumbers        *bool   `json:"line_numbers,omitempty" jsonschema:"false leaves out the line number and | that start each line of content"`
 	Cursor             *string `json:"cursor,omitempty" jsonschema:"next_cursor from the previous response; repeat the other arguments"`
 	IncludeAnnotations bool    `json:"include_annotations,omitempty" jsonschema:"true adds blame: the commit that last changed each returned line; can take seconds"`
 	IncludeLinks       *bool   `json:"include_links,omitempty" jsonschema:"whether to return display_url and raw_url; {include_links}"`
@@ -189,6 +197,7 @@ type ReadContextInput struct {
 	LineNumber         int    `json:"line_number" jsonschema:"REQUIRED. Line from a search or symbol result"`
 	Before             int    `json:"before,omitempty" jsonschema:"lines before line_number; 0 uses the default of context_budget"`
 	After              int    `json:"after,omitempty" jsonschema:"lines after line_number; 0 uses the default of context_budget"`
+	LineNumbers        *bool  `json:"line_numbers,omitempty" jsonschema:"false leaves out the line number and | that start each line of content"`
 	IncludeAnnotations bool   `json:"include_annotations,omitempty" jsonschema:"true adds blame: the commit that last changed each returned line; can take seconds"`
 	IncludeLinks       *bool  `json:"include_links,omitempty" jsonschema:"whether to return display_url and raw_url; {include_links}"`
 	ContextBudget      string `json:"context_budget,omitempty" jsonschema:"size of file context: minimal, default, or maximal"`
@@ -203,12 +212,12 @@ type FileContextOutput struct {
 	TotalLines           int      `json:"total_lines"`
 	Truncated            bool     `json:"truncated"`
 	Content              string   `json:"content"`
-	DisplayURL           string   `json:"display_url"`
-	RawURL               *string  `json:"raw_url"`
+	DisplayURL           string   `json:"display_url,omitempty"`
+	RawURL               *string  `json:"raw_url,omitempty"`
 	Citation             Citation `json:"citation"`
 	NextCursor           *string  `json:"next_cursor,omitempty"`
 	Hint                 *string  `json:"hint,omitempty"`
-	AnnotationsAvailable bool     `json:"annotations_available"` // annotations were returned
+	AnnotationsAvailable *bool    `json:"annotations_available,omitempty"` // whether requested annotations were returned
 	// Annotations covers the returned lines, ordered by the first line of each revision.
 	Annotations []LineAnnotation `json:"annotations,omitempty"`
 	ResourceURI string           `json:"resource_uri"`
@@ -228,6 +237,7 @@ type ListSymbolsInput struct {
 	Project         string   `json:"project,omitempty" jsonschema:"OpenGrok project; omit unless the user explicitly names one"`
 	Projects        []string `json:"projects,omitempty" jsonschema:"several OpenGrok projects; omit unless the user explicitly names them"`
 	PathPrefix      string   `json:"path_prefix,omitempty" jsonschema:"only results under this path: whole directory or file names, such as \"src/\" or \"api/client_test.go\", not part of a name"`
+	PathExclude     string   `json:"path_exclude,omitempty" jsonschema:"paths to leave OUT, separated by spaces: test drops every name that contains it; vendor/ and server.go match whole names; *_test.go and *.{js,ts} are wildcards"`
 	Kind            string   `json:"kind,omitempty" jsonschema:"ctags kind, such as class, interface, struct, func or method; differs by language: a Go method is a func; func and function match each other"`
 	Symbol          string   `json:"symbol,omitempty" jsonschema:"Symbol name, case-sensitive, or a wildcard such as New*; omit to list all"`
 	FileType        string   `json:"file_type,omitempty" jsonschema:"OpenGrok analyzer name, NOT a file extension: golang not go, csharp not cs; a wrong value matches nothing"`
@@ -242,7 +252,7 @@ type ListSymbolsOutput struct {
 	Pagination              // page_size, page, total_pages, total_hits, has_more, next_cursor
 	WarningFields
 	KindFilterActive  bool   `json:"kind_filter_active,omitempty"`
-	KindMatchesOnPage int    `json:"kind_matches_on_page"`
+	KindMatchesOnPage *int   `json:"kind_matches_on_page,omitempty"` // only with a kind filter
 	TotalHitsScope    string `json:"total_hits_scope,omitempty"`
 }
 
@@ -317,6 +327,8 @@ type ImplementationSearchInput struct {
 	Project          string   `json:"project,omitempty" jsonschema:"OpenGrok project; omit unless the user explicitly names one"`
 	Projects         []string `json:"projects,omitempty" jsonschema:"several OpenGrok projects; omit unless the user explicitly names them"`
 	Symbol           string   `json:"symbol" jsonschema:"REQUIRED. Symbol name, case-sensitive, without quotes, such as PaymentProcessor or New*"`
+	PathPrefix       string   `json:"path_prefix,omitempty" jsonschema:"only results under this path: whole directory or file names, such as \"src/\" or \"api/client_test.go\", not part of a name"`
+	PathExclude      string   `json:"path_exclude,omitempty" jsonschema:"paths to leave OUT, separated by spaces: test drops every name that contains it; vendor/ and server.go match whole names; *_test.go and *.{js,ts} are wildcards"`
 	PageSize         int      `json:"page_size,omitempty" jsonschema:"maximum results per page; {page_size}. Follow next_cursor for the rest, until it is null"`
 	Cursor           *string  `json:"cursor,omitempty" jsonschema:"next_cursor from the previous response; repeat the other arguments"`
 	IncludeLinks     *bool    `json:"include_links,omitempty" jsonschema:"whether to return display_url and raw_url; {include_links}"`
@@ -330,6 +342,8 @@ type ImplementationSearchInput struct {
 
 type CrossProjectReferencesInput struct {
 	Symbol           string   `json:"symbol" jsonschema:"REQUIRED. Symbol name, case-sensitive, without quotes, such as PaymentProcessor or New*"`
+	PathPrefix       string   `json:"path_prefix,omitempty" jsonschema:"only results under this path: whole directory or file names, such as \"src/\" or \"api/client_test.go\", not part of a name"`
+	PathExclude      string   `json:"path_exclude,omitempty" jsonschema:"paths to leave OUT, separated by spaces: test drops every name that contains it; vendor/ and server.go match whole names; *_test.go and *.{js,ts} are wildcards"`
 	Projects         []string `json:"projects,omitempty" jsonschema:"several OpenGrok projects; omit unless the user explicitly names them"`
 	PageSize         int      `json:"page_size,omitempty" jsonschema:"maximum results per page; {page_size}. Follow next_cursor for the rest, until it is null"`
 	Cursor           *string  `json:"cursor,omitempty" jsonschema:"next_cursor from the previous response; repeat the other arguments"`
@@ -362,7 +376,7 @@ type GatewayDiscoverOutput struct {
 
 type GatewayCallInput struct {
 	Operation string          `json:"operation"`
-	Payload   json.RawMessage `json:"payload"`
+	Payload   json.RawMessage `json:"payload,omitempty"`
 }
 
 type GatewayCallOutput struct {
@@ -462,30 +476,35 @@ type SearchAndReadOutput struct {
 }
 
 type SearchAndReadResult struct {
-	ResultID             string   `json:"result_id,omitempty"`
-	Project              string   `json:"project,omitempty"` // empty if it is that of the whole response
-	FilePath             string   `json:"file_path"`
-	AttributionUncertain bool     `json:"attribution_uncertain,omitempty"`
-	AttributionWarning   *string  `json:"attribution_warning,omitempty"`
-	AttributionSource    string   `json:"attribution_source,omitempty"`
-	LineNumber           int      `json:"line_number"`
-	Kind                 string   `json:"kind,omitempty"`
-	Symbol               *string  `json:"symbol,omitempty"`
-	Snippet              *string  `json:"snippet,omitempty"`
-	Content              string   `json:"content"`
-	StartLine            int      `json:"start_line"`
-	EndLine              int      `json:"end_line"`
-	Citation             Citation `json:"citation"`
-	DisplayURL           string   `json:"display_url,omitempty"`
-	RawURL               *string  `json:"raw_url,omitempty"`
-	ResourceURI          string   `json:"resource_uri,omitempty"`
-	OtherFiles           []string `json:"other_files,omitempty"`
+	ResultID             string  `json:"result_id,omitempty"`
+	Project              string  `json:"project,omitempty"` // empty if it is that of the whole response
+	FilePath             string  `json:"file_path"`
+	AttributionUncertain bool    `json:"attribution_uncertain,omitempty"`
+	AttributionWarning   *string `json:"attribution_warning,omitempty"`
+	AttributionSource    string  `json:"attribution_source,omitempty"`
+	LineNumber           int     `json:"line_number"`
+	Kind                 string  `json:"kind,omitempty"`
+	Symbol               *string `json:"symbol,omitempty"`
+	Snippet              *string `json:"snippet,omitempty"`
+	Content              string  `json:"content"`
+	StartLine            int     `json:"start_line"`
+	EndLine              int     `json:"end_line"`
+	// SameContentAsLine is the line_number of an earlier result of the same file. Its
+	// content has these lines, so this result does not repeat them.
+	SameContentAsLine int      `json:"same_content_as_line,omitempty"`
+	Citation          Citation `json:"citation"`
+	DisplayURL        string   `json:"display_url,omitempty"`
+	RawURL            *string  `json:"raw_url,omitempty"`
+	ResourceURI       string   `json:"resource_uri,omitempty"`
+	OtherFiles        []string `json:"other_files,omitempty"`
 }
 
 type FindSymbolAndReferencesInput struct {
 	Project          string   `json:"project,omitempty" jsonschema:"OpenGrok project; omit unless the user explicitly names one"`
 	Projects         []string `json:"projects,omitempty" jsonschema:"several OpenGrok projects; omit unless the user explicitly names them"`
 	Symbol           string   `json:"symbol" jsonschema:"REQUIRED. Symbol name, case-sensitive, without quotes, such as PaymentProcessor or New*"`
+	PathPrefix       string   `json:"path_prefix,omitempty" jsonschema:"only results under this path: whole directory or file names, such as \"src/\" or \"api/client_test.go\", not part of a name"`
+	PathExclude      string   `json:"path_exclude,omitempty" jsonschema:"paths to leave OUT, separated by spaces: test drops every name that contains it; vendor/ and server.go match whole names; *_test.go and *.{js,ts} are wildcards"`
 	PageSize         int      `json:"page_size,omitempty" jsonschema:"maximum results per page; {page_size}. Follow next_cursor for the rest, until it is null"`
 	Cursor           *string  `json:"cursor,omitempty" jsonschema:"next_cursor from the previous response; repeat the other arguments"`
 	IncludeLinks     *bool    `json:"include_links,omitempty" jsonschema:"whether to return display_url and raw_url; {include_links}"`

@@ -85,7 +85,7 @@ func (s *Service) annotate(ctx context.Context, output *FileContextOutput) {
 		}
 	}
 	addRun()
-	output.AnnotationsAvailable = true
+	*output.AnnotationsAvailable = true
 	if len(lines) < output.EndLine {
 		warnings.add(warnNoAnnotations, fmt.Sprintf(
 			"OpenGrok has blame data only up to line %d, so annotations for the lines after it are missing. The content is complete.", len(lines)))

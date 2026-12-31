@@ -50,10 +50,11 @@ type searchRequest struct {
 }
 
 func (s *Service) search(ctx context.Context, req searchRequest) (SearchOutput, error) {
+	// query is what the response repeats. req.query gets the path filters too.
 	query, pathPrefix := req.query, exactPath(req.pathPrefix)
 	excludes, err := pathExcludeValues(req.pathExclude)
 	if err != nil {
-		return emptySearchOutput(req.mode, req.query), err
+		return emptySearchOutput(req.mode, query), err
 	}
 	scoped := query
 	if req.mode == string(opengrok.ModePath) {
@@ -62,22 +63,22 @@ func (s *Service) search(ctx context.Context, req searchRequest) (SearchOutput, 
 	req.query, req.pathPrefix = applyPathExclude(scoped, pathPrefix, excludes, req.mode, false)
 
 	if err := validateResponseMode(req.responseMode); err != nil {
-		return emptySearchOutput(req.mode, req.query), err
+		return emptySearchOutput(req.mode, query), err
 	}
 
 	sortOrder, backendSort, err := parseSort(req.sort)
 	if err != nil {
-		return emptySearchOutput(req.mode, req.query), err
+		return emptySearchOutput(req.mode, query), err
 	}
 
 	budget, err := s.resolveBudgetTier(req.contextBudget)
 	if err != nil {
-		return emptySearchOutput(req.mode, req.query), err
+		return emptySearchOutput(req.mode, query), err
 	}
 
 	projects, err := s.resolveSearchProjects(req.project, req.projects, req.allowAllProjects)
 	if err != nil {
-		return emptySearchOutput(req.mode, req.query), err
+		return emptySearchOutput(req.mode, query), err
 	}
 	project := firstProject(projects)
 
@@ -88,7 +89,7 @@ func (s *Service) search(ctx context.Context, req searchRequest) (SearchOutput, 
 	if req.cursor != "" {
 		state, err := cursor.Decode(req.cursor)
 		if err != nil {
-			return emptySearchOutput(req.mode, req.query), invalidCursorError()
+			return emptySearchOutput(req.mode, query), invalidCursorError()
 		}
 
 		expected := cursor.State{
@@ -101,7 +102,7 @@ func (s *Service) search(ctx context.Context, req searchRequest) (SearchOutput, 
 			Sort:       sortOrder,
 		}
 		if err := state.Validate(expected); err != nil {
-			return emptySearchOutput(req.mode, req.query), invalidCursorError()
+			return emptySearchOutput(req.mode, query), invalidCursorError()
 		}
 
 		offset = state.Offset
@@ -125,22 +126,9 @@ func (s *Service) search(ctx context.Context, req searchRequest) (SearchOutput, 
 	if s.cfg.Capabilities.ServerSideSort {
 		backendRequest.Sort = backendSort
 	}
-	// OpenGrok before 1.4 rejects a leading wildcard by default, but accepts the
-	// same exclusion as a regex. That form is not the default because it needs
-	// a much longer query in the path field.
 	regexRequest := backendRequest
 	regexRequest.Query, regexRequest.PathPrefix = applyPathExclude(scoped, pathPrefix, excludes, req.mode, true)
-	hasWildcards := regexRequest.Query != backendRequest.Query || regexRequest.PathPrefix != backendRequest.PathPrefix
-	if hasWildcards && s.wildcardsRejected.Load() {
-		backendRequest, hasWildcards = regexRequest, false
-	}
-	result, err := s.backend.Search(ctx, backendRequest)
-	if hasWildcards && isQueryParserStatus(err) && s.unsupportedModeError(req.mode) == nil {
-		if retried, retryErr := s.backend.Search(ctx, regexRequest); retryErr == nil {
-			result, err = retried, nil
-			s.wildcardsRejected.Store(true)
-		}
-	}
+	result, err := s.searchExcluding(ctx, backendRequest, regexRequest)
 	if err != nil {
 		if isQueryParserStatus(err) {
 			// OpenGrok answers 400 both for a malformed query and for a search
@@ -148,11 +136,11 @@ func (s *Service) search(ctx context.Context, req searchRequest) (SearchOutput, 
 			// already found the mode unavailable, the query is not the problem
 			// and query-syntax advice actively misleads the caller.
 			if modeErr := s.unsupportedModeError(req.mode); modeErr != nil {
-				return emptySearchOutput(req.mode, req.query), modeErr
+				return emptySearchOutput(req.mode, query), modeErr
 			}
-			return emptySearchOutput(req.mode, req.query), newQueryParserError(req.query, queryParseHint(query, req.mode), err)
+			return emptySearchOutput(req.mode, query), newQueryParserError(req.query, queryParseHint(query, req.mode), err)
 		}
-		return emptySearchOutput(req.mode, req.query), fmt.Errorf("search: %w", err)
+		return emptySearchOutput(req.mode, query), fmt.Errorf("search: %w", err)
 	}
 
 	// The file window starting at offset holds every line match in those files.
@@ -180,7 +168,7 @@ func (s *Service) search(ctx context.Context, req searchRequest) (SearchOutput, 
 	if lineOffset > len(windowHits) {
 		// The window shrank (reindex, or a changed corpus) — the saved position
 		// no longer exists, and silently returning page 1 would look like a loop.
-		return emptySearchOutput(req.mode, req.query), invalidCursorError()
+		return emptySearchOutput(req.mode, query), invalidCursorError()
 	}
 	lineCap, lineCapField := pageSize, "page_size"
 	if req.maxLines > 0 && req.maxLines < lineCap {
@@ -235,7 +223,7 @@ func (s *Service) search(ctx context.Context, req searchRequest) (SearchOutput, 
 
 	nextCursor, err := s.nextCursor(nextState, result.TotalHits, windowExhausted)
 	if err != nil {
-		return emptySearchOutput(req.mode, req.query), fmt.Errorf("search cursor: %w", err)
+		return emptySearchOutput(req.mode, query), fmt.Errorf("search cursor: %w", err)
 	}
 
 	if omitted != nil {
@@ -298,8 +286,8 @@ func (s *Service) search(ctx context.Context, req searchRequest) (SearchOutput, 
 	}
 	if result.TotalHits > searchWarnThreshold {
 		msg := fmt.Sprintf("Query matched %d files. Consider narrowing with path_prefix, file_type, or a more specific query.", result.TotalHits)
-		if req.userQuery == "" { // symbol searches do not accept these filters
-			msg = fmt.Sprintf("Query matched %d files. To narrow with path_prefix or file_type, use a code search for the symbol with mode=%s.", result.TotalHits, req.mode)
+		if req.userQuery == "" { // symbol searches do not accept file_type
+			msg = fmt.Sprintf("Query matched %d files. Consider narrowing with path_prefix or path_exclude.", result.TotalHits)
 		}
 		if req.userQuery != "" && !req.autoQuoted && !req.loose && isMultiWord(req.userQuery) {
 			msg += fmt.Sprintf(" For an exact phrase, wrap it in quotes: %q.", req.userQuery)
@@ -366,7 +354,7 @@ func (s *Service) search(ctx context.Context, req searchRequest) (SearchOutput, 
 	return SearchOutput{
 		Project:       project,
 		Mode:          req.mode,
-		Query:         req.query,
+		Query:         query,
 		Pagination:    pagination,
 		Results:       results,
 		WarningFields: warnings.fields(),
@@ -374,6 +362,25 @@ func (s *Service) search(ctx context.Context, req searchRequest) (SearchOutput, 
 		Expansion:     expansion,
 		compact:       req.responseMode == "compact",
 	}, nil
+}
+
+// searchExcluding sends request, or regexRequest, which has the same path
+// exclusions as regexes. OpenGrok before 1.4 rejects a leading wildcard by default,
+// but accepts a regex. That form is not the default because it needs a much longer
+// query in the path field.
+func (s *Service) searchExcluding(ctx context.Context, request, regexRequest opengrok.SearchRequest) (opengrok.SearchResult, error) {
+	hasWildcards := regexRequest.Query != request.Query || regexRequest.PathPrefix != request.PathPrefix
+	if hasWildcards && s.wildcardsRejected.Load() {
+		return s.backend.Search(ctx, regexRequest)
+	}
+	result, err := s.backend.Search(ctx, request)
+	if hasWildcards && isQueryParserStatus(err) && s.unsupportedModeError(string(request.Mode)) == nil {
+		if retried, retryErr := s.backend.Search(ctx, regexRequest); retryErr == nil {
+			s.wildcardsRejected.Store(true)
+			return retried, nil
+		}
+	}
+	return result, err
 }
 
 // projectMatchWarning explains which projects path_exclude affects by name. It is

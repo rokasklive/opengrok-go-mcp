@@ -52,7 +52,7 @@ func TestReadFileResourceMatchesSlashContainingPath(t *testing.T) {
 	if err := json.Unmarshal([]byte(result.Contents[0].Text), &output); err != nil {
 		t.Fatalf("resource JSON unmarshal returned error: %v", err)
 	}
-	if output.Content != "final class Engine {}" {
+	if output.Content != "1|final class Engine {}" {
 		t.Fatalf("content = %q, want file body", output.Content)
 	}
 }
@@ -95,7 +95,7 @@ func TestReadFileResourceLineFragmentSelectsContext(t *testing.T) {
 	if output.LineNumber != 2 {
 		t.Fatalf("LineNumber = %d, want 2", output.LineNumber)
 	}
-	if output.Content != "one\ntwo\nthree" {
+	if output.Content != "1|one\n2|two\n3|three" {
 		t.Fatalf("Content = %q, want selected context around line 2", output.Content)
 	}
 }

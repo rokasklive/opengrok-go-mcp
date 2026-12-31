@@ -67,6 +67,12 @@ func (s *Service) warnNoMatches(ctx context.Context, warnings *warningSet, mode,
 		advice = " Each part of a name must match completely: try a wildcard such as client*. A wildcard does not reach past a dot: use *_test, not *_test.go, and go, not *.go."
 	case opengrok.ModeHistory:
 		found = "No commits match."
+		if plainWord.MatchString(query) {
+			advice = " Words must match completely: try another form of the word, or a wildcard such as limitation*, which also finds limitations."
+		}
+		if s.cfg.Capabilities.FileHistory && s.cfg.Capabilities.GetFileContext {
+			advice += " The message may not name what the commit changed. To find the commit behind a line of code, read the file with include_annotations=true."
+		}
 	default:
 		if plainWord.MatchString(query) {
 			advice = " Words must match completely, so timeout does not find WithTimeout: try a wildcard such as *timeout*."

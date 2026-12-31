@@ -27,7 +27,7 @@ func TestFileHistory(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := HistoryItem{"r", "2026-01-01T10:00:00Z", "Ada Example", "Use a<b> and @tag\n\nCo-Authored-By: Bo"}
+	want := HistoryItem{Revision: "r", Date: "2026-01-01T10:00:00Z", Author: "Ada Example", Message: "Use a<b> and @tag\n\nCo-Authored-By: Bo", URL: "https://grok.example.com/source/diff/platform/a.go?r1=/platform/a.go%40r&r2=/platform/a.go%40r"}
 	if len(first.Commits) != historyPageSize || first.Commits[0] != want || first.TotalHits != historyPageSize+2 {
 		t.Errorf("first page = %+v", first)
 	}

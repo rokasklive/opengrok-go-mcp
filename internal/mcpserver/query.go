@@ -423,6 +423,17 @@ func applyPathExclude(query, pathPrefix string, excludes []string, mode string, 
 	}
 }
 
+// symbolPathFilter is what the path field gets in a search for symbols, and the
+// values of path_exclude.
+func symbolPathFilter(pathPrefix, pathExclude string, asRegex bool) (filter string, excludes []string, err error) {
+	excludes, err = pathExcludeValues(pathExclude)
+	if err != nil {
+		return "", nil, err
+	}
+	_, filter = applyPathExclude("", exactPath(pathPrefix), excludes, string(opengrok.ModeDefinition), asRegex)
+	return filter, excludes, nil
+}
+
 // plainPath is a path without Lucene syntax or wildcards.
 var plainPath = regexp.MustCompile(`^[\w./-]+$`)
 

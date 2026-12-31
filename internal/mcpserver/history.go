@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/rokasklive/opengrok-go-mcp/internal/links"
 	"github.com/rokasklive/opengrok-go-mcp/internal/opengrok"
 )
 
@@ -32,6 +33,9 @@ type HistoryItem struct {
 	Date     string `json:"date"`
 	Author   string `json:"author"`
 	Message  string `json:"message"`
+	// URL shows what the commit changed in the file, or for the first commit the file
+	// itself. It is empty for a directory, because OpenGrok has no page for a commit.
+	URL string `json:"url,omitempty"`
 }
 
 type FileHistoryOutput struct {
@@ -60,23 +64,41 @@ func (s *Service) GetFileHistory(ctx context.Context, input FileHistoryInput) (F
 		return FileHistoryOutput{}, err
 	}
 
-	history, err := s.backend.History(ctx, project, filePath, offset, pageSize)
+	// One more commit than the page has, for the link to the change of the last one.
+	history, err := s.backend.History(ctx, project, filePath, offset, pageSize+1)
 	if err != nil {
 		return FileHistoryOutput{}, mapFileContentError(err)
 	}
+	entries := history.Entries
+	page := entries[:min(len(entries), pageSize)]
+	isFile := false
+	if filePath != "" && len(page) > 0 {
+		// The history does not tell a file from a directory, which has no content.
+		_, err := s.backend.FileContent(opengrok.BackgroundRead(ctx), project, filePath)
+		isFile = err == nil
+	}
 
-	commits := make([]HistoryItem, 0, len(history.Entries))
+	commits := make([]HistoryItem, 0, len(page))
 	shortened := 0
-	for _, entry := range history.Entries {
+	for i, entry := range page {
 		message, cut := shorten(strings.TrimSpace(withoutEmails(entry.Message)), maxCommitMessageLength)
 		if cut {
 			shortened++
+		}
+		link := ""
+		switch {
+		case !isFile:
+		case i+1 < len(entries):
+			link = s.links.Diff(project, filePath, entries[i+1].Revision, entry.Revision)
+		default:
+			link = links.AtRevision(s.links.File(project, filePath, 0).DisplayURL, entry.Revision)
 		}
 		commits = append(commits, HistoryItem{
 			Revision: entry.Revision,
 			Date:     time.UnixMilli(entry.Date).UTC().Format(time.RFC3339),
 			Author:   authorName(entry.Author),
 			Message:  message,
+			URL:      link,
 		})
 	}
 	total := max(history.Total, offset+len(commits))
@@ -146,6 +168,23 @@ func commitSnippet(text string) (string, bool) {
 	return shorten(strings.TrimSpace(head+rest), maxCommitSnippetLength)
 }
 
+// linkCommit makes the links of a commit in a search show its file as the commit left
+// it, not the current one.
+func linkCommit(result *Result) {
+	revision, _, _ := strings.Cut(*result.Snippet, " ")
+	if result.Citation.URL == "" || !commitHead.MatchString(*result.Snippet) {
+		return
+	}
+	result.Citation = citation(result.Citation.Title, links.AtRevision(result.Citation.URL, revision), 0)
+	if result.DisplayURL != "" {
+		result.DisplayURL = result.Citation.URL
+	}
+	if result.RawURL != nil {
+		raw := links.AtRevision(*result.RawURL, revision)
+		result.RawURL = &raw
+	}
+}
+
 // groupCommits returns one result for each commit on the page. OpenGrok returns one
 // for each file that it changed, all with the full message.
 func groupCommits(results []Result, req searchRequest) (grouped []Result, shortened int) {
@@ -165,6 +204,7 @@ func groupCommits(results []Result, req searchRequest) (grouped []Result, shorte
 			}
 			continue
 		}
+		linkCommit(&result)
 		text, cut := commitSnippet(key.text)
 		if cut {
 			shortened++

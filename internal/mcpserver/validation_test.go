@@ -52,7 +52,7 @@ func TestErrValidationClasses(t *testing.T) {
 			args:           map[string]any{"operation": "code", "query": "Engine", "frobnicate": true},
 			wantCode:       codeUnknownField,
 			wantMessage:    "frobnicate",
-			wantSuggestion: "not a recognized parameter",
+			wantSuggestion: "Accepted fields of code: ",
 		},
 	}
 
@@ -98,15 +98,11 @@ func TestCompactSearchResultLimitArguments(t *testing.T) {
 
 	result := call("code", "max_results")
 	body := mustToolErrorBody(t, result)
-	if body.ErrorCode != codeUnknownField || body.Message != `Unknown field "max_results" for operation "code".` {
+	if body.ErrorCode != codeUnknownField || body.Message != `Use page_size instead of max_results. Unknown field "max_results" for operation "code".` {
 		t.Fatalf("unexpected validation error: %+v", body)
 	}
-	want := "Use `page_size` for `operation=code`. `max_results` is only supported by `operation=read`."
-	if body.Suggestion != want {
-		t.Errorf("suggestion = %q, want %q", body.Suggestion, want)
-	}
-	if got := toolResultText(result); !strings.Contains(got, want) {
-		t.Errorf("error text = %q, want it to contain %q", got, want)
+	if got := toolResultText(result); !strings.HasPrefix(got, "Use page_size") {
+		t.Errorf("error text = %q, want it to start with the fix", got)
 	}
 
 	if result := call("code", "page_size"); result.IsError {

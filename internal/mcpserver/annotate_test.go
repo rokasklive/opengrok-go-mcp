@@ -46,7 +46,7 @@ func TestFileAnnotations(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if !slices.Equal(output.Annotations, tt.want) || output.AnnotationsAvailable != (tt.want != nil) || len(output.Warnings) != 0 {
+			if !slices.Equal(output.Annotations, tt.want) || (output.AnnotationsAvailable != nil) != tt.input.IncludeAnnotations || tt.want != nil && !*output.AnnotationsAvailable || len(output.Warnings) != 0 {
 				t.Errorf("annotations = %+v, available = %v, warnings = %+v, want %+v", output.Annotations, output.AnnotationsAvailable, output.Warnings, tt.want)
 			}
 			if data, _ := json.Marshal(output); strings.Contains(string(data), "@") {
@@ -73,7 +73,7 @@ func TestFileAnnotationsUnavailable(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				if output.Content == "" || output.AnnotationsAvailable || len(output.Warnings) != 1 || output.Warnings[0].Code != warnNoAnnotations {
+				if output.Content == "" || *output.AnnotationsAvailable || len(output.Warnings) != 1 || output.Warnings[0].Code != warnNoAnnotations {
 					t.Errorf("output = %+v, want content and a warning", output)
 				}
 				if elapsed := time.Since(start); elapsed > annotationTimeout {
@@ -91,7 +91,7 @@ func TestFileAnnotationsPartial(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !output.AnnotationsAvailable || len(output.Annotations) != 2 || len(output.Warnings) != 1 || !strings.Contains(output.Warnings[0].Message, "up to line 4") {
+	if !*output.AnnotationsAvailable || len(output.Annotations) != 2 || len(output.Warnings) != 1 || !strings.Contains(output.Warnings[0].Message, "up to line 4") {
 		t.Errorf("annotations = %+v, warnings = %+v", output.Annotations, output.Warnings)
 	}
 }
@@ -110,13 +110,13 @@ func TestFileAnnotationsSkipCachedContent(t *testing.T) {
 	}
 	read(false)
 	fake.fileContent = "new\n" + fake.fileContent
-	if got := read(false); strings.HasPrefix(got, "new") {
+	if got := read(false); strings.HasPrefix(got, "1|new") {
 		t.Fatal("content was not cached")
 	}
-	if got := read(true); !strings.HasPrefix(got, "new") {
+	if got := read(true); !strings.HasPrefix(got, "1|new") {
 		t.Errorf("content with annotations = %q, want the current one", got)
 	}
-	if got := read(false); !strings.HasPrefix(got, "new") {
+	if got := read(false); !strings.HasPrefix(got, "1|new") {
 		t.Errorf("content after it = %q, want the refreshed one", got)
 	}
 }
