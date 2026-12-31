@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // Plays a rough sea as a stop-motion loop of paper pieces: at full speed while
-// the pointer moves, almost stopped while it rests. A piece is only put down,
+// the pointer moves, a bit slower while it rests. A piece is only put down,
 // moved, swapped for the next drawing or hidden behind another, never bent. It
 // reads nothing else on the page.
 (() => {
-  const poses = 96, perSecond = 12, idle = .03, turn = 2 * Math.PI;
+  const poses = 96, perSecond = 12, idle = .6, turn = 2 * Math.PI;
   const world = document.getElementById("world"), still = matchMedia("(prefers-reduced-motion: reduce)");
   const art = Object.fromEntries([...world.children].map(img => [img.id, img]));
 
@@ -88,31 +88,23 @@
     for (const row of rows) draw(row, pose);
   };
   const play = now => {
-    const past = Math.min(now - last, resting ? 1000 : 100), on = now - moved < 150;
+    const past = Math.min(now - last, 100), on = now - moved < 150;
     last = now;
     speed += ((on ? 1 : idle) - speed) * (1 - Math.exp(-past / (on ? 90 : 450)));
     time = (time + past / 1000 * perSecond * speed) % poses;
     if (pose !== Math.floor(time)) { pose = Math.floor(time); show(); }
-    next(!on && speed < 1.1 * idle);
+    next();
   };
-  // At rest a pose stays for seconds, so it only looks now and then.
-  let frame = 0, timer = 0, resting = false;
-  const next = rest => {
-    cancelAnimationFrame(frame);
-    clearTimeout(timer);
-    resting = rest;
-    if (still.matches) return;
-    if (rest) timer = setTimeout(() => { frame = requestAnimationFrame(play); }, 400);
-    else frame = requestAnimationFrame(play);
+  let frame = 0;
+  const next = () => {
+    cancelAnimationFrame(frame); // never two loops
+    if (!still.matches) frame = requestAnimationFrame(play);
   };
   Promise.all(Object.values(art).map(img => img.decode())).then(() => {
     show();
     world.replaceChildren(art.sun, ...rows.map(row => row.el));
-    addEventListener("pointermove", () => {
-      moved = performance.now();
-      if (resting) { last = moved; next(false); }
-    }, { passive: true });
-    still.addEventListener("change", () => next(false));
-    next(false);
+    addEventListener("pointermove", () => { moved = performance.now(); }, { passive: true });
+    still.addEventListener("change", next);
+    next();
   }, () => {}); // without a drawing the sheets stay as they lie
 })();
