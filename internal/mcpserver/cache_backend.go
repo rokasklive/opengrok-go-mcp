@@ -13,7 +13,8 @@ import (
 
 var _ Backend = (*CachingBackend)(nil)
 
-// CachingBackend wraps a Backend with an in-memory TTL cache.
+// CachingBackend wraps a Backend with an in-memory TTL cache. A new login clears
+// it, so an answer to a request from before that is not stored.
 type CachingBackend struct {
 	backend Backend
 	cache   *cache.Cache
@@ -38,12 +39,13 @@ func (c *CachingBackend) ListProjects(ctx context.Context) ([]string, error) {
 		}
 	}
 
+	cleared := c.cache.Cleared()
 	projects, err := c.backend.ListProjects(ctx)
 	if err != nil {
 		return nil, err
 	}
 
-	c.cache.Set(key, cloneStrings(projects))
+	c.cache.SetSince(cleared, key, cloneStrings(projects))
 	c.checkEviction()
 	return cloneStrings(projects), nil
 }
@@ -73,12 +75,13 @@ func (c *CachingBackend) ListFilesWithMetadata(
 		}
 	}
 
+	cleared := c.cache.Cleared()
 	entries, truncated, err := listFilesWithMetadata(ctx, c.backend, project, path)
 	if err != nil {
 		return nil, false, err
 	}
 
-	c.cache.Set(key, cachedFileList{
+	c.cache.SetSince(cleared, key, cachedFileList{
 		entries:   cloneFileEntries(entries),
 		truncated: truncated,
 	})
@@ -107,12 +110,13 @@ func (c *CachingBackend) FileContent(ctx context.Context, project string, filePa
 		}
 	}
 
+	cleared := c.cache.Cleared()
 	content, err := c.backend.FileContent(ctx, project, filePath)
 	if err != nil {
 		return "", err
 	}
 
-	c.cache.Set(key, content)
+	c.cache.SetSince(cleared, key, content)
 	c.checkEviction()
 	return content, nil
 }
@@ -126,12 +130,13 @@ func (c *CachingBackend) FileDefinitions(ctx context.Context, project string, fi
 		}
 	}
 
+	cleared := c.cache.Cleared()
 	definitions, err := c.backend.FileDefinitions(ctx, project, filePath)
 	if err != nil {
 		return nil, err
 	}
 
-	c.cache.Set(key, slices.Clone(definitions))
+	c.cache.SetSince(cleared, key, slices.Clone(definitions))
 	c.checkEviction()
 	return definitions, nil
 }

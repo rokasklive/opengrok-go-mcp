@@ -50,6 +50,9 @@ func run() error {
 	if len(os.Args) > 1 && os.Args[1] == "setup" {
 		return setup(os.Args[2:], os.Stdout)
 	}
+	if len(os.Args) > 1 && os.Args[1] == "login" {
+		return runLogin(os.Args[2:], os.Stdout)
+	}
 
 	cfg := config.FromEnv()
 
@@ -57,7 +60,8 @@ func run() error {
 	showVersion := fs.Bool("version", false, "print the version and exit")
 	fs.Usage = func() {
 		fmt.Fprint(fs.Output(), "Usage: opengrok-go-mcp [flags]\n"+
-			"       opengrok-go-mcp setup <address> [flags]   test and save a connection; see setup --help\n\n")
+			"       opengrok-go-mcp setup <address> [flags]   test and save a connection; see setup --help\n"+
+			"       opengrok-go-mcp login [address] [flags]   log in with the browser; see login --help\n\n")
 		fs.PrintDefaults()
 	}
 	if err := cfg.RegisterFlags(fs); err != nil {
@@ -89,11 +93,17 @@ func run() error {
 		return err
 	}
 
-	mcpServer := newServer(cfg, httpClient)
+	mcpServer, userLogin := newServer(cfg, httpClient)
 	if cfg.Transport == config.TransportStdio {
 		return serveStdio(mcpServer)
 	}
 
+	return serve(newHTTPServer(cfg.Listen, newHTTPHandler(cfg, mcpServer, userLogin), cfg.ReadTimeout, cfg.WriteTimeout))
+}
+
+// newHTTPHandler returns the handler for HTTP mode. It includes the login page
+// only if the user set an address for it.
+func newHTTPHandler(cfg config.Config, mcpServer *mcp.Server, userLogin *userLogin) http.Handler {
 	// HTTP mode has no inbound client auth, so origin verification is the only
 	// thing standing between a browser page and tool execution (CVE-2026-33252).
 	// The SDK stopped applying this by default in v1.6.0; set it explicitly.
@@ -106,9 +116,10 @@ func run() error {
 
 	mux := http.NewServeMux()
 	mux.Handle("/mcp", handler)
-
-	server := newHTTPServer(cfg.Listen, mux, cfg.ReadTimeout, cfg.WriteTimeout)
-	return serve(server)
+	if cfg.LoginPageURL != "" && userLogin != nil {
+		mux.Handle("/login/", userLogin.page)
+	}
+	return mux
 }
 
 // reportInvalidConfig ends an HTTP server, because whoever runs it reads its

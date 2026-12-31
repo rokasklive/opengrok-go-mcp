@@ -277,3 +277,64 @@ func TestProjectListWarnsAboutOldCopies(t *testing.T) {
 		}
 	}
 }
+
+func TestResultsWarnAboutAnOldCopy(t *testing.T) {
+	ctx := context.Background()
+	newest := time.Date(2026, 6, 3, 9, 0, 0, 0, time.UTC)
+	hit := func(project string) opengrok.Hit {
+		text := "func Client() {}"
+		return opengrok.Hit{Project: project, FilePath: "a.go", LineNumber: 1, Snippet: &text}
+	}
+	one, two := []opengrok.Hit{hit("platform")}, []opengrok.Hit{hit("platform"), hit("infra")}
+	yes := true
+	search := func(s *Service) (WarningFields, error) {
+		out, err := s.SearchCode(ctx, SearchCodeInput{Query: "Client", AllowAllProjects: &yes})
+		return out.WarningFields, err
+	}
+	for name, test := range map[string]struct {
+		hits []opengrok.Hit
+		age  time.Duration
+		call func(*Service) (WarningFields, error)
+		want int
+	}{
+		"search":           {one, oldCopyAge + time.Second, search, 1},
+		"recent copy":      {one, oldCopyAge, search, 0},
+		"several projects": {two, oldCopyAge + time.Second, search, 0},
+		"nothing found":    {nil, oldCopyAge + time.Second, search, 0}, // NO_RESULTS says it
+		"search and read": {one, oldCopyAge + time.Second, func(s *Service) (WarningFields, error) {
+			out, err := s.SearchAndRead(ctx, SearchAndReadInput{Project: "platform", Query: "Client"})
+			return out.WarningFields, err
+		}, 1},
+		"find": {one, oldCopyAge + time.Second, func(s *Service) (WarningFields, error) {
+			out, err := s.FindSymbolAndReferences(ctx, FindSymbolAndReferencesInput{Project: "platform", Symbol: "Client"})
+			return out.WarningFields, err
+		}, 1},
+		"list symbols": {one, oldCopyAge + time.Second, func(s *Service) (WarningFields, error) {
+			out, err := s.ListSymbols(ctx, ListSymbolsInput{Project: "platform"})
+			return out.WarningFields, err
+		}, 1},
+	} {
+		backend := &fakeBackend{indexTime: newest.Add(test.age), history: []opengrok.HistoryEntry{{Date: newest.UnixMilli()}},
+			fileContent: "func Client() {}", searchResult: opengrok.SearchResult{TotalHits: len(test.hits), Hits: test.hits}}
+		cfg := testConfig()
+		cfg.Projects = []string{"platform", "infra"}
+		cfg.Capabilities.FileHistory = true
+		fields, err := test.call(NewService(cfg, backend))
+		if err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+		got := 0
+		for _, warning := range fields.Warnings {
+			if warning.Code != warnOldProjectCopy {
+				continue
+			}
+			got++
+			if !strings.Contains(warning.Message, "copy of platform is from 2026-06-03.") {
+				t.Errorf("%s: message = %q", name, warning.Message)
+			}
+		}
+		if got != test.want {
+			t.Errorf("%s: %d warnings about the copy, want %d: %+v", name, got, test.want, fields.Warnings)
+		}
+	}
+}

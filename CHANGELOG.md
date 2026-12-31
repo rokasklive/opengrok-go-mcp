@@ -16,9 +16,15 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Log in with the browser: if OpenGrok requires a login, tool calls offer a link to a page on the user's computer. No restart is needed,
+  the login does not go through the AI, and it can be remembered in the credential store of the system. `opengrok-go-mcp login`
+  opens the same page and `--remove` deletes a saved login. In HTTP mode the page warns that everyone who can reach the server shares the
+  login, and `OPENGROK_MCP_LOGIN_PAGE_URL` offers the page to other computers (#98).
+- A login is not sent on when OpenGrok redirects from `https://` to `http://` (#98).
 - The history of a directory or project has the `files` that each commit changed, up to 10, with `files_total` and
   `COMMIT_FILES_OMITTED` if there are more (#156). For a directory, these are the files in it.
 - `PROJECT_COPY_MAY_BE_OLD` names projects in the project list whose newest commit is more than 30 days older than the index (#157).
+  Searches and symbol lists have it too, if the results on the first page are all from one such project.
 - `setup` says which functions are missing or limited because OpenGrok refused the login, and saves the connection if searches work (#159). `opengrok://capabilities` has `LOGIN_REFUSED` for
   them, instead of advice to set a token that is already set, and `LOGIN_REQUIRED` if none is set (#160).
 - The error for a path that a read, an outline or history does not find names it and the date of the newest commit in the copy, says how to check it, and that a file path can be that of a directory (#162).

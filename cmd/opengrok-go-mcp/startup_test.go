@@ -40,7 +40,7 @@ func connectClient(t *testing.T, cfg config.Config) *mcp.ClientSession {
 	} else if httpClient, err := newHTTPClient(cfg); err != nil {
 		server = newInvalidConfigServer(cfg, err)
 	} else {
-		server = newServer(cfg, httpClient)
+		server, _ = newServer(cfg, httpClient)
 	}
 	clientTransport, serverTransport := mcp.NewInMemoryTransports()
 	if _, err := server.Connect(t.Context(), serverTransport, nil); err != nil {

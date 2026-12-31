@@ -32,7 +32,7 @@ opengrok-go-mcp setup https://opengrok.example.com/source --default-project plat
 | `--insecure-skip-tls-verify` | As `OPENGROK_MCP_INSECURE_SKIP_TLS_VERIFY=true`. Last resort |
 
 Each run replaces everything that was saved. To check the connection, `setup` uses only its
-arguments and `OPENGROK_MCP_API_TOKEN`; it ignores the other `OPENGROK_MCP_*` variables, which
+arguments and `OPENGROK_MCP_API_TOKEN` or the saved login; it ignores the other `OPENGROK_MCP_*` variables, which
 a client may not have. If the connection uses a proxy from `HTTPS_PROXY` or `HTTP_PROXY`,
 `setup` says so: set that variable in each client too, because clients may not pass it on.
 
@@ -40,8 +40,9 @@ If OpenGrok refuses the login only for some functions, such as file lists, `setu
 connection. The login can lack a permission or be wrong: some servers allow searches without a valid login.
 Without a login, `setup` names what needs one. In a client, `opengrok://capabilities` names the operations.
 
-**Logins are never saved.** If OpenGrok requires one, set `OPENGROK_MCP_API_TOKEN` in the
-environment of `setup`, and in the configuration of each client. An address that contains an
+**This file never contains a login.** If OpenGrok requires one, run `opengrok-go-mcp login <address>` before
+`setup` (see [Login Page](#login-page)), or set `OPENGROK_MCP_API_TOKEN` in the environment of `setup` and in the
+configuration of each client. An address that contains an
 `@` is refused, because it may contain a login.
 
 **Location:** `.config/opengrok-go-mcp/config.json` in the home directory, on macOS, Linux and
@@ -99,6 +100,7 @@ A file that is needed but cannot be used is reported as a wrong setting.
 |---|---|---|
 | `OPENGROK_MCP_TRANSPORT` | `stdio` | Set to `http` to enable Streamable HTTP mode |
 | `OPENGROK_MCP_LISTEN` | `127.0.0.1:8765` | HTTP listen address |
+| `OPENGROK_MCP_LOGIN_PAGE_URL` | *(none)* | HTTP mode only: offers the [login page](#login-page) to other computers. The address at which they reach this server, without `/mcp`, such as `https://mcp.example.com` |
 | `OPENGROK_MCP_TOOL_SURFACE` | `compact` | `compact` (consolidated wrapper tools), `full` (fine-grained tools), or `gateway` (experimental) |
 | `OPENGROK_MCP_AGENT_PROFILE` | `economy` (unset) | `rich` bundles expanded defaults (auto-expand on, `response_mode=full`, `include_links` on, the joined `warning` and full `citation` in every response). Per-call fields override the profile. Invalid values are reported as a wrong setting; see [Wrong Settings And Unreachable Servers](#wrong-settings-and-unreachable-servers) |
 | `OPENGROK_MCP_MEMORY_ENABLED` | `true` | Process-scoped memory on the **full** surface only (stdio). Disabled over HTTP regardless of this setting |
@@ -119,6 +121,60 @@ as in `Basic CORP\\jane:s3cret`.
 The login is encoded as UTF-8. The base64 form of `user:password` works too and is sent
 unchanged. Use it if the password ends with a space, which would be removed, or if the
 server expects another character encoding.
+
+## Login Page
+
+If OpenGrok requires a login and `OPENGROK_MCP_API_TOKEN` is not set, tool calls offer a link to a page
+where the user logs in with a user name and password, or an API token. MCP clients that can show links ask the user directly
+and continue the call after the login. Others get the link in the error, for the agent to pass on. No restart is
+needed, and the login does not go through the client or the AI.
+
+The server tries the login once with OpenGrok before it uses it. A link stops working after a login, after 5 failed
+ones, or 15 minutes after a tool call last gave it out. If OpenGrok later rejects the login, the page is offered again.
+
+**Saved logins.** With "Remember", the login is saved in the credential store of the system: Keychain on macOS,
+Credential Manager on Windows, and Secret Service (such as GNOME Keyring) on Linux. Without one, the login works until the
+server stops; it is never written to a file. Other programs that run as the same user may be able to read it. A saved
+login is only sent to the OpenGrok address it was entered for.
+
+The command `login` does the same without a tool call, and always saves:
+
+```bash
+opengrok-go-mcp login https://opengrok.example.com/source
+```
+
+| Flag | Effect |
+|---|---|
+| `--remove` | Deletes the saved login. Running servers keep it until they are restarted |
+| `--http` | Saves or deletes the login for [HTTP mode](#login-page-in-http-mode) |
+| `--web-base-url`, `--ca-file`, `--allow-legacy-tls`, `--insecure-skip-tls-verify` | As for [`setup`](#settings-file) |
+
+Without an address, it is the one from `OPENGROK_MCP_BASE_URL` or from `setup`.
+
+**Containers and remote computers.** The page works only in a browser on the computer where the server runs. If the
+server runs elsewhere, set `OPENGROK_MCP_API_TOKEN`.
+
+**Servers that allow searches without a login.** Tool calls do not offer the page there. If a login shows more
+projects or functions, use the command `login` and restart the MCP server. `opengrok://capabilities` says what OpenGrok refused.
+
+**Without an installed binary**, put `go run github.com/rokasklive/opengrok-go-mcp/cmd/opengrok-go-mcp@<version>` in place of `opengrok-go-mcp`.
+
+**Precedence.** `OPENGROK_MCP_API_TOKEN` turns the page and saved logins off.
+
+### Login Page In HTTP Mode
+
+A server in HTTP mode has one login. **Everyone who can reach the server searches and reads OpenGrok with it**, because
+HTTP mode does not identify its users. The page and the error say so. A login saved for stdio is not used:
+it must be entered on the page of the HTTP server, or with `opengrok-go-mcp login --http`.
+
+| `OPENGROK_MCP_LISTEN` | Page |
+|---|---|
+| Only this computer (default) | On this computer, on a port of its own. A proxy in front of `/mcp` does not publish it |
+| Other computers too | Off. Run `opengrok-go-mcp login --http <address>` on the computer of the server, or turn the page on |
+
+`OPENGROK_MCP_LOGIN_PAGE_URL` turns the page on for other computers, below `/login/` on the port of the MCP
+endpoint. Use an `https://` address of a proxy: with `http://`, others on the network can read the login, and the page
+warns about that. Anyone who can call the tools gets the link, and could send it to somebody else.
 
 ## Logging And Debug
 
@@ -155,8 +211,8 @@ Without verification, anyone on the network path can pose as OpenGrok and read t
 A server with both problems needs both settings. They apply to every request to OpenGrok:
 the API, raw files and project discovery.
 
-Plain `http://` addresses work too. The server logs a warning at startup if a login is
-then sent unencrypted.
+Plain `http://` addresses work too. The server logs a warning if a login is then sent
+unencrypted. If an `https://` address redirects to `http://`, the login is not sent there.
 
 ## Context Expansion
 
@@ -241,7 +297,7 @@ and search-project validation. Precedence (first match wins):
 The resolved list is a startup snapshot; it does not refresh until restart. See
 [`limitations.md`](limitations.md).
 
-**Auth:** If tools return `AUTH_REQUIRED` and no token is configured, set
+**Auth:** If tools return `AUTH_REQUIRED`, log in on the [login page](#login-page), or set
 `OPENGROK_MCP_API_TOKEN` to `Bearer <token>` or `Basic <user>:<password>` and restart.
 
 **Disable scraping:** Set `OPENGROK_MCP_DISABLE_PROJECT_SCRAPE=true` when you do

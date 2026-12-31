@@ -25,19 +25,32 @@ func serveStdio(server *mcp.Server) error {
 	return server.Run(context.Background(), &mcp.StdioTransport{})
 }
 
-// newServer returns a server that checks OpenGrok in the background.
-func newServer(cfg config.Config, httpClient *http.Client) *mcp.Server {
+// newServer returns a server that checks OpenGrok in the background, and the
+// login that the user can change while it runs, or nil if a variable sets it.
+func newServer(cfg config.Config, httpClient *http.Client) (*mcp.Server, *userLogin) {
 	client := opengrok.NewClient(cfg.OpenGrokAPIBaseURL, httpClient, opengrokOptions(cfg)...)
 
 	var backend mcpserver.Backend = client
 	var cacheStats string
+	clearCache := func() {}
 	if cfg.CacheEnabled {
-		backend = mcpserver.NewCachingBackend(backend, cache.New(cfg.CacheTTL), cfg.CacheMaxSize)
+		responses := cache.New(cfg.CacheTTL)
+		clearCache = responses.Clear
+		backend = mcpserver.NewCachingBackend(backend, responses, cfg.CacheMaxSize)
 		cacheStats = fmt.Sprintf(" enabled ttl=%s max_size=%d", cfg.CacheTTL, cfg.CacheMaxSize)
 	}
 
-	return mcpserver.NewStartingMCPServer(cfg, backend, version, func() (config.Config, error) {
-		resolved, err := connect(cfg, client, backend)
+	check := func() (config.Config, error) { return connect(cfg, client, backend) }
+	var entered *userLogin
+	var login mcpserver.Login // stays nil without entered, which a typed nil would not
+	if cfg.OpenGrokAuthHeader == "" {
+		entered = newUserLogin(cfg, httpClient, client, clearCache)
+		check = func() (config.Config, error) { return entered.connect(backend) }
+		login = entered
+	}
+
+	server := mcpserver.NewStartingMCPServer(cfg, backend, version, func() (config.Config, error) {
+		resolved, err := check()
 		if err != nil {
 			log.Printf("opengrok-go-mcp: %v; the next tool call tries again", err)
 			var problem *mcpserver.Error
@@ -49,7 +62,8 @@ func newServer(cfg config.Config, httpClient *http.Client) *mcp.Server {
 		}
 		logStartupDiagnostics(resolved, cacheStats)
 		return resolved, nil
-	})
+	}, login)
+	return server, entered
 }
 
 // newInvalidConfigServer returns a server whose tools all report cause.
@@ -66,7 +80,7 @@ func newInvalidConfigServer(cfg config.Config, cause error) *mcp.Server {
 				"in the settings file, by running \"opengrok-go-mcp setup <address>\" again, or in the MCP client's configuration if it is set there", 1)
 		}
 		return cfg, problem
-	})
+	}, nil)
 }
 
 // connect resolves the projects and capabilities of OpenGrok. cfg is a copy, so

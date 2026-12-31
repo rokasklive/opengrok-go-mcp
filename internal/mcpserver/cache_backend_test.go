@@ -265,3 +265,25 @@ func TestCachingBackendDoesNotExposeCachedSliceMutation(t *testing.T) {
 		t.Fatalf("cached file entries were mutated: %#v", entriesAgain)
 	}
 }
+
+type slowBackend struct {
+	fakeBackend
+	during func()
+}
+
+func (b *slowBackend) FileContent(context.Context, string, string) (string, error) {
+	b.during()
+	return "text", nil
+}
+
+// An answer for the earlier login must not be there for the next one.
+func TestCachingBackendForgetsAnswersFromBeforeClear(t *testing.T) {
+	responses := cache.New(time.Minute)
+	backend := NewCachingBackend(&slowBackend{during: responses.Clear}, responses, 10)
+	if _, err := backend.FileContent(t.Context(), "p", "a.go"); err != nil {
+		t.Fatal(err)
+	}
+	if responses.Size() != 0 {
+		t.Error("the answer is in the cache")
+	}
+}

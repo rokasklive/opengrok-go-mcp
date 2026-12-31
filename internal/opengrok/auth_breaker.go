@@ -41,10 +41,13 @@ func IsAuthRejection(err error) bool {
 // AuthRejection returns the credential rejection that stopped this client, or
 // nil while its credentials are still accepted (or none are configured).
 func (c *Client) AuthRejection() *AuthRejectedError {
-	if c.breaker == nil {
-		return nil
-	}
-	return c.breaker.rejected.Load()
+	return c.breaker.login.Load().rejected.Load()
+}
+
+// SetAuthorizationHeader replaces the login for all further requests, and
+// forgets that the earlier one was rejected, even if it is the same.
+func (c *Client) SetAuthorizationHeader(value string) {
+	c.breaker.login.Store(&loginState{header: strings.TrimSpace(value)})
 }
 
 type backgroundReadKey struct{}
@@ -57,20 +60,33 @@ func BackgroundRead(ctx context.Context) context.Context {
 	return context.WithValue(ctx, backgroundReadKey{}, true)
 }
 
-// installAuthBreaker routes the client's requests through an authBreaker when
-// credentials are configured. It copies the http.Client so a shared one (such
+// installAuthBreaker routes the client's requests through an authBreaker. It
+// copies the http.Client so a shared one (such
 // as http.DefaultClient) is never modified.
 func (c *Client) installAuthBreaker() {
-	if c.authorizationHeader == "" {
-		return
-	}
 	next := c.httpClient.Transport
 	if next == nil {
 		next = http.DefaultTransport
 	}
 	c.breaker = &authBreaker{next: next}
+	c.breaker.login.Store(&loginState{})
 	httpClient := *c.httpClient
 	httpClient.Transport = c.breaker
+	checkRedirect := httpClient.CheckRedirect
+	httpClient.CheckRedirect = func(req *http.Request, via []*http.Request) error {
+		// net/http drops the login for another host, but not for the same one
+		// without encryption.
+		if via[0].URL.Scheme == "https" && req.URL.Scheme == "http" {
+			req.Header.Del("Authorization")
+		}
+		if checkRedirect != nil {
+			return checkRedirect(req, via)
+		}
+		if len(via) >= 10 { // like net/http
+			return errors.New("stopped after 10 redirects")
+		}
+		return nil
+	}
 	c.httpClient = &httpClient
 }
 
@@ -79,15 +95,31 @@ func (c *Client) installAuthBreaker() {
 // that same rejection without contacting the server. A rejected background read
 // stops only the background reads.
 type authBreaker struct {
-	next               http.RoundTripper
+	next  http.RoundTripper
+	login atomic.Pointer[loginState]
+}
+
+// loginState is a login and what became of it. A new login gets a new one.
+type loginState struct {
+	header             string
 	rejected           atomic.Pointer[AuthRejectedError]
 	backgroundRejected atomic.Pointer[AuthRejectedError]
 }
 
 func (b *authBreaker) RoundTrip(req *http.Request) (*http.Response, error) {
-	rejected, rejection := &b.rejected, b.rejected.Load()
+	login := b.login.Load()
+	if sent := req.Header.Get("Authorization"); sent != login.header {
+		// The login was replaced after this request was built, or a redirect
+		// dropped it. The result says nothing about the new one, and the old one
+		// may have been rejected, so it is not sent again.
+		login = &loginState{}
+		if sent != "" {
+			login.rejected.Store(&AuthRejectedError{Method: req.Method, Path: req.URL.Path, At: time.Now()})
+		}
+	}
+	rejected, rejection := &login.rejected, login.rejected.Load()
 	if rejection == nil && req.Context().Value(backgroundReadKey{}) != nil {
-		rejected, rejection = &b.backgroundRejected, b.backgroundRejected.Load()
+		rejected, rejection = &login.backgroundRejected, login.backgroundRejected.Load()
 	}
 	if rejection != nil {
 		if req.Body != nil {

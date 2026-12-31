@@ -163,7 +163,8 @@ projects. Each date takes one lookup in the history, with the usual [retries](co
 simultaneous calls share. A response waits at most 2 seconds for them, and dates and failures are kept for a minute. It is left out if OpenGrok
 has no history for the project or does not answer in time. `NO_RESULTS` has it too if one project was searched.
 If the newest commit is more than 30 days older than the index, the list warns with `PROJECT_COPY_MAY_BE_OLD`: later changes, if any, are missing. The project
-may also just have no newer commits, which OpenGrok does not tell.
+may also just have no newer commits, which OpenGrok does not tell. The first page of a search or symbol list has the same warning
+if all its results are from one such project. For that, it looks up both dates at most once a minute, and waits at most 2 seconds.
 
 **`get_file_outline`** (`opengrok_read` with `operation=outline`, `file.outline` in the
 gateway) lists what one file defines, in source order: `name`, `kind`, `signature`, `receiver` and
@@ -347,7 +348,8 @@ Concrete error conditions that must fail with a clear message:
 - **Rejected credentials** — once OpenGrok rejects the configured credentials,
   every tool fails with `AUTH_REJECTED` (with a `suggestion` telling the agent to
   report it to the user, and `details.rejected_at`/`details.path`) and no further
-  request is sent until the server restarts.
+  request is sent until the server restarts, or until the user logs in again on the
+  [login page](configuration.md#login-page).
 - **OpenGrok not usable yet** — the server connects to its client before it has
   checked OpenGrok. Until a check succeeds, every tool, memory tools included, fails
   with one of these codes. `message` gives the cause and `suggestion` the setting to
@@ -358,11 +360,17 @@ Concrete error conditions that must fail with a clear message:
   | `CONFIG_INVALID` | A setting is missing or wrong | Correct it and restart |
   | `OPENGROK_UNREACHABLE` | No connection, no answer yet, an untrusted certificate, or HTTP 5xx | Fix the network or VPN and call again; no restart |
   | `OPENGROK_API_NOT_FOUND` | The address answers, but not as the OpenGrok API | Correct `OPENGROK_MCP_BASE_URL` and restart |
-  | `AUTH_REQUIRED` | OpenGrok wants a login and none is set, or the login may not search | Set `OPENGROK_MCP_API_TOKEN` and restart |
+  | `AUTH_REQUIRED` | OpenGrok wants a login and none is set, or the login may not search | Log in on the page, no restart; or set `OPENGROK_MCP_API_TOKEN` and restart |
 
   A call waits at most 5 seconds for the check. After a failed check the next call
   starts another; calls made at the same time share one. No message contains the token
   or the full OpenGrok address.
+- **Login page** — unless `OPENGROK_MCP_API_TOKEN` is set, `AUTH_REQUIRED` and `AUTH_REJECTED` have
+  the link to the [login page](configuration.md#login-page) in `suggestion` and `details.login_url`. Pass it to the user,
+  and call the tool again after the login. Clients that support elicitation with `mode: "url"` get the link as such a request
+  first: an input request with the ID `opengrok_login` for protocol 2026-07-28, and `elicitation/create` for older ones, which works only over stdio. The
+  call waits up to 30 seconds in total for the answer and the login (5 over HTTP) and then runs. If the user declines, the error says so and has no link. Reading a
+  resource only returns the text. If HTTP mode has no page, `suggestion` names the command to run and there is no `login_url`.
 - **File-read failures** — HTTP 404 on raw file fetch maps to `FILE_NOT_FOUND`
   with project/path guidance; other upstream HTTP errors use
   `UPSTREAM_HTTP_ERROR` with `details.http_status`.
@@ -431,7 +439,7 @@ should be interpreted.
 | `KIND_FILTER_PAGE_LOCAL` | `list_symbols` kind filter applied page-locally |
 | `NO_HISTORY` | OpenGrok has no history for the path of a history request |
 | `COMMIT_FILES_OMITTED` | Commits in the history of a directory or project changed more than 10 files, or their lists of files were too large to load |
-| `PROJECT_COPY_MAY_BE_OLD` | In the project list, the newest commit of a project is more than 30 days older than the index |
+| `PROJECT_COPY_MAY_BE_OLD` | In the project list, or on the first page of a search or symbol list whose results are all from one project: the newest commit of a project is more than 30 days older than the index |
 | `COMMIT_MESSAGES_SHORTENED` | Commit messages were cut: at 500 characters in the history of a file, at 2000 in a commit search |
 | `OUTLINE_TRUNCATED` | A file outline has more definitions than the page; the rest follow via `next_cursor` |
 | `ANNOTATIONS_UNAVAILABLE` | A file read has no blame data, or only for some lines, because OpenGrok has no more, failed, or took longer than 5 seconds. The content is complete. |

@@ -124,7 +124,7 @@ func TestGatedCapabilitySaysThatTheLoginWasRefused(t *testing.T) {
 		if refused {
 			got = append(got, gated.Capability)
 		}
-		if (gated.ReasonCode == "LOGIN_REFUSED") != refused || strings.Contains(gated.Remediation, "Check the login") != refused {
+		if (gated.ReasonCode == "LOGIN_REFUSED") != refused || strings.Contains(gated.Remediation, "refused the current login") != refused {
 			t.Errorf("%+v, want LOGIN_REFUSED: %t", gated, refused)
 		}
 	}

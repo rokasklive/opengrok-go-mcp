@@ -85,7 +85,8 @@ change before a stable release.
 
 - **The age of a project is that of its newest commit.** `newest_commit_at` cannot tell an old copy
   from a project without recent changes. It is missing for lists of more than 10 projects, and for projects without history.
-  `PROJECT_COPY_MAY_BE_OLD` can therefore be about a project that is up to date.
+  `PROJECT_COPY_MAY_BE_OLD` can therefore be about a project that is up to date. Searches and symbol lists have it only
+  if all results of the first page are from one project, and file reads never do.
 
 - **Commits name at most 10 files.** The history of a directory or project has the first ones, and `files_total`.
   A commit search can find others, but can miss some. OpenGrok has no request for a single commit.
@@ -202,17 +203,19 @@ change before a stable release.
   `TOOL_UNAVAILABLE`. Once a check has succeeded, the list stays as it is until
   restart, even if one of the probes failed only for a moment.
 
-- **Rejected credentials stop all requests until restart.** Behind OpenGrok is
+- **Rejected credentials stop all requests until they are replaced.** Behind OpenGrok is
   usually a directory (LDAP/AD) where each rejected request is a failed login, so
   the first response that rejects the configured credentials — a 401 with a
   `WWW-Authenticate` challenge for the scheme sent, or any 401 from search — ends
-  all traffic for the life of the process. The server stays up (exiting would make
-  clients restart it and try again) and every tool returns `AUTH_REJECTED`. Fix
-  the token, or reset the password to match it, then restart the server. A bare
+  all traffic with them. The server stays up (exiting would make
+  clients restart it and try again) and every tool returns `AUTH_REJECTED`.
+  If they come from `OPENGROK_MCP_API_TOKEN`, fix the token, or reset the password
+  to match it, then restart the server. If they come from the login page or the
+  credential store, log in again; no restart is needed. A bare
   401 from another endpoint can be OpenGrok's API-token check with valid
   credentials, so it does not count. When a search reads files only to locate a
-  phrase and one of those reads is rejected, only such reads stop until restart;
-  search keeps working.
+  phrase and one of those reads is rejected, only such reads stop until
+  then; search keeps working.
 
 - **Zero discovered projects is a valid startup state.** When API and scrape
   discovery both fail and no explicit project list or default is configured, the
@@ -328,6 +331,13 @@ change before a stable release.
   cross-origin `POST` requests are rejected with `403` (origin verification is
   enabled explicitly, since the SDK stopped applying it by default in v1.6.0),
   but this only blocks browsers — it is not a substitute for authentication.
+
+- **HTTP mode has one login for everyone.** It cannot tell its users apart, so whoever logs in on the
+  [login page](configuration.md#login-page-in-http-mode) shares the login with all who can reach the server. The page is
+  only on the computer of the server, unless `OPENGROK_MCP_LOGIN_PAGE_URL` is set.
+
+- **The login page takes a user name and password, or an API token.** Single sign-on in front of OpenGrok is not supported.
+  In a container the page cannot be reached with stdio; use `OPENGROK_MCP_API_TOKEN`.
 
 - **`file_type` takes an OpenGrok analyzer name, not a file extension.** It maps
   to OpenGrok's `type` parameter, which expects the analyzer name (`golang`,
