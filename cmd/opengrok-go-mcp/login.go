@@ -401,7 +401,7 @@ const setTokenVariable = "set OPENGROK_MCP_API_TOKEN to \"Bearer <token>\" or \"
 // setVariables is the way to log in without a page or the command.
 func (u *userLogin) setVariables() string {
 	if u.cfg.Saved != nil {
-		return "set OPENGROK_MCP_BASE_URL and OPENGROK_MCP_API_TOKEN in the configuration of the OpenGrok MCP server and restart it, for this one server only"
+		return "set OPENGROK_MCP_BASE_URL and OPENGROK_MCP_API_TOKEN in the configuration of the OpenGrok MCP server and restart it, which then uses only that address and none of the saved servers"
 	}
 	return setTokenVariable
 }

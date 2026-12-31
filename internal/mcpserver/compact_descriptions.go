@@ -192,9 +192,11 @@ func operationEnabled(operations []string, operation string) bool {
 	return false
 }
 
+const noDefaultProject = "Default project: none configured; pass project explicitly when required"
+
 func compactDefaultProjectSlot(cfg config.Config) string {
 	if cfg.DefaultProject == "" {
-		return "Default project: none configured; pass project explicitly when required"
+		return noDefaultProject
 	}
 	return `Default project: omitting project uses "` + cfg.DefaultProject + `"`
 }

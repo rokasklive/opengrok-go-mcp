@@ -1239,3 +1239,30 @@ func TestForeignFileCursorReadsNothing(t *testing.T) {
 		}
 	}
 }
+
+// These texts misled an agent that had two servers.
+func TestTextsForSeveralServers(t *testing.T) {
+	work, _ := workAndOSS(t)
+	saveServerLogin(t, servers(t)[0], "Bearer for-work")
+	session := savedSession(t, nil)
+	if _, raw := searchOn(t, session, "third"); !strings.Contains(raw, "opengrok-go-mcp setup") || !strings.Contains(raw, "no restart") {
+		t.Errorf("does not say how to add a server: %s", raw)
+	}
+	if code, raw := searchOn(t, session, "work"); code != "" {
+		t.Fatal(raw)
+	}
+	list, tools := listed(t, session)
+	if tools["opengrok_projects"] == nil || strings.Contains(string(list), "enabled operations: ") || strings.Contains(string(list), "none configured") {
+		t.Errorf("the tools promise what a server may not have: %s", list)
+	}
+	read, err := session.ReadResource(t.Context(), &mcp.ReadResourceParams{URI: "opengrok://server/work/capabilities"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if text := read.Contents[0].Text; !strings.Contains(text, "PROBE_FAILED") || strings.Contains(text, "opengrok-go-mcp login") {
+		t.Errorf("a user who is logged in is told to log in: %s", text)
+	}
+	if work.logins() == "" {
+		t.Error("the login was not used")
+	}
+}

@@ -209,8 +209,9 @@ func (r *router) pick(name string, named bool) (runtime *savedRuntime, several b
 	if asked == "" || err != nil || i < 0 { // FindServer takes no name for the only server
 		return nil, r.several, &ToolErrorBody{
 			ErrorCode: codeUnknownServer, Details: details,
-			Message:    fmt.Sprintf("No OpenGrok server with the name %s is saved. Servers: %s.", strconv.Quote(name), names),
-			Suggestion: "Use one of these names. If it is unclear which one the user means, ask, and do not guess.",
+			Message: fmt.Sprintf("No OpenGrok server with the name %s is saved. Servers: %s.", strconv.Quote(name), names),
+			Suggestion: "Use one of these names. If it is unclear which one the user means, ask, and do not guess. " +
+				"The user can add a server with the command \"opengrok-go-mcp setup <address> --name <name>\"; no restart is needed.",
 		}
 	}
 	return r.runtime(r.servers[i]), r.several, nil
@@ -464,7 +465,10 @@ func toolWithServer(tool *mcp.Tool, servers []config.SavedServer) (*mcp.Tool, er
 		return tool, nil
 	}
 	named := *tool
-	named.Description = strings.ReplaceAll(tool.Description, capabilitiesReference, config.ServerResourceRoot+"{server}/capabilities")
+	named.Description = strings.NewReplacer(
+		capabilitiesReference, config.ServerResourceRoot+"{server}/capabilities",
+		noDefaultProject, "Default project: depends on the server, so pass project",
+	).Replace(tool.Description)
 
 	input, err := schemaCopy(tool.InputSchema)
 	if err != nil {
@@ -474,6 +478,12 @@ func toolWithServer(tool *mcp.Tool, servers []config.SavedServer) (*mcp.Tool, er
 		"type":        "string",
 		"description": fmt.Sprintf("The OpenGrok server that the user means: %s.", cmp.Or(config.ServerNames(servers), "none is saved now")),
 	})
+	properties, _ := input["properties"].(map[string]any)
+	if operation, _ := properties["operation"].(map[string]any); operation != nil {
+		if text, _ := operation["description"].(string); text != "" {
+			operation["description"] = strings.Replace(text, "enabled operations", "operations, of which a server can have fewer", 1)
+		}
+	}
 	required, _ := input["required"].([]any)
 	input["required"] = append([]any{serverField}, required...)
 	branches, _ := input["oneOf"].([]any)

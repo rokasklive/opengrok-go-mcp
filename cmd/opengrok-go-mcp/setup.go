@@ -52,6 +52,9 @@ are not used.
 To use several OpenGrok servers, give each one a name:
   opengrok-go-mcp setup https://opengrok.example.com/source --name work
 
+MCP servers that already use the saved settings notice a new or changed server
+with the next call. They need no restart.
+
 `)
 		flags.PrintDefaults()
 	}
@@ -296,8 +299,8 @@ func report(out io.Writer, server config.SavedServer, cfg config.Config, path st
 		fmt.Fprintln(out, "  login: in the credential store of this computer")
 	}
 
-	fmt.Fprintln(out, "\nNext: add this server to your MCP client without OPENGROK_MCP_BASE_URL, then restart the client.\n"+
-		"A client that sets OPENGROK_MCP_BASE_URL does not use the saved settings. MCP servers that already use them notice the change.")
+	fmt.Fprintln(out, "\nMCP servers that already use the saved settings notice the change with the next call; no restart is needed.\n"+
+		"For another MCP client, add opengrok-go-mcp to it without OPENGROK_MCP_BASE_URL, and restart that client. With that variable, a client does not use the saved settings.")
 	if len(servers) > 1 {
 		fmt.Fprintf(out, "Saved servers: %s. Tell your agent which one to use, by its name.\n", config.ServerNames(servers))
 	}

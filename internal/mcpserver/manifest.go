@@ -260,6 +260,9 @@ func gatedCapabilities(cfg config.Config) []config.GatedCapability {
 			}
 			g.remediation = fmt.Sprintf("%s The user can log in with the command \"%s%s\"; no restart is needed for that. "+
 				"If a login does not help, OpenGrok does not offer it, or the checked file does not exist any more. Restart the MCP server to check again.", cause, command, cfg.Saved.Name())
+			if cfg.OpenGrokAuthHeader != "" { // logged in, and the login was not refused
+				g.remediation = "This check failed, but not because of the login. OpenGrok does not offer it, or the checked file does not exist any more. Restart the MCP server to check again."
+			}
 		}
 		if g.name == "ListFiles" && cfg.Capabilities.SearchCode {
 			g.remediation += " Until then there is no file list or project overview, but a search with mode=path finds files."
