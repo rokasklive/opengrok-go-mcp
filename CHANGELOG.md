@@ -14,6 +14,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   new warning `REFERENCES_IN_FEW_FILES` (#153).
 - `COMMITS_PER_FILE_LIMITED` names files for which OpenGrok returned only some of the matching commits. Before, nothing
   said that they can be missing (#151).
+- `COMMON_WORDS_IGNORED` names the words of a commit search that OpenGrok ignores, such as `the` (#151).
 - `SORT_DATE_IS_FILE_TIME` says what `sort=date` sorts by (#120).
 - The server sends instructions that tell agents when to use OpenGrok and in which order, for the tools of the
   active surface. Every tool has a `title` (#83).

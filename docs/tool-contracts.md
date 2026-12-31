@@ -295,7 +295,7 @@ commits are cut at 2000 characters with `COMMIT_MESSAGES_SHORTENED`. Addresses i
 For several words, with `tokenized=true` or joined by `AND`, OpenGrok returns each commit with one of them if the history of the file has
 them all. The server leaves out commits that do not have all words, with `COMMITS_WITHOUT_ALL_WORDS`. `total_hits`
 counts files before this, and a page can be empty while `next_cursor` is set. Common words that OpenGrok ignores, such as `the` and
-`for`, do not count, nor do words that are only in a removed address. Queries with other syntax, such as `OR`, `-word` or a phrase next to a word, are not checked, and
+`for`, do not count, with `COMMON_WORDS_IGNORED`, nor do words that are only in a removed address. Queries with other syntax, such as `OR`, `-word` or a phrase next to a word, are not checked, and
 `LOOSE_WORD_SEARCH` says so.
 
 **Diagnostics:** internal search counters are omitted by default. When
@@ -429,6 +429,7 @@ should be interpreted.
 | `PARAMETERS_OMITTED` | A definition search or symbol list left out lines that only have the symbol as the name or type of a parameter. |
 | `MEMBERS_OMITTED` | A definition search or symbol list left out members of the symbol, such as struct fields. A reference search left them out only on lines without the name. |
 | `COMMITS_PER_FILE_LIMITED` | A commit search got about 10 commits for a file, which is the most that OpenGrok returns. Names the files, whose other commits can be missing. |
+| `COMMON_WORDS_IGNORED` | A commit search has words such as `the` that OpenGrok does not index in commit messages. Names them. The commits may not have them, and a search for nothing else finds nothing. |
 | `COMMITS_WITHOUT_ALL_WORDS` | A commit search for several words left out commits that do not have all of them. |
 | `INLINE_FIELDS_PICK_FILES` | The query has `defs:` or `refs:`, which pick files. The results are all lines in them that contain the name. |
 | `LARGE_SYMBOL_LIST` | Definitions matched in more than 100 files. Says how many calls the whole list takes, and with the largest `page_size`. Only on the first page |

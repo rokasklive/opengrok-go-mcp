@@ -24,6 +24,7 @@ const (
 	warnPageSizeTruncated    = "PAGE_SIZE_TRUNCATED"
 	warnCommitsSpanPages     = "COMMITS_SPAN_PAGES"
 	warnCommitsLimited       = "COMMITS_PER_FILE_LIMITED"
+	warnCommonWords          = "COMMON_WORDS_IGNORED"
 	warnCommitsOmitted       = "COMMITS_WITHOUT_ALL_WORDS"
 	warnPageSizeCapped       = "PAGE_SIZE_CAPPED"
 	warnAutoQuotedQuery      = "AUTO_QUOTED_QUERY"

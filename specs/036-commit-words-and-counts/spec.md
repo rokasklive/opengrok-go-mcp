@@ -27,7 +27,7 @@ The unit is next to `total_hits`, the response says how many results are left in
 
 ## Constitution alignment
 
-- **MCP contract**: adds `remaining_in_files` and the warnings `COMMITS_WITHOUT_ALL_WORDS`, `COMMITS_PER_FILE_LIMITED`, `REFERENCES_IN_FEW_FILES`,
+- **MCP contract**: adds `remaining_in_files` and the warnings `COMMITS_WITHOUT_ALL_WORDS`, `COMMITS_PER_FILE_LIMITED`, `COMMON_WORDS_IGNORED`, `REFERENCES_IN_FEW_FILES`,
   `SORT_DATE_IS_FILE_TIME` and `MEMBERS_OMITTED`. **Breaking**: `PARAMETERS_OMITTED` no longer covers members.
 - **Resource bounds**: no new requests. Parallel reads keep the limit of
   `OPENGROK_MCP_CONTEXT_FETCH_CONCURRENCY` and one read per file.
@@ -36,7 +36,7 @@ The unit is next to `total_hits`, the response says how many results are left in
 ## Functional requirements
 
 - **FR-001** A commit is only left out if the query is plain words, wildcards, `+` or `AND`, and the commit lacks one of
-  the words. Words that OpenGrok ignores, such as `the`, do not count. Words with punctuation, such as
+  the words. Words that OpenGrok ignores, such as `the`, do not count, and a warning names them. Words with punctuation, such as
   `read-file`, count as their parts. The author and date count, but not an email address, which the result does not show. Other syntax is not checked, and a warning says so. Paging reaches every commit with all words that OpenGrok returned.
 - **FR-008** A warning names the files for which OpenGrok returned about 10 commits, its limit.
 - **FR-002** `find` puts types first and otherwise keeps the order of OpenGrok.

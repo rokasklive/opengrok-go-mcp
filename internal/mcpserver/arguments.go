@@ -192,7 +192,7 @@ func addOmittedWarnings(warnings *warningSet, query string, hits []opengrok.Hit,
 		if isReference {
 			where = ", on lines that do not contain the name"
 		}
-		warnings.add(warnMembersOmitted, fmt.Sprintf("Left out members of %s, such as struct fields%s: %d.", query, where, members)+end)
+		warnings.add(warnMembersOmitted, fmt.Sprintf("Left out members of %s, such as struct fields%s: %d. They have other names themselves.", query, where, members)+end)
 	}
 }
 

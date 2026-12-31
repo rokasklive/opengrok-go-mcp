@@ -206,6 +206,30 @@ var (
 // ignores in a query (HistoryAnalyzer).
 var ignoredWords = strings.Fields("a an and are as at be but by for if in into is it no not of on or s such t that the their then there these they this to was will with")
 
+// ignoredWordsWarning names the words of a commit search that OpenGrok ignored. It is
+// empty when there are none. A phrase only suffers if it has no other word.
+func ignoredWordsWarning(query string) string {
+	var ignored []string
+	others := false
+	for _, word := range strings.Fields(notInQuery.ReplaceAllString(query, " ")) {
+		switch lower := strings.ToLower(word); {
+		case word == "AND" || word == "OR" || word == "NOT":
+		case !slices.Contains(ignoredWords, lower):
+			others = true
+		case !slices.Contains(ignored, lower):
+			ignored = append(ignored, lower)
+		}
+	}
+	if len(ignored) == 0 || others && strings.Contains(query, `"`) {
+		return ""
+	}
+	message := "OpenGrok does not index common words of commit messages, so these were ignored: " + quotedList(ignored) + "."
+	if others {
+		return message + " The commits may not have them."
+	}
+	return message + " Nothing can match without another word, also if commits have them."
+}
+
 // commitsWithoutAllWords marks the commits that do not have every word of a query.
 // OpenGrok looks for the words in the whole history of a file, and then returns each
 // commit that has one of them. checked is false if the query has syntax for which the
@@ -299,7 +323,7 @@ func (s *Service) commitsLimitedWarning(req searchRequest, hits []opengrok.Hit) 
 	}
 	message := fmt.Sprintf("OpenGrok returns only about %d commits per file, so other commits of these files that match can be missing: %s.", commitsPerFile, quotedList(files))
 	if s.cfg.Capabilities.FileHistory {
-		message += " To see all commits of a file, read its history."
+		message += " To see all commits, read the history of the file, or of the project if there are several."
 	}
 	return message
 }

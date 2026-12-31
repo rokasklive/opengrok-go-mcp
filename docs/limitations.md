@@ -72,6 +72,9 @@ change before a stable release.
   those of files that still exist. `COMMITS_PER_FILE_LIMITED` names the files that reached this. The history of a file or
   of the project has all commits.
 
+- **Common words cannot be found in commit messages.** OpenGrok ignores 35 English words there, such as `the`, `for`
+  and `not`. `COMMON_WORDS_IGNORED` names those in a query.
+
 - **`sort=date` does not show dates.** It follows the time of the file on the OpenGrok server, and search results do
   not have it. All files can have the same time, for example after a fresh checkout. `SORT_DATE_IS_FILE_TIME` says so.
 

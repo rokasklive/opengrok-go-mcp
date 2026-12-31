@@ -50,6 +50,34 @@ func TestCommitsWithoutAllWords(t *testing.T) {
 	}
 }
 
+func TestCommitSearchNamesIgnoredWords(t *testing.T) {
+	for query, want := range map[string]string{
+		"fix the":           `ignored: "the". The commits may`,
+		"The fix for +the":  `ignored: "the", "for". The commits may`,
+		"the":               `ignored: "the". Nothing can match`,
+		`"for the"`:         `ignored: "for", "the". Nothing can match`,
+		`"fix the cursor"`:  "",
+		"fix AND cursor":    "",
+		"fix OR cursor":     "",
+		"fix NOT paging":    "",
+		"theme they_ cache": "",
+	} {
+		service := NewService(testConfig(), &fakeBackend{})
+		yes := true
+		out, err := service.SearchCode(context.Background(), SearchCodeInput{Query: query, Mode: "history", Tokenized: &yes})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := hasWarning(out.WarningFields, warnCommonWords); got != (want != "") || got && !strings.Contains(*out.Warning, want) {
+			t.Errorf("%s: warnings = %+v, want %q", query, out.Warnings, want)
+		}
+	}
+	out, err := NewService(testConfig(), &fakeBackend{}).SearchCode(context.Background(), SearchCodeInput{Query: "the"})
+	if err != nil || hasWarning(out.WarningFields, warnCommonWords) {
+		t.Errorf("err = %v, warnings = %v, want it only for commits", err, warningCodes(out.WarningFields))
+	}
+}
+
 func TestCommitWordsAreInTheResult(t *testing.T) {
 	const text = "a95706f Wed Apr 22 17:24:39 UTC 2026 Ada <ada@cursor.example> fix paging"
 	hits := []opengrok.Hit{{Snippet: strPtr(text)}}
