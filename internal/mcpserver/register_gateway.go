@@ -65,7 +65,7 @@ func buildGatewayRegistry(service *Service, cfg config.Config) map[string]gatewa
 		registry["symbols.list"] = gatewayOperation{
 			Manifest: GatewayOperation{
 				Name:        "symbols.list",
-				Description: joinDescriptionParts("List symbol definitions in OpenGrok, optionally filtered by kind and path. Kinds differ by language: a Go method is a func.", compactClaimSlot("Nature", natureClaimID)),
+				Description: joinDescriptionParts("List symbol definitions in OpenGrok, optionally filtered by kind and path. Kinds differ by language: a Go method is a func. Types declared inside functions can be missing, because ctags leaves them out.", compactClaimSlot("Nature", natureClaimID)),
 			},
 			Call: gatewayCall(service.ListSymbols),
 		}
@@ -159,7 +159,7 @@ func buildGatewayRegistry(service *Service, cfg config.Config) map[string]gatewa
 		registry["compound.find_symbol_and_references"] = gatewayOperation{
 			Manifest: GatewayOperation{
 				Name:        "compound.find_symbol_and_references",
-				Description: joinDescriptionParts("Find a symbol's first definition and its paginated references in a single call, and where other definitions are.", referenceKindHint+".", staleCitationHint+".", compactClaimSlot("Nature", natureClaimID), compactClaimSlot("Unsupported and pitfalls", "inheritance", "call-graph")),
+				Description: joinDescriptionParts("Find a symbol's definition (a type before a method or field of the same name) and its paginated references in a single call, and where other definitions are.", referenceKindHint+".", staleCitationHint+".", compactClaimSlot("Nature", natureClaimID), compactClaimSlot("Unsupported and pitfalls", "inheritance", "call-graph")),
 			},
 			Call: gatewayCall(service.FindSymbolAndReferences),
 		}

@@ -8,6 +8,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- `remaining_in_files` says how many results the files of a page have left, in searches and symbol lists. `total_hits_unit` comes directly
+  after `total_hits` (#152).
+- `find` says how to list the files that use a symbol if references in a few files fill the page, with the
+  new warning `REFERENCES_IN_FEW_FILES` (#153).
+- `COMMITS_PER_FILE_LIMITED` names files for which OpenGrok returned only some of the matching commits. Before, nothing
+  said that they can be missing (#151).
+- `SORT_DATE_IS_FILE_TIME` says what `sort=date` sorts by (#120).
 - The server sends instructions that tell agents when to use OpenGrok and in which order, for the tools of the
   active surface. Every tool has a `title` (#83).
 - `newest_commit_at` is the date of the newest commit in the indexed copy of a project, in the overview and in lists of up to 10
@@ -51,6 +58,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **Breaking:** left out members of a symbol, such as struct fields, have the new warning `MEMBERS_OMITTED`.
+  `PARAMETERS_OMITTED` is only for parameters (#154).
+- `find` returns a type as `definition` if one has the name, before methods, fields and constants (#116).
+- `operation=read` (`search_and_read`) reads files in parallel, up to `OPENGROK_MCP_CONTEXT_FETCH_CONCURRENCY` at once (#74).
 - **Breaking:** `page` and `total_pages` are left out when the matches in the files of one page take several
   responses. Before, each of them said page 1 of 1. `total_pages` is also left out if nothing matched (#144).
 - **Breaking:** `line_number` is left out instead of 0, and `snippet` instead of `...`, for files, commits and
@@ -87,6 +98,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- A commit search for several words only returns commits that have all of them, with the new warning
+  `COMMITS_WITHOUT_ALL_WORDS`. Before, one word was enough (#151).
+- Simultaneous project lists no longer look up the newest commit of a project twice now and then.
+- The description of symbol lists says that types declared inside functions can be missing, because ctags leaves them
+  out (#122).
 - `query` in search responses is what was sent, without the `path_exclude` and `path_prefix` that the
   server adds (#141).
 - `page_size` counts commits in a commit search, not their files. Before, `PAGE_SIZE_TRUNCATED` could promise

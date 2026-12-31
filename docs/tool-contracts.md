@@ -139,6 +139,9 @@ answered for the first time, they can name a tool that turns out not to be avail
   `total_references` is the same number. `total_hits_unit` is left out where `total_hits`
   counts the results themselves: file listings and file outlines, and commits in the
   history of a path.
+- `remaining_in_files` (integer, optional) — in searches and symbol lists, how many results the files of
+  this page have left. `next_cursor` continues with them before it goes on to further files. It is no
+  total: how many results the files of later pages have is not known.
 - `total_pages_is_minimum` (boolean) — `true` in a search or symbol list that does not
   fit on one page, because a file with many matching lines can fill several. Left out if
   `total_pages` is exact.
@@ -203,6 +206,7 @@ at most 5 seconds; if it fails or covers only some of the lines, the read succee
 **`find_symbol_and_references`** returns the first `definition` with its source.
 `definition_count` says how many there are, and `other_definitions` has the project, file,
 line, kind and snippet of up to 10 more. Only the first 100 matches are looked at; if OpenGrok has more, a warning says so.
+`definition` is a type, such as a class, struct or interface, if there is one among them, and otherwise the first in the order of OpenGrok.
 Parameters do not count as definitions. Unlike in a definition search, lines that could not be
 checked are left out, with `SYMBOL_NAMES_UNAVAILABLE`.
 
@@ -211,7 +215,7 @@ name or wildcard) return only lines that define the symbol. OpenGrok also return
 it as the name or type of a parameter, and the fields of a struct with this name, tagged `argument` like some methods.
 The server checks lines with this tag in `/file/defs`, one request per file, for at most 100 files
 and 5 seconds. It returns methods with their real `kind` and leaves out the rest with
-`PARAMETERS_OMITTED`. Lines that it cannot check, also because
+`PARAMETERS_OMITTED` or `MEMBERS_OMITTED`. Lines that it cannot check, also because
 the query is fuzzy or combines regexes, stay in the results as `argument`, with
 `SYMBOL_NAMES_UNAVAILABLE`. `total_hits` counts files before this, and a page can be empty while
 `next_cursor` is set. **Reference searches** are checked the same way for the real `kind`. They keep
@@ -287,7 +291,11 @@ and page. `snippet` has the revision, date, author and message, `line_number` is
 the first file and `other_files` has the rest. OpenGrok pages by file, so a commit that changed many files can
 be on several pages, each with a part of its files. `page_size` and `max_results` count commits here: further files of a commit on the page do not fill it. `COMMITS_SPAN_PAGES` says so when there is more than one page. The email addresses of authors are removed as in `get_file_history`. If an
 author has none, an address in the first words of the message can be removed instead. Long
-commits are cut at 2000 characters with `COMMIT_MESSAGES_SHORTENED`. Addresses in source code stay.
+commits are cut at 2000 characters with `COMMIT_MESSAGES_SHORTENED`.
+For several words, with `tokenized=true` or joined by `AND`, OpenGrok returns each commit with one of them if the history of the file has
+them all. The server leaves out commits that do not have all words, with `COMMITS_WITHOUT_ALL_WORDS`. `total_hits`
+counts files before this, and a page can be empty while `next_cursor` is set. Queries with other syntax, such as `OR`,
+`-word` or a phrase, are not checked. Addresses in source code stay.
 
 **Diagnostics:** internal search counters are omitted by default. When
 `OPENGROK_MCP_DIAGNOSTICS=true`, search-like outputs include a `diagnostics`
@@ -408,14 +416,19 @@ should be interpreted.
 | `FILE_TYPE_NO_MATCH` | Nothing matched, and `file_type` is not a known analyzer name |
 | `HIGH_HIT_COUNT` | `total_hits` above advisory threshold |
 | `SORT_UNSUPPORTED` | OpenGrok did not sort a test search at startup; sorting needs 1.14.5 or later. With `sort=date` the results are in relevance order. With `sort=path` they are sorted only within each page. |
+| `SORT_DATE_IS_FILE_TIME` | On the first page with `sort=date`. The order follows the time of each file on the OpenGrok server, which can be later than its last change. OpenGrok does not send the time with a result. |
 | `KIND_FILTER_PAGE_LOCAL` | `list_symbols` kind filter applied page-locally |
 | `NO_HISTORY` | OpenGrok has no history for the path of a history request |
 | `COMMIT_MESSAGES_SHORTENED` | Commit messages were cut: at 500 characters in the history of a file, at 2000 in a commit search |
 | `OUTLINE_TRUNCATED` | A file outline has more definitions than the page; the rest follow via `next_cursor` |
 | `ANNOTATIONS_UNAVAILABLE` | A file read has no blame data, or only for some lines, because OpenGrok has no more, failed, or took longer than 5 seconds. The content is complete. |
-| `AMBIGUOUS_SYMBOL` | `find_symbol_and_references` found several definitions and returned the first; the others are in `other_definitions` |
+| `AMBIGUOUS_SYMBOL` | `find_symbol_and_references` found several definitions and returned one, a type if there is one; the others are in `other_definitions` |
+| `REFERENCES_IN_FEW_FILES` | On its first page, `find_symbol_and_references` returned at least 5 references per file on average, and more follow in further files. Says how to list the files. |
 | `SYMBOL_NAMES_UNAVAILABLE` | Definitions of some files could not be read, so their lines in `list_symbols` have no `name` and may have the wrong `kind`, `find_symbol_and_references` may miss a definition, a definition search may include parameters, or a `snippet` is missing |
-| `PARAMETERS_OMITTED` | A definition search or symbol list left out lines that only have the symbol as a parameter, or are fields of it. A reference search left out fields on lines without the name. |
+| `PARAMETERS_OMITTED` | A definition search or symbol list left out lines that only have the symbol as the name or type of a parameter. |
+| `MEMBERS_OMITTED` | A definition search or symbol list left out members of the symbol, such as struct fields. A reference search left them out only on lines without the name. |
+| `COMMITS_PER_FILE_LIMITED` | A commit search got about 10 commits for a file, which is the most that OpenGrok returns. Names the files, whose other commits can be missing. |
+| `COMMITS_WITHOUT_ALL_WORDS` | A commit search for several words left out commits that do not have all of them. |
 | `INLINE_FIELDS_PICK_FILES` | The query has `defs:` or `refs:`, which pick files. The results are all lines in them that contain the name. |
 | `LARGE_SYMBOL_LIST` | Definitions matched in more than 100 files. Says how many calls the whole list takes, and with the largest `page_size`. Only on the first page |
 | `FILE_LIST_TRUNCATED` | A listing hit the 5,000-entry `/list` cap, or a project overview did not read every directory or left out top-level entries |

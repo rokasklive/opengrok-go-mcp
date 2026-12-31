@@ -231,9 +231,9 @@ func TestListSymbolsKindFilterMetadataAbsentWhenKindOmitted(t *testing.T) {
 func symbolBackend() *fakeBackend {
 	return &fakeBackend{
 		searchResult: opengrok.SearchResult{TotalHits: 2, Hits: []opengrok.Hit{
-			{Project: "platform", FilePath: "a.go", LineNumber: 1, Tag: "argument"},
-			{Project: "platform", FilePath: "a.go", LineNumber: 2, Tag: "argument"},
-			{Project: "platform", FilePath: "A.java", LineNumber: 5, Tag: "argument"},
+			{Project: "platform", FilePath: "a.go", LineNumber: 1, Tag: "argument", Snippet: strPtr("func Parse(text string,")},
+			{Project: "platform", FilePath: "a.go", LineNumber: 2, Tag: "argument", Snippet: strPtr("limit int) error {")},
+			{Project: "platform", FilePath: "A.java", LineNumber: 5, Tag: "argument", Snippet: strPtr("void run(int steps) {")},
 		}},
 		definitions: map[string][]opengrok.Definition{
 			"platform:a.go": {

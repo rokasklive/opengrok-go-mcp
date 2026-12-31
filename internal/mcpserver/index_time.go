@@ -61,7 +61,8 @@ func (s *Service) newestCommit(ctx context.Context, project string, deadline tim
 				return false // in use
 			}
 			defer old.mu.Unlock()
-			return time.Since(old.checked) >= indexTimeTTL
+			// Without a time, its lookup is about to start.
+			return !old.checked.IsZero() && time.Since(old.checked) >= indexTimeTTL
 		})
 		last = &checkedTime{}
 		s.newestCommits[project] = last

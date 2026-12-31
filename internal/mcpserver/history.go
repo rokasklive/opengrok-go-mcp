@@ -5,6 +5,7 @@ package mcpserver
 import (
 	"context"
 	"fmt"
+	"path"
 	"regexp"
 	"slices"
 	"strings"
@@ -186,6 +187,97 @@ func linkCommit(result *Result) {
 		raw := links.AtRevision(*result.RawURL, revision)
 		result.RawURL = &raw
 	}
+}
+
+var (
+	historyWord = regexp.MustCompile(`^\+?[\p{L}\p{N}_*?]+$`)
+	notInName   = regexp.MustCompile(`[^\p{L}\p{N}_]+`)
+	notInWord   = regexp.MustCompile(`[^\p{L}\p{N}]+`)
+)
+
+// commitsWithoutAllWords marks the commits that do not have every word of a query.
+// OpenGrok looks for the words in the whole history of a file, and then returns each
+// commit that has one of them. It is nil if the query is one word, or has syntax for
+// which the words do not tell.
+func commitsWithoutAllWords(query string, hits []opengrok.Hit) []bool {
+	var words []string
+	for _, word := range strings.Fields(query) {
+		switch {
+		case word == "AND" || word == "&&":
+			continue
+		case word == "OR" || word == "NOT" || !historyWord.MatchString(word):
+			return nil
+		}
+		words = append(words, strings.ToLower(strings.TrimPrefix(word, "+")))
+	}
+	if len(words) < 2 {
+		return nil
+	}
+	omitted := make([]bool, len(hits))
+	for i, hit := range hits {
+		if hit.Snippet == nil || hit.LineNumber > 0 {
+			continue
+		}
+		// Whether max_hits is one word or two depends on the OpenGrok version.
+		text := strings.ToLower(*hit.Snippet)
+		found := append(notInName.Split(text, -1), notInWord.Split(text, -1)...)
+		omitted[i] = slices.ContainsFunc(words, func(word string) bool {
+			return !slices.ContainsFunc(found, func(part string) bool {
+				ok, _ := path.Match(word, part)
+				return ok
+			})
+		})
+	}
+	return omitted
+}
+
+// commitsOmittedWarning says how many commits commitsWithoutAllWords left out. It is
+// empty when there are none.
+func commitsOmittedWarning(hits []opengrok.Hit, omitted []bool, emptyPage bool) string {
+	type commit struct{ project, text string }
+	commits := map[commit]bool{}
+	for i, hit := range hits {
+		if omitted[i] {
+			commits[commit{hit.Project, *hit.Snippet}] = true
+		}
+	}
+	if len(commits) == 0 {
+		return ""
+	}
+	message := fmt.Sprintf("Left out commits that do not have all words of the query: %d. OpenGrok looks for the words in the whole history of a file, so they can be in different commits. "+
+		"total_hits still counts these files. To see the commits, search for one of the words.", len(commits))
+	if emptyPage {
+		message += " Nothing else matched on this page, so follow next_cursor."
+	}
+	return message
+}
+
+// commitsPerFile is about how many commits OpenGrok returns for a file in a search. It
+// does not say when there are more.
+const commitsPerFile = 10
+
+// commitsLimitedWarning names the files that reached commitsPerFile. It is empty when
+// there are none.
+func (s *Service) commitsLimitedWarning(req searchRequest, hits []opengrok.Hit) string {
+	counts := map[fileKey]int{}
+	var files []string
+	for _, hit := range hits {
+		if hit.LineNumber > 0 || !isCommit(req, hit.Snippet) {
+			continue
+		}
+		key := fileKey{project: hit.Project, filePath: hit.FilePath}
+		if counts[key]++; counts[key] == commitsPerFile {
+			files = append(files, hit.FilePath)
+		}
+	}
+	if len(files) == 0 {
+		return ""
+	}
+	message := fmt.Sprintf("OpenGrok returns only about %d commits per file, so other commits of these files that match can be missing: %s.", commitsPerFile, quotedList(files))
+	if s.cfg.Capabilities.FileHistory {
+		message += " To see all commits of a file, read its history."
+	}
+	return message
 }
 
 // cutPage returns where a page ends that has room for limit results, and how many

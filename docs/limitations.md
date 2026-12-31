@@ -65,6 +65,16 @@ change before a stable release.
   symbols have no `name`, functions with parameters are listed as `argument`, and a warning
   says so.
 
+- **Types declared inside functions can be missing.** ctags does not report them for some languages, such as Go, so
+  symbol lists, definition searches and outlines do not have them. A full-text search finds them.
+
+- **Commit searches can miss commits.** OpenGrok returns only about 10 commits per file, also if more match, and only
+  those of files that still exist. `COMMITS_PER_FILE_LIMITED` names the files that reached this. The history of a file or
+  of the project has all commits.
+
+- **`sort=date` does not show dates.** It follows the time of the file on the OpenGrok server, and search results do
+  not have it. All files can have the same time, for example after a fresh checkout. `SORT_DATE_IS_FILE_TIME` says so.
+
 - **The index time covers the whole server.** `index_updated_at`, in the project list and in
   `opengrok://capabilities`, is when OpenGrok last finished indexing. It does not say when a
   single project was last updated or whether its source was fetched before that. It can be a

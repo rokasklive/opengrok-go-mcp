@@ -92,7 +92,7 @@ func registerFullTools(server *mcp.Server, tools *toolSet, service *Service, cfg
 		addTool(server, tools, &mcp.Tool{
 			Name: "find_symbol_and_references",
 			Description: joinDescriptionParts(
-				"Find a symbol's first definition and its paginated references in a single call, and where other definitions are. Pass a bare symbol name such as PaymentProcessor.",
+				"Find a symbol's definition (a type before a method or field of the same name) and its paginated references in a single call, and where other definitions are. Pass a bare symbol name such as PaymentProcessor.",
 				referenceKindHint+".",
 				staleCitationHint+".",
 				compactClaimSlot("Nature", natureClaimID),
@@ -155,7 +155,7 @@ func registerFullTools(server *mcp.Server, tools *toolSet, service *Service, cfg
 		addTool(server, tools, &mcp.Tool{
 			Name: "list_symbols",
 			Description: joinDescriptionParts(
-				`List symbol definitions in OpenGrok, optionally filtered by ctags kind (class, interface, function, method, etc.) and scoped to a path. Use this for structural, architect-oriented queries: "what classes exist in this package?", "find all interfaces under src/api/". Combine path_prefix and kind for precise structural inventory. For broad sweeps across a large codebase, set include_snippets=false to reduce token cost — a LARGE_SYMBOL_LIST entry in warnings tells you if the result set is large and how many additional calls full enumeration would require. Results are lean — use read_file or get_file_context to drill into a specific symbol. Omit project unless the user explicitly names one.`,
+				`List symbol definitions in OpenGrok, optionally filtered by ctags kind (class, interface, function, method, etc.) and scoped to a path. Use this for structural, architect-oriented queries: "what classes exist in this package?", "find all interfaces under src/api/". Types declared inside functions can be missing, because ctags leaves them out. Combine path_prefix and kind for precise structural inventory. For broad sweeps across a large codebase, set include_snippets=false to reduce token cost — a LARGE_SYMBOL_LIST entry in warnings tells you if the result set is large and how many additional calls full enumeration would require. Results are lean — use read_file or get_file_context to drill into a specific symbol. Omit project unless the user explicitly names one.`,
 				compactClaimSlot("Nature", natureClaimID),
 				`When kind is set, total_hits is pre-filter scope; heed kind_filter_active and total_hits_scope in the response.`,
 				compactEconomyHint,
