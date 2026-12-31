@@ -5,21 +5,21 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{if .Done}}Logged in{{else}}Log in to OpenGrok{{end}}</title>
 <style>
-:root { color-scheme: light; --ink: #1f0a18; --paper: #fffaf4; --accent: #7a1d48; }
+:root { color-scheme: light; --ink: #0b1520; --paper: #fbfaf1; --accent: #155e63; }
 * { box-sizing: border-box; }
-body { margin: 0; min-height: 100vh; min-height: 100svh; display: flex; align-items: center; font: 1rem/1.5 system-ui, sans-serif; color: var(--ink); background: #0f4a50; }
+body { margin: 0; min-height: 100vh; min-height: 100svh; display: flex; align-items: center; font: 1rem/1.5 system-ui, sans-serif; color: var(--ink); background: #17324d; }
 
 /* A paper sea on planes, one behind another. x, y and w place a sheet as seen
    at rest, and z is only its depth, so it changes nothing until the camera
    moves. All in --u, with the origin at the middle of the sun. The script plays
    the rows of water; without it they lie still. */
 #scene { --u: max(1vw, 1.55vh); --middle: 66%; position: fixed; inset: 0; overflow: hidden; perspective: calc(100 * var(--u)); perspective-origin: var(--middle) 34%;
-  background: linear-gradient(#0f4a50 80%, #240a1c 80%); /* below the sheets on tall screens */ }
+  background: linear-gradient(#17324d 80%, #071019 80%); /* below the sheets on tall screens */ }
 #world { position: absolute; left: var(--middle); top: 34%; width: 0; height: 0; transform-style: preserve-3d; }
 #world > :not([hidden]) { position: absolute; max-width: none; left: calc(var(--x) * var(--u)); top: calc(var(--y) * var(--u)); width: calc(var(--w) * var(--u));
   transform-origin: calc(var(--x) * -1 * var(--u)) calc(var(--y) * -1 * var(--u)); transform: translateZ(calc(var(--z) * var(--u))) scale(calc(1 - var(--z) / 100)); }
 
-main { position: relative; width: 25rem; margin: 2rem 0 2rem clamp(1.5rem, 6vw, 8rem); padding: 1.75rem; background: var(--paper); border-radius: 6px; box-shadow: 0 0 0 2px var(--ink), 0 0 0 9px var(--paper), 1px 2px 4px 9px rgb(18 6 15 / .12), 4px 8px 16px 9px rgb(18 6 15 / .1), 10px 22px 48px 9px rgb(18 6 15 / .1); }
+main { position: relative; width: 25rem; margin: 2rem 0 2rem clamp(1.5rem, 6vw, 8rem); padding: 1.75rem; background: var(--paper); border-radius: 6px; box-shadow: 0 0 0 2px var(--ink), 0 0 0 9px var(--paper), 1px 2px 4px 9px rgb(5 8 12 / .12), 4px 8px 16px 9px rgb(5 8 12 / .1), 10px 22px 48px 9px rgb(5 8 12 / .1); }
 h1 { margin: 0 0 1rem; font-size: 1.75rem; line-height: 1.15; font-weight: 900; color: var(--accent); }
 h1 svg { display: block; width: 100%; height: auto; }
 p { margin: .75rem 0; }
@@ -34,8 +34,8 @@ input[type=checkbox] { flex: none; width: 1.15rem; height: 1.15rem; margin: .2re
 details { margin-top: 1rem; }
 summary { cursor: pointer; color: var(--accent); font-weight: 600; }
 button { width: 100%; margin-top: 1.5rem; padding: .75rem; font: inherit; font-weight: 700; color: #fff; background: var(--accent); border: 2px solid var(--ink); border-radius: 4px; cursor: pointer; }
-button:hover { background: #611538; }
-button:active { background: #470e28; }
+button:hover { background: #0f4a4e; }
+button:active { background: #0a3538; }
 :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 @media (max-width: 50rem) {
   #scene { --u: max(1.9vw, 1.05vh); --middle: 50%; perspective-origin: 50% 21%; }
