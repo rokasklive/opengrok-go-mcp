@@ -80,6 +80,7 @@ type Error struct {
 	Code       string
 	Message    string
 	Suggestion string
+	Details    map[string]any
 }
 
 func (e *Error) Error() string {

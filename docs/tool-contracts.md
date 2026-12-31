@@ -97,7 +97,7 @@ too many values from lists in braces, fails with `INVALID_PATH_EXCLUDE`.
 **`start_line`** and **`end_line`** (integers) read exactly these lines of a file, both included,
 with `opengrok_read` `operation=file`, `read_file`, `get_file_context` and `file.read`.
 Either can be left out: the range then starts at line 1, or ends with the file. A range of more than 500
-lines has `truncated: true` and `next_cursor`, which stops at `end_line`. With `cursor`, `start_line` is ignored. An `end_line` after the end of the file
+lines has `truncated: true` and `next_cursor`, which stops at `end_line`. With `cursor`, `start_line` is ignored. If the file got shorter in the meantime and the rest of the range is gone, the call fails with `INVALID_LINE_RANGE`. An `end_line` after the end of the file
 is lowered to it. A `start_line` after it, a range that ends before it starts, a
 negative value, and a range together with `line_number` fail with `INVALID_LINE_RANGE`.
 

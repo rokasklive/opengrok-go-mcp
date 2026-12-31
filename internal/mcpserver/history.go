@@ -104,7 +104,7 @@ func (s *Service) GetFileHistory(ctx context.Context, input FileHistoryInput) (F
 			URL:      link,
 		})
 	}
-	total := max(history.Total, offset+len(commits))
+	total := max(history.Total, offset+len(entries))
 	var nextCursor *string
 	if len(commits) > 0 {
 		if nextCursor, err = nextPage(project, cursorKey, offset+len(commits), pageSize, total); err != nil {

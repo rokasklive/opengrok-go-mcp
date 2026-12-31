@@ -63,6 +63,9 @@ func (s *Service) GetFileContext(ctx context.Context, input FileContextInput) (F
 }
 
 func validateLineRange(input FileContextInput) error {
+	if cursorValue(input.Cursor) != "" {
+		input.StartLine = 0 // the cursor has the next line
+	}
 	message := ""
 	switch {
 	case input.StartLine == 0 && input.EndLine == 0:
@@ -145,6 +148,9 @@ func (s *Service) pagedFileContext(project string, content string, input FileCon
 	lines := fileLines(content)
 	totalLines := len(lines)
 
+	if totalLines == 0 && input.StartLine > 1 {
+		return FileContextOutput{}, &Error{Code: codeInvalidLineRange, Message: "Use no start_line: the file is empty."}
+	}
 	if totalLines == 0 {
 		return FileContextOutput{
 			Project:     project,
@@ -156,7 +162,8 @@ func (s *Service) pagedFileContext(project string, content string, input FileCon
 	}
 
 	if startLine > totalLines {
-		if input.Cursor == nil || *input.Cursor == "" {
+		// Without end_line, a cursor after the end of a file that got shorter returns its last line.
+		if cursorValue(input.Cursor) == "" || lastLine > 0 {
 			return FileContextOutput{}, &Error{
 				Code:    codeInvalidLineRange,
 				Message: fmt.Sprintf("Use a start_line up to %d, the last line of the file. %d is after it.", totalLines, startLine),

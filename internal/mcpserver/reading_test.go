@@ -81,9 +81,52 @@ func TestLineRangePages(t *testing.T) {
 			t.Errorf("end_line %d: second page = %d-%d, %v", end, second.StartLine, second.EndLine, err)
 		}
 	}
+	// start_line does not matter with a cursor.
+	input.StartLine = 800
+	input.EndLine = 700
+	if second, err := service.GetFileContext(context.Background(), input); err != nil || second.StartLine != 601 {
+		t.Errorf("start_line after end_line with a cursor: %d-%d, %v", second.StartLine, second.EndLine, err)
+	}
+	// The file got shorter between the pages.
+	shorter := NewService(testConfig(), &fakeBackend{fileContent: numberedFile(400)})
+	if output, err := shorter.GetFileContext(context.Background(), input); !IsCode(err, codeInvalidLineRange) {
+		t.Errorf("shorter file: content = %q, error = %v, want %s", output.Content, err, codeInvalidLineRange)
+	}
 	input.EndLine = 800
 	if _, err := service.GetFileContext(context.Background(), input); !IsCode(err, codeInvalidCursor) {
 		t.Errorf("another end_line: error = %v, want %s", err, codeInvalidCursor)
+	}
+}
+
+func TestLineRangeOfEmptyFile(t *testing.T) {
+	service := NewService(testConfig(), &fakeBackend{})
+	if _, err := service.GetFileContext(context.Background(), FileContextInput{FilePath: "a.go", StartLine: 10, EndLine: 12}); !IsCode(err, codeInvalidLineRange) {
+		t.Errorf("lines 10-12: error = %v, want %s", err, codeInvalidLineRange)
+	}
+	for _, input := range []FileContextInput{{}, {StartLine: 1, EndLine: 100}} {
+		input.FilePath = "a.go"
+		if output, err := service.GetFileContext(context.Background(), input); err != nil || output.Content != "" || output.TotalLines != 0 {
+			t.Errorf("%d-%d: output = %+v, %v", input.StartLine, input.EndLine, output, err)
+		}
+	}
+}
+
+func TestAnnotationsOfRangePages(t *testing.T) {
+	blame := make([]opengrok.AnnotatedLine, 1200)
+	for i := range blame {
+		blame[i].Revision = "old"
+	}
+	blame[649].Revision = "new" // line 650
+	service := NewService(testConfig(), &fakeBackend{fileContent: numberedFile(1200), annotation: blame})
+	input := FileContextInput{FilePath: "a.go", StartLine: 101, EndLine: 700, IncludeAnnotations: true}
+	first, err := service.GetFileContext(context.Background(), input)
+	if err != nil || len(first.Annotations) != 1 || first.Annotations[0].Lines != "101-600" {
+		t.Fatalf("first page: annotations = %+v, %v", first.Annotations, err)
+	}
+	input.Cursor = first.NextCursor
+	second, err := service.GetFileContext(context.Background(), input)
+	if err != nil || len(second.Annotations) != 2 || second.Annotations[0].Lines != "601-649,651-700" || second.Annotations[1].Lines != "650" {
+		t.Errorf("second page: annotations = %+v, %v", second.Annotations, err)
 	}
 }
 
@@ -181,6 +224,83 @@ func TestSearchAndReadJoinsWindows(t *testing.T) {
 	}
 	if output.ResultsOnPage != 7 || len(returned) != 11+5+5+5 {
 		t.Errorf("results_on_page = %d, lines = %d", output.ResultsOnPage, len(returned))
+	}
+}
+
+func TestJoinedWindowsHaveTheirOwnSource(t *testing.T) {
+	cfg := testConfig()
+	cfg.Projects = []string{"one", "two"}
+	hit := func(project string, line int) opengrok.Hit {
+		return opengrok.Hit{Project: project, FilePath: "a.go", LineNumber: line, Snippet: strPtr("x")}
+	}
+	backend := &fakeBackend{
+		fileContents: map[string]string{"one:a.go": "a\nb\n\nd\ne\n", "two:a.go": "A\nB\nC\nD\nE\n"},
+		searchResult: opengrok.SearchResult{TotalHits: 2, Hits: []opengrok.Hit{hit("one", 3), hit("one", 2), hit("two", 3), hit("two", 4)}},
+	}
+	output, err := NewService(cfg, backend).SearchAndRead(context.Background(), SearchAndReadInput{Query: "x", LinesBefore: 1, LinesAfter: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, r := range output.Results {
+		got = append(got, r.Content)
+	}
+	if want := []string{"1|a\n2|b\n3|\n4|d", "", "2|B\n3|C\n4|D\n5|E", ""}; !slices.Equal(got, want) {
+		t.Errorf("content = %q, want %q", got, want)
+	}
+}
+
+// A server that does not count the commits must not hide those after the page.
+func TestHistoryWithoutTotal(t *testing.T) {
+	backend := uncountedHistory{&fakeBackend{fileContent: "x", history: []opengrok.HistoryEntry{{Revision: "a"}, {Revision: "b"}, {Revision: "c"}}}}
+	service := NewService(testConfig(), backend)
+	first, err := service.GetFileHistory(context.Background(), FileHistoryInput{FilePath: "a.go", PageSize: 2})
+	if err != nil || len(first.Commits) != 2 || !first.HasMore || first.NextCursor == nil {
+		t.Fatalf("first page = %+v, %v", first, err)
+	}
+	second, err := service.GetFileHistory(context.Background(), FileHistoryInput{FilePath: "a.go", PageSize: 2, Cursor: first.NextCursor})
+	if err != nil || len(second.Commits) != 1 || second.Commits[0].Revision != "c" || second.HasMore || second.NextCursor != nil {
+		t.Errorf("second page = %+v, %v", second, err)
+	}
+}
+
+type uncountedHistory struct{ *fakeBackend }
+
+func (b uncountedHistory) History(ctx context.Context, project, path string, start, limit int) (opengrok.History, error) {
+	history, err := b.fakeBackend.History(ctx, project, path, start, limit)
+	history.Total = 0
+	return history, err
+}
+
+func TestSymbolListExcludesPathsOnOldServers(t *testing.T) {
+	backend := &fakeBackend{searchResult: opengrok.SearchResult{TotalHits: 1, Hits: []opengrok.Hit{{Project: "platform", FilePath: "a.go", LineNumber: 1, Tag: "func", Snippet: strPtr("Foo")}}}}
+	output, err := NewService(testConfig(), legacyBackend{backend}).ListSymbols(context.Background(), ListSymbolsInput{Symbol: "Foo", PathExclude: "test"})
+	if err != nil || len(output.Symbols) != 1 || len(backend.searchRequests) != 2 {
+		t.Errorf("output = %+v, %v after %d searches", output, err, len(backend.searchRequests))
+	}
+}
+
+func TestIntegersWithDecimalPoint(t *testing.T) {
+	for surface, format := range map[string]string{
+		config.ToolSurfaceFull:    `read_file {"file_path":"a.go","start_line":%s}`,
+		config.ToolSurfaceCompact: `opengrok_read {"operation":"file","file_path":"a.go","start_line":%s}`,
+		config.ToolSurfaceGateway: `opengrok_call {"operation":"file.read","payload":{"file_path":"a.go","start_line":%s}}`,
+	} {
+		cfg := testConfig()
+		cfg.Capabilities = allCapabilities()
+		cfg.ToolSurface = surface
+		session, cleanup := connectMCPServer(t, NewMCPServer(cfg, &fakeBackend{fileContent: numberedFile(20)}, "test"))
+		defer cleanup()
+		tool, args, _ := strings.Cut(format, " ")
+		for number, want := range map[string]string{"10": "10|line 10", "10.0": "10|line 10", "1e1": "10|line 10", "1.5": "INVALID_FIELD_TYPE", "1e99": "INVALID_FIELD_TYPE"} {
+			result, err := session.CallTool(context.Background(), &mcp.CallToolParams{Name: tool, Arguments: json.RawMessage(fmt.Sprintf(args, number))})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if body, _ := json.Marshal(result.StructuredContent); !strings.Contains(string(body), want) {
+				t.Errorf("%s: start_line %s: %.200s, want %s", surface, number, body, want)
+			}
+		}
 	}
 }
 
@@ -392,6 +512,9 @@ func TestErrorsStartWithTheRightField(t *testing.T) {
 			}
 			if text := toolResultText(result); !result.IsError || !strings.HasPrefix(text, tt.want) {
 				t.Errorf("error = %q, want it to start with %q", text, tt.want)
+			}
+			if details, _ := result.StructuredContent.(map[string]any)["details"].(map[string]any); details["field"] == nil {
+				t.Errorf("structured error = %v, want details", result.StructuredContent)
 			}
 		})
 	}

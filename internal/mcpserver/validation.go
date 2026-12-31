@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"math"
 	"reflect"
 	"slices"
 	"sort"
@@ -296,8 +297,12 @@ func kindMatches(value any, kind reflect.Kind) bool {
 		if !ok {
 			return false
 		}
-		_, err := strconv.ParseInt(n.String(), 10, 64)
-		return err == nil
+		if _, err := strconv.ParseInt(n.String(), 10, 64); err == nil {
+			return true
+		}
+		// The SDK reads 10.0 and 1e1 as integers too.
+		f, err := n.Float64()
+		return err == nil && f == math.Trunc(f) && math.Abs(f) < 1<<53
 	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
 		n, ok := value.(json.Number)
 		if !ok {

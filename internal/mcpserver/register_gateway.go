@@ -185,7 +185,7 @@ func gatewayCall[In, Out any](call func(context.Context, In) (Out, error)) func(
 			body, invalid = op.validate("", args, nil)
 		}
 		if invalid {
-			return nil, &Error{Code: body.ErrorCode, Message: body.Message, Suggestion: body.Suggestion}
+			return nil, &Error{Code: body.ErrorCode, Message: body.Message, Suggestion: body.Suggestion, Details: body.Details}
 		}
 		var input In
 		if err := json.Unmarshal(raw, &input); err != nil {
