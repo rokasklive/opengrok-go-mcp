@@ -643,6 +643,7 @@ func TestLoginPageURL(t *testing.T) {
 		"HTTP mode":  {TransportHTTP, " https://mcp.example.com/grok ", ""},
 		"stdio":      {TransportStdio, "https://mcp.example.com", "only with OPENGROK_MCP_TRANSPORT=http"},
 		"a login":    {TransportHTTP, "https://jane:s3cret@mcp.example.com", "must not contain"},
+		"endpoint":   {TransportHTTP, "https://mcp.example.com/grok/mcp/", ""},
 		"no address": {TransportHTTP, "true", "not a valid address"},
 	}
 	for name, test := range tests {
@@ -653,6 +654,9 @@ func TestLoginPageURL(t *testing.T) {
 			err := cfg.Validate()
 			if (err == nil) != (test.want == "") || err != nil && (!strings.Contains(err.Error(), test.want) || strings.Contains(err.Error(), "s3cret")) {
 				t.Errorf("Validate() error = %v, want %q", err, test.want)
+			}
+			if err == nil && cfg.LoginPageURL != "https://mcp.example.com/grok" {
+				t.Errorf("LoginPageURL = %q", cfg.LoginPageURL)
 			}
 		})
 	}

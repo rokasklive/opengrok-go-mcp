@@ -233,8 +233,20 @@ func (g *startupGate) run(ctx context.Context, method string, req mcp.Request, n
 			g.reset()
 			return nil, nil, rejection
 		}
+		if wasRejected(result) { // but the user has logged in again since
+			result, err = next(ctx, method, req)
+		}
 	}
 	return result, err, nil
+}
+
+func wasRejected(result mcp.Result) bool {
+	call, ok := result.(*mcp.CallToolResult)
+	if !ok || call == nil {
+		return false
+	}
+	body, ok := call.StructuredContent.(ToolErrorBody)
+	return ok && body.ErrorCode == codeAuthRejected
 }
 
 // problemBody describes the problem, with the way to log in if that helps.

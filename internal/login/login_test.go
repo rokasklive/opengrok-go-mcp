@@ -172,8 +172,12 @@ func TestPageBehindAnotherServer(t *testing.T) {
 func TestPageEndsAfterRepeatedFailures(t *testing.T) {
 	page := testPage(func(string, bool) (string, error) { return "", errors.New("Not <accepted>.") })
 	link, done := open(t, page)
+	form := url.Values{"username": {`j"ane`}, "password": {"s3cret"}, "remember": {"yes"}}
 	for i := range maxFailures {
-		resp, body := send(t, http.MethodPost, link, jane, nil)
+		resp, body := send(t, http.MethodPost, link, form, nil)
+		if i == 0 && (!strings.Contains(body, `value="j&#34;ane"`) || !strings.Contains(body, " checked>") || strings.Contains(body, "s3cret")) {
+			t.Errorf("want the user name and the box kept, but not the password:\n%s", body)
+		}
 		if resp.StatusCode != http.StatusUnprocessableEntity || !strings.Contains(body, "Not &lt;accepted&gt;.") {
 			t.Fatalf("status = %d, body:\n%s", resp.StatusCode, body)
 		}

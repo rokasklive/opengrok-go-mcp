@@ -154,6 +154,11 @@ Without an address, it is the one from `OPENGROK_MCP_BASE_URL` or from `setup`.
 **Containers and remote computers.** The page works only in a browser on the computer where the server runs. If the
 server runs elsewhere, set `OPENGROK_MCP_API_TOKEN`.
 
+**Servers that allow searches without a login.** Tool calls do not offer the page there. If a login shows more
+projects or functions, use the command `login` and restart the MCP server. `opengrok://capabilities` says what OpenGrok refused.
+
+**Without an installed binary**, put `go run github.com/rokasklive/opengrok-go-mcp/cmd/opengrok-go-mcp@<version>` in place of `opengrok-go-mcp`.
+
 **Precedence.** `OPENGROK_MCP_API_TOKEN` turns the page and saved logins off.
 
 ### Login Page In HTTP Mode

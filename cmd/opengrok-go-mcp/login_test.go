@@ -32,6 +32,7 @@ type lockedOpenGrok struct {
 	*httptest.Server
 	password atomic.Value
 	rejected atomic.Int32
+	hold     atomic.Value // func(*http.Request), called before each answer
 }
 
 func newLockedOpenGrok(t *testing.T) *lockedOpenGrok {
@@ -42,6 +43,9 @@ func newLockedOpenGrok(t *testing.T) *lockedOpenGrok {
 	grok := &lockedOpenGrok{}
 	grok.password.Store("s3cret")
 	grok.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if hold, ok := grok.hold.Load().(func(*http.Request)); ok {
+			hold(r)
+		}
 		user, password, sent := r.BasicAuth()
 		if user != "jane" || password != grok.password.Load() {
 			if sent {
@@ -274,6 +278,39 @@ func TestLoginPageOfHTTPMode(t *testing.T) {
 	})
 }
 
+func TestHTTPClientShowsTheLink(t *testing.T) {
+	grok := newLockedOpenGrok(t)
+	cfg := grok.config()
+	cfg.Transport = config.TransportHTTP
+	cfg = validated(t, cfg)
+	mcpServer, login := newServer(cfg, http.DefaultClient)
+	web := httptest.NewServer(newHTTPHandler(cfg, mcpServer, login))
+	defer web.Close()
+	client := mcp.NewClient(&mcp.Implementation{Name: "test"}, &mcp.ClientOptions{
+		Capabilities: &mcp.ClientCapabilities{Elicitation: &mcp.ElicitationCapabilities{URL: &mcp.URLElicitationCapabilities{}}},
+		ElicitationHandler: func(_ context.Context, req *mcp.ElicitRequest) (*mcp.ElicitResult, error) {
+			for _, want := range []string{"Everyone who can reach", "only on the computer where the MCP server runs"} {
+				if !strings.Contains(req.Params.Message, want) {
+					t.Errorf("message lacks %q: %s", want, req.Params.Message)
+				}
+			}
+			go postLogin(t, req.Params.URL, "s3cret", false)
+			return &mcp.ElicitResult{Action: "accept"}, nil
+		},
+	})
+	connect := func(version string) *mcp.ClientSession {
+		session, err := client.Connect(t.Context(), &mcp.StreamableClientTransport{Endpoint: web.URL + "/mcp"}, &mcp.ClientSessionOptions{ProtocolVersion: version})
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = session.Close() })
+		return session
+	}
+	// Older protocols have no way to ask in a server without sessions.
+	wantLoginLink(t, connect("2025-11-25"), "AUTH_REQUIRED")
+	wantResult(t, connect("2026-07-28"))
+}
+
 func TestLoginWarnings(t *testing.T) {
 	cfg := config.Default()
 	cfg.OpenGrokAPIBaseURL, cfg.OpenGrokWebBaseURL = "https://a/api/v1", "https://a"
@@ -319,11 +356,47 @@ func TestLoginDuringCalls(t *testing.T) {
 	}
 }
 
+// A call that was sent with the old login ends after the user logged in again.
+func TestLateRejectionOfTheOldLogin(t *testing.T) {
+	grok := newLockedOpenGrok(t)
+	session := connectClient(t, grok.config())
+	postLogin(t, wantLoginLink(t, session, "AUTH_REQUIRED"), "s3cret", false)
+	wantResult(t, session)
+
+	arrived, release := make(chan struct{}), make(chan struct{})
+	var held atomic.Bool
+	grok.hold.Store(func(*http.Request) {
+		if held.CompareAndSwap(false, true) {
+			close(arrived)
+			<-release
+		}
+	})
+	grok.password.Store("changed")
+	late := make(chan string, 1)
+	go func() {
+		res, err := session.CallTool(t.Context(), &mcp.CallToolParams{Name: "opengrok_search", Arguments: map[string]any{
+			"operation": "code", "query": "x", "allow_all_projects": true}})
+		if err != nil || res.IsError {
+			late <- "failed"
+			return
+		}
+		late <- ""
+	}()
+	<-arrived
+	postLogin(t, wantLoginLink(t, session, "AUTH_REJECTED"), "changed", false)
+	close(release)
+	if problem := <-late; problem != "" {
+		t.Error("the call that ran during the login failed, want it repeated with the new login")
+	}
+}
+
 func TestLoginCommand(t *testing.T) {
 	grok := newLockedOpenGrok(t)
 	openBrowserBefore := openBrowser
 	defer func() { openBrowser = openBrowserBefore }()
 	var out bytes.Buffer
+	closed := make(chan struct{})
+	defer close(closed)
 	openBrowser = func(link string) error {
 		if page := postLogin(t, link, "wr0ng", false); !strings.Contains(page, "did not accept") {
 			t.Errorf("page after a wrong login:\n%s", page)
@@ -331,6 +404,7 @@ func TestLoginCommand(t *testing.T) {
 		if page := postLogin(t, link, "s3cret", false); !strings.Contains(page, "Logged in") {
 			t.Errorf("page after the login:\n%s", page)
 		}
+		<-closed // like a browser that keeps the command running
 		return nil
 	}
 	if err := runLogin([]string{grok.URL + "/source"}, &out); err != nil {

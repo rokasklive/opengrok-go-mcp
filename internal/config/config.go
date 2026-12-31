@@ -398,6 +398,7 @@ func (c *Config) validateLoginPageURL() error {
 	if strings.ContainsAny(c.LoginPageURL, "@?#") {
 		return errors.New(name + ` must not contain "@", "?" or "#"; it is the address of this MCP server without /mcp, such as https://mcp.example.com`)
 	}
+	c.LoginPageURL = strings.TrimSuffix(strings.TrimRight(c.LoginPageURL, "/"), "/mcp")
 	return validateHTTPURL(name, c.LoginPageURL)
 }
 

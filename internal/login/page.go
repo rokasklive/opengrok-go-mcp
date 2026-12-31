@@ -144,6 +144,8 @@ type pageData struct {
 	Form     bool
 	Done     bool
 	Remember Remember
+	User     string // entered before, like Ticked
+	Ticked   bool
 }
 
 func (d pageData) Ask() bool   { return d.Remember == RememberAsk }
@@ -210,18 +212,19 @@ func (p *Page) submit(w http.ResponseWriter, r *http.Request, open *link, data p
 	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(time.Minute))
 	r.Body = http.MaxBytesReader(w, r.Body, maxFormSize)
 	authorization, err := readForm(r)
+	data.User, data.Ticked = r.PostFormValue("username"), r.PostFormValue("remember") != ""
 	if err != nil {
 		data.Error = err.Error()
 		render(w, http.StatusBadRequest, data)
 		return
 	}
-	remember := data.Remember == RememberAlways || data.Remember == RememberAsk && r.PostFormValue("remember") != ""
+	remember := data.Remember == RememberAlways || data.Remember == RememberAsk && data.Ticked
 	note, err := p.Submit(authorization, remember)
 	if err != nil {
 		data.Error = err.Error()
 		if open.failures++; open.failures >= maxFailures {
 			data.Form = false
-			data.Error += " This link does not work any more, because repeated failures can lock the account. Use a new link to try again."
+			data.Error += " This link does not work any more after so many failures. Use a new link to try again."
 		}
 		render(w, http.StatusUnprocessableEntity, data)
 		if !data.Form {
