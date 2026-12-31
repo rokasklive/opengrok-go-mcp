@@ -6,8 +6,9 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"crypto/subtle"
-	_ "embed"
+	"embed"
 	"encoding/base64"
 	"errors"
 	"html/template"
@@ -131,10 +132,24 @@ func onlyHost(host string, next http.Handler) http.Handler {
 	})
 }
 
-//go:embed page.html
-var pageHTML string
+var (
+	//go:embed page.html
+	pageHTML string
+	//go:embed page.js
+	pageScript string
+	//go:embed art/*.webp
+	pageArt embed.FS
 
-var pageTemplate = template.Must(template.New("page").Parse(pageHTML))
+	pageTemplate = template.Must(template.New("page").Parse(pageHTML))
+	// The policy allows only this script, and nothing it could send data with.
+	pagePolicy = "default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; script-src 'sha256-" + scriptHash() +
+		"'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
+)
+
+func scriptHash() string {
+	sum := sha256.Sum256([]byte(pageScript))
+	return base64.StdEncoding.EncodeToString(sum[:])
+}
 
 type pageData struct {
 	OpenGrok string
@@ -148,6 +163,20 @@ type pageData struct {
 	Ticked   bool
 }
 
+// Script is not escaped, because the policy has the hash of these exact bytes.
+func (pageData) Script() template.HTML { return template.HTML("<script>" + pageScript + "</script>") }
+
+// Picture returns the address of a picture. The last page has the pictures in
+// it, because the server stops as soon as that page is sent.
+func (d pageData) Picture(name string) (template.URL, error) {
+	name += ".webp"
+	if d.OpenGrok == "" || d.Form {
+		return template.URL(name), nil
+	}
+	art, err := pageArt.ReadFile("art/" + name)
+	return template.URL("data:image/webp;base64," + base64.StdEncoding.EncodeToString(art)), err
+}
+
 func (d pageData) Ask() bool   { return d.Remember == RememberAsk }
 func (d pageData) Never() bool { return d.Remember == RememberNever }
 
@@ -156,12 +185,20 @@ func (p *Page) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	header := w.Header()
 	header.Set("Content-Type", "text/html; charset=utf-8")
 	header.Set("Cache-Control", "no-store")
-	header.Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
+	header.Set("Content-Security-Policy", pagePolicy)
 	header.Set("X-Content-Type-Options", "nosniff")
 	// Without a referrer, browsers also hide the origin that sameOrigin checks.
 	header.Set("Referrer-Policy", "same-origin")
 
-	open := p.find(path.Base(r.URL.Path))
+	name := path.Base(r.URL.Path)
+	if art, err := pageArt.ReadFile("art/" + name); err == nil {
+		header.Set("Content-Type", "image/webp")
+		header.Set("Cache-Control", "private, max-age=3600")
+		header.Set("Content-Length", strconv.Itoa(len(art)))
+		_, _ = w.Write(art)
+		return
+	}
+	open := p.find(name)
 	if open == nil {
 		render(w, http.StatusNotFound, pageData{})
 		return

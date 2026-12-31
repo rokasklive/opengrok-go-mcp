@@ -28,5 +28,6 @@ A small package has the page and the credential store. The command package conne
 ## Decisions
 
 - **The server does not open the browser.** Only the `login` command does, because the user ran it. A window with a password field that appears by itself teaches people to trust such windows.
+- **The picture is part of the program.** The page is a sea of paper stickers on planes in CSS 3D, moved by a few lines of script. The content policy allows only that script, by its hash, and no connection it could send data with. The pictures in `internal/login/art/` were drawn with an image generator for this project.
 - **No form in the chat.** The MCP specification forbids asking for passwords there.
 - **No login per user over HTTP.** That needs authorization of the MCP clients first.

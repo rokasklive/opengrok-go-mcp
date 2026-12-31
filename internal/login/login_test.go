@@ -3,12 +3,15 @@
 package login
 
 import (
+	"crypto/sha256"
+	"encoding/base64"
 	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"regexp"
 	"strings"
 	"sync"
 	"testing"
@@ -117,6 +120,55 @@ func TestPageTakesOneLogin(t *testing.T) {
 	}
 	if next, _ := open(t, page); next == link {
 		t.Error("the used link was given out again")
+	}
+}
+
+// A browser runs the script only if the policy has the hash of its exact text.
+func TestPagePictureAndScript(t *testing.T) {
+	page := testPage(nil)
+	link, _ := open(t, page)
+	resp, body := send(t, http.MethodGet, link, nil, nil)
+
+	scripts := regexp.MustCompile(`(?s)<script>(.*?)</script>`).FindAllStringSubmatch(body, -1)
+	if len(scripts) != 1 {
+		t.Fatalf("the page has %d scripts, want 1", len(scripts))
+	}
+	sum := sha256.Sum256([]byte(scripts[0][1]))
+	policy := resp.Header.Get("Content-Security-Policy")
+	if want := "script-src 'sha256-" + base64.StdEncoding.EncodeToString(sum[:]) + "';"; !strings.Contains(policy, want) {
+		t.Errorf("Content-Security-Policy = %q, want %q", policy, want)
+	}
+
+	pictures := regexp.MustCompile(`<img src="([^"]+)"`).FindAllStringSubmatch(body, -1)
+	if len(pictures) == 0 {
+		t.Fatal("the page has no pictures")
+	}
+	for _, picture := range pictures {
+		resp, _ := send(t, http.MethodGet, link[:strings.LastIndex(link, "/")+1]+picture[1], nil, nil)
+		if resp.StatusCode != http.StatusOK || resp.Header.Get("Content-Type") != "image/webp" {
+			t.Errorf("%s: status %d, headers %v", picture[1], resp.StatusCode, resp.Header)
+		}
+	}
+}
+
+// The server stops after the last page, so that page cannot load anything.
+func TestLastPageHasItsPictures(t *testing.T) {
+	for name, result := range map[string]error{"logged in": nil, "too many failures": errors.New("wrong")} {
+		t.Run(name, func(t *testing.T) {
+			link, done := open(t, testPage(func(string, bool) (string, error) { return "", result }))
+			var body string
+			for ended := false; !ended; {
+				_, body = send(t, http.MethodPost, link, jane, nil)
+				select {
+				case <-done:
+					ended = true
+				default:
+				}
+			}
+			if strings.Contains(body, ".webp") || strings.Count(body, `<img src="data:image/webp;base64,`) != strings.Count(body, "<img ") {
+				t.Errorf("a picture is not in the last page:\n%.4000s", body)
+			}
+		})
 	}
 }
 
