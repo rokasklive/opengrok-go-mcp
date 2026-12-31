@@ -163,14 +163,25 @@ at most 5 seconds; if it fails or covers only some of the lines, the read succee
 **`find_symbol_and_references`** returns the first `definition` with its source.
 `definition_count` says how many there are, and `other_definitions` has the project, file,
 line, kind and snippet of up to 10 more. Only the first 100 matches are looked at; if OpenGrok has more, a warning says so.
-Parameters do not count as definitions. OpenGrok tags some methods as `argument` too, so the
-server checks such lines with the definitions of the file, one more request per file. If they
-cannot be read, the lines are left out with `SYMBOL_NAMES_UNAVAILABLE`.
+Parameters do not count as definitions. Unlike in a definition search, lines that could not be
+checked are left out, with `SYMBOL_NAMES_UNAVAILABLE`.
+
+**Definition searches** (`search_symbol_definitions`, `mode=definition`, and `list_symbols` with a
+name or wildcard) return only lines that define the symbol. OpenGrok also returns those that have
+it as the name or type of a parameter, and the fields of a struct with this name, tagged `argument` like some methods.
+The server checks lines with this tag in `/file/defs`, one request per file, for at most 100 files
+and 5 seconds. It returns methods with their real `kind` and leaves out the rest with
+`PARAMETERS_OMITTED`. Lines that it cannot check stay in the results as `argument`, with
+`SYMBOL_NAMES_UNAVAILABLE`. `total_hits` counts files before this, and a page can be empty while
+`next_cursor` is set.
+
+**`snippet` is `null`** if OpenGrok did not send the source line, as for the fields of a
+struct with the name searched for, and the server could not get it from `/file/defs`. Text from there has no indentation.
 
 **Symbols from `list_symbols`** carry the `name`, `kind` and `line_number` of each
 definition. The search result has only one kind per line and no name, so the server reads
 the definitions of each file on the page from `/file/defs`: one request per file, for at
-most 100 files and 5 seconds. A plain `symbol` such as `Engine` needs no extra request.
+most 100 files and 5 seconds. A plain `symbol` such as `Engine` needs one only for lines tagged `argument`.
 Where definitions cannot be read, or the project of a hit is uncertain, `name` is missing, `kind` is a guess, and
 `SYMBOL_NAMES_UNAVAILABLE` says how many lines are affected. A function's parameters are
 listed only with `kind=argument`, or if they are on a line of their own.
@@ -342,15 +353,17 @@ should be interpreted.
 | `OUTLINE_TRUNCATED` | A file outline has more definitions than the page; the rest follow via `next_cursor` |
 | `ANNOTATIONS_UNAVAILABLE` | A file read has no blame data, or only for some lines, because OpenGrok has no more, failed, or took longer than 5 seconds. The content is complete. |
 | `AMBIGUOUS_SYMBOL` | `find_symbol_and_references` found several definitions and returned the first; the others are in `other_definitions` |
-| `SYMBOL_NAMES_UNAVAILABLE` | Definitions of some files could not be read, so their lines in `list_symbols` have no `name` and may have the wrong `kind`, or `find_symbol_and_references` may miss a definition |
-| `LARGE_SYMBOL_LIST` | Large definition set; narrowing advised |
+| `SYMBOL_NAMES_UNAVAILABLE` | Definitions of some files could not be read, so their lines in `list_symbols` have no `name` and may have the wrong `kind`, `find_symbol_and_references` may miss a definition, a definition search may include parameters, or a `snippet` is `null` |
+| `PARAMETERS_OMITTED` | A definition search or symbol list left out lines that only have the symbol as a parameter, or are fields of it |
+| `INLINE_FIELDS_PICK_FILES` | The query has `defs:` or `refs:`, which pick files. The results are all lines in them that contain the name. |
+| `LARGE_SYMBOL_LIST` | Definitions matched in more than 100 files. Says how many calls the whole list takes, and with the largest `page_size`. Only on the first page |
 | `FILE_LIST_TRUNCATED` | A listing hit the 5,000-entry `/list` cap, or a project overview did not read every directory or left out top-level entries |
 | `FILE_READ_FAILED` | A compound read keeps the indexed hit without a source window. The warning counts unreadable files once each. If phrase lookup failed, the hit keeps `line_number` 0. |
 | `STALE_SEARCH_HIT` | One or more indexed lines are past EOF in fetched source. Those hits have no source window and link to the file. |
 | `ATTRIBUTION_UNCERTAIN` | One or more hits have uncertain project attribution. Those hits have no source window or links. |
 | `CONTEXT_WINDOW_CAPPED` | Search-and-read context windows were capped at 500 lines |
 | `FIRST_MATCH_ONLY` | OpenGrok matched a phrase per file, not per line. Each file is listed once, at its first match, and at least one file contains more. |
-| `LINE_NUMBER_UNKNOWN` | One or more hits have `line_number` 0 and no usable snippet. The file matches, but the position is unknown. Their citations link to the file. |
+| `LINE_NUMBER_UNKNOWN` | One or more hits have `line_number` 0 and no usable snippet. The file matches, but the position is unknown, or the query has only filters such as `date:` and there is no line to find. Their citations link to the file. |
 | `EXPANSION_BUDGET_HIGH` | Context that was added without `expand_context=true` is at least 4 KB and ~50% of the snippet and context text on the page; use economy profile or `expand_context=false` |
 | `NO_DEFINITION_FOUND` | The definition search returned no hits. |
 | `BEST_EFFORT_IMPLEMENTATION` | Implementation search is heuristic |
@@ -403,6 +416,11 @@ Live warning triggers:
   `date:[20260101 TO 20261231]`. In `definition`, `reference`, `path` and `history` mode
   OpenGrok searches them as text, and `INLINE_FIELDS_SEARCHED_AS_TEXT` says so. To find
   commits by date, list the history of the project or a path.
+- **`defs:` and `refs:`.** OpenGrok uses them to pick files and returns every line in those files
+  that contains the name, also calls and comments. `INLINE_FIELDS_PICK_FILES` says so. For
+  definitions only, use `mode=definition` or a definition search with the bare name.
+- **Queries with only filters.** `date:`, `path:`, `type:`, `project:` and `hist:` match whole
+  files. Results have `line_number` 0, and `LINE_NUMBER_UNKNOWN` says that there is no line to find.
 - **`total_hits > 500`.** High result counts trigger a warning advising the
   agent to narrow with `path_prefix`, `file_type`, or a more specific query.
   Searches for definitions and references do not accept these filters, so there it

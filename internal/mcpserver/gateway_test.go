@@ -10,7 +10,7 @@ import (
 	"github.com/rokasklive/opengrok-go-mcp/internal/config"
 )
 
-func TestGatewayRegistryDoesNotExposeContentOrMemoryWithoutCapabilities(t *testing.T) {
+func TestGatewayRegistryDoesNotExposeContentWithoutCapabilities(t *testing.T) {
 	cfg := testConfig()
 	cfg.Capabilities = config.Capabilities{
 		SearchCode:              true,
@@ -22,14 +22,22 @@ func TestGatewayRegistryDoesNotExposeContentOrMemoryWithoutCapabilities(t *testi
 	for _, operation := range []string{
 		"compound.search_and_read",
 		"compound.find_symbol_and_references",
-		"memory.set",
-		"memory.get",
-		"memory.list",
-		"memory.delete",
-		"memory.clear",
 	} {
 		if _, ok := registry[operation]; ok {
 			t.Fatalf("operation %q registered without required capability", operation)
+		}
+	}
+}
+
+// Memory is on the full surface only.
+func TestGatewayHasNoMemoryOperations(t *testing.T) {
+	cfg := testConfig()
+	cfg.ToolSurface = config.ToolSurfaceGateway
+	cfg.Transport = config.TransportStdio
+	cfg.Capabilities.Memory = true
+	for name := range buildGatewayRegistry(NewService(cfg, &fakeBackend{}), cfg) {
+		if strings.HasPrefix(name, "memory") {
+			t.Errorf("gateway has %s", name)
 		}
 	}
 }
@@ -83,11 +91,5 @@ func TestHTTPTransportDoesNotExposeProcessScopedMemory(t *testing.T) {
 		if strings.HasPrefix(tool.Name, "memory_") {
 			t.Fatalf("process-scoped memory tool %q exposed over HTTP", tool.Name)
 		}
-	}
-
-	cfg.ToolSurface = config.ToolSurfaceGateway
-	registry := buildGatewayRegistry(NewService(cfg, &fakeBackend{}), cfg)
-	if _, ok := registry["memory.get"]; ok {
-		t.Fatal("process-scoped memory gateway operation exposed over HTTP")
 	}
 }

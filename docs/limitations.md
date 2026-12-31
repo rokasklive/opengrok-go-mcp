@@ -44,6 +44,16 @@ change before a stable release.
   when a `kind` filter is active with more pages. Continue with `next_cursor` or
   narrow `path_prefix`.
 
+- **A search for definitions needs extra requests.** OpenGrok tags parameters, fields of the
+  symbol, and some methods alike, as `argument`. The server reads the definitions of
+  their files to tell them apart, for at most 100 files and 5 seconds per page. Lines that it
+  cannot check are returned with a warning.
+
+- **`defs:`, `refs:` and reference searches do not separate definitions from uses.** They return
+  every line that contains the name in the files that OpenGrok picks, also comments. They also return
+  the fields of a struct with that name, on lines that do not contain it. Only a definition search
+  is limited to definitions.
+
 - **`list_symbols` needs one request per file for names.** They come from OpenGrok's
   `/file/defs`, for at most 100 files and 5 seconds per page.
   `OPENGROK_MCP_CONTEXT_FETCH_CONCURRENCY` sets how many are read at once. If it fails,
@@ -271,7 +281,7 @@ change before a stable release.
 
 - **Memory is process-scoped and ephemeral.** Memory tools use one in-process
   store for the lifetime of a stdio server. Data is not durable or separated
-  by client session. **Compact omits memory tools**; use the full surface for
+  by client session. **Compact and gateway omit memory tools**; use the full surface for
   `memory_*` tools (stdio only).
 
 - **HTTP mode has no inbound client authentication.** The MCP HTTP handler

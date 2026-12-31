@@ -27,6 +27,8 @@ const (
 	warnSortUnsupported      = "SORT_UNSUPPORTED"
 	warnKindFilterPageLocal  = "KIND_FILTER_PAGE_LOCAL"
 	warnSymbolNamesMissing   = "SYMBOL_NAMES_UNAVAILABLE"
+	warnParametersOmitted    = "PARAMETERS_OMITTED"
+	warnFieldsPickFiles      = "INLINE_FIELDS_PICK_FILES"
 	warnLargeSymbolList      = "LARGE_SYMBOL_LIST"
 	warnFileListTruncated    = "FILE_LIST_TRUNCATED"
 	warnExpansionIncomplete  = "EXPANSION_INCOMPLETE"

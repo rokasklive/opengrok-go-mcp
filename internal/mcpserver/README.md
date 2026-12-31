@@ -20,6 +20,7 @@ contracts live here; see `docs/tool-contracts.md` for the public MCP surface.
 | `results.go` | Result assembly, expansion, sort/max-hits |
 | `locate.go` | Finds the line of phrase hits that OpenGrok returns without one |
 | `query_hint.go` | Guesses which character or operator broke a rejected query |
+| `arguments.go` | Tells definitions from parameters, restores missing snippets |
 | `symbols.go` | `list_symbols` and symbol validation |
 | `filecontext.go` | `read_file` / `get_file_context` |
 | `annotate.go` | Blame data for file reads |

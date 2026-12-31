@@ -161,12 +161,11 @@ func (s *Service) search(ctx context.Context, req searchRequest) (SearchOutput, 
 		// picks the right files for it but returns them in no particular order.
 		windowHits = sortByPath(windowHits)
 	}
-	// The per-file cap applies to the whole window before paging. Applied per
-	// page instead, a line-dense file resurfaces on every page of its window
-	// (one capped line each) and the truncation count includes lines the cap
-	// would discard.
-	if maxHitsPerFile > 0 {
-		windowHits = applyMaxHitsPerFile(windowHits, maxHitsPerFile)
+	// Positions are indexes of the whole window, which stay the same when a file
+	// that could not be read for one page can be read for the next.
+	var omitted, unchecked []bool
+	if req.mode == string(opengrok.ModeDefinition) {
+		windowHits, omitted, unchecked = s.checkArguments(ctx, query, project, windowHits)
 	}
 	warnings := newWarningSet()
 	if req.cursor == "" {
@@ -181,17 +180,23 @@ func (s *Service) search(ctx context.Context, req searchRequest) (SearchOutput, 
 	if req.maxLines > 0 && req.maxLines < lineCap {
 		lineCap, lineCapField = req.maxLines, "max_results"
 	}
-	hits := windowHits[lineOffset:]
+	lines := selectLines(windowHits, omitted, maxHitsPerFile, lineOffset)
+	pageEnd := len(windowHits)
 	windowExhausted := true
-	if lineCap > 0 && len(hits) > lineCap {
-		remaining := len(hits) - lineCap
-		hits = hits[:lineCap]
+	if lineCap > 0 && len(lines) > lineCap {
+		remaining := len(lines) - lineCap
+		pageEnd = lines[lineCap]
+		lines = lines[:lineCap]
 		windowExhausted = false
 		warnings.add(warnPageSizeTruncated, fmt.Sprintf(
 			"The files on this page hold %d more matching lines than %s (%d) allows. "+
 				"They are NOT lost — pass next_cursor to continue through them before the search moves on to further files.",
 			remaining, lineCapField, lineCap,
 		)+s.raiseHint(lineCapField, lineCap))
+	}
+	hits := make([]opengrok.Hit, len(lines))
+	for i, line := range lines {
+		hits[i] = windowHits[line]
 	}
 
 	// Advance within the window while lines remain; otherwise move to the next
@@ -212,13 +217,29 @@ func (s *Service) search(ctx context.Context, req searchRequest) (SearchOutput, 
 		nextState.LineOffset = 0
 	} else {
 		nextState.Offset = offset
-		nextState.LineOffset = lineOffset + len(hits)
+		nextState.LineOffset = pageEnd
 	}
 
 	nextCursor, err := s.nextCursor(nextState, result.TotalHits, windowExhausted)
 	if err != nil {
 		return emptySearchOutput(req.mode, req.query), fmt.Errorf("search cursor: %w", err)
 	}
+
+	if omitted != nil {
+		warnings.add(warnParametersOmitted, parametersOmittedWarning(query, countTrue(omitted[lineOffset:pageEnd]), len(hits) == 0 && nextCursor != nil))
+		if n := countTrue(unchecked[lineOffset:pageEnd]); n > 0 {
+			warnings.add(warnSymbolNamesMissing, fmt.Sprintf(
+				"OpenGrok tags %d matching lines as argument, and the definitions of their files could not be read to check them. They are included, but may be only a parameter or a field of the symbol. Check the source before you cite one as a definition.", n))
+		}
+	} else if req.includeSnippets == nil || *req.includeSnippets {
+		var noText []bool
+		hits, noText = s.restoreSnippets(ctx, project, hits)
+		if n := countTrue(noText); n > 0 {
+			warnings.add(warnSymbolNamesMissing, fmt.Sprintf(
+				"%d results have no snippet, because OpenGrok did not send the source text and the definitions of their files could not be read. Read the line to see it.", n))
+		}
+	}
+	warnings.add(warnFieldsPickFiles, s.fieldsPickFilesWarning(req, result.TotalHits))
 
 	if req.autoQuoted {
 		msg := "Matched the query as an exact phrase, punctuation included — the default, and usually the most precise result for code. Review these hits before changing; set tokenized:true only if you specifically need broader independent-term (bag-of-words) matching."

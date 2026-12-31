@@ -1,0 +1,156 @@
+// SPDX-License-Identifier: Apache-2.0
+
+package mcpserver
+
+import (
+	"context"
+	"fmt"
+	"path"
+	"regexp"
+	"slices"
+
+	"github.com/rokasklive/opengrok-go-mcp/internal/opengrok"
+)
+
+var (
+	symbolWord = regexp.MustCompile(`[\p{L}\p{N}_$*?]+`)
+	wholeRegex = regexp.MustCompile(`^/(.+)/$`)
+	// inexactSymbol is syntax that matches names other than those in the query.
+	inexactSymbol = regexp.MustCompile(`[/~\[{\\]`)
+)
+
+// checkArguments looks at the hits of a definition search that OpenGrok tags as
+// argument. It gives a line one tag, so this can mean a parameter with this
+// name or type, or a field of the symbol, but also a method such as "func (e *Error) Error()". The
+// definitions of the file tell. The hits come back in the same order, those that
+// define the symbol with their real tag. omitted marks those that do not, and
+// unchecked those whose definitions could not be read.
+func (s *Service) checkArguments(ctx context.Context, query, project string, hits []opengrok.Hit) (checked []opengrok.Hit, omitted, unchecked []bool) {
+	checked = slices.Clone(hits)
+	omitted, unchecked = make([]bool, len(hits)), make([]bool, len(hits))
+	onLine := s.definitionsOnLines(ctx, project, hits, func(h opengrok.Hit) bool { return h.Tag == "argument" })
+	matches := symbolMatcher(query)
+	for i := range checked {
+		hit := &checked[i]
+		if hit.Tag != "argument" {
+			continue
+		}
+		if len(onLine[i]) == 0 {
+			unchecked[i] = true
+			continue
+		}
+		if hit.Snippet == nil {
+			hit.Snippet = definitionText(onLine[i])
+		}
+		d := slices.IndexFunc(onLine[i], func(d opengrok.Definition) bool { return d.Type != "argument" && matches(d.Symbol) })
+		if d < 0 {
+			omitted[i] = true
+			continue
+		}
+		hit.Tag = onLine[i][d].Type
+	}
+	return checked, omitted, unchecked
+}
+
+// restoreSnippets fills in the text of lines that OpenGrok did not send, from the
+// definitions of the file. missing marks those that stay without.
+func (s *Service) restoreSnippets(ctx context.Context, project string, hits []opengrok.Hit) (restored []opengrok.Hit, missing []bool) {
+	noText := func(h opengrok.Hit) bool { return h.Snippet == nil && h.Tag != "" }
+	missing = make([]bool, len(hits))
+	if !slices.ContainsFunc(hits, noText) {
+		return hits, missing
+	}
+	restored = slices.Clone(hits)
+	onLine := s.definitionsOnLines(ctx, project, hits, noText)
+	for i := range restored {
+		if noText(restored[i]) {
+			restored[i].Snippet = definitionText(onLine[i])
+			missing[i] = restored[i].Snippet == nil
+		}
+	}
+	return restored, missing
+}
+
+// definitionText returns the source line of definitions on the same line, without
+// its indentation. OpenGrok only sends it for those that are not arguments.
+func definitionText(onLine []opengrok.Definition) *string {
+	for _, d := range onLine {
+		if d.Type != "argument" && d.Text != "" {
+			return &d.Text
+		}
+	}
+	return nil
+}
+
+// definitionsOnLines returns the definitions on the line of each hit that want
+// selects. They are empty if they could not be read.
+func (s *Service) definitionsOnLines(ctx context.Context, project string, hits []opengrok.Hit, want func(opengrok.Hit) bool) [][]opengrok.Definition {
+	keyOf := func(h opengrok.Hit) fileKey {
+		if h.Project == "" {
+			return fileKey{project: project, filePath: h.FilePath}
+		}
+		return fileKey{project: h.Project, filePath: h.FilePath}
+	}
+	// An uncertain project is a guess, and its file may be a different one.
+	selected := func(h opengrok.Hit) bool { return !h.AttributionUncertain && want(h) }
+
+	var files []fileKey
+	index := map[fileKey]int{}
+	for _, h := range hits {
+		if _, ok := index[keyOf(h)]; !ok && selected(h) {
+			index[keyOf(h)] = len(files)
+			files = append(files, keyOf(h))
+		}
+	}
+	definitions := s.definitionsByLine(ctx, files)
+	onLine := make([][]opengrok.Definition, len(hits))
+	for i, h := range hits {
+		if selected(h) {
+			onLine[i] = definitions[index[keyOf(h)]][h.LineNumber]
+		}
+	}
+	return onLine
+}
+
+// symbolMatcher tells which names a query for symbols matches. For syntax that it
+// does not know, every name does.
+func symbolMatcher(query string) func(name string) bool {
+	if match := wholeRegex.FindStringSubmatch(query); match != nil {
+		if pattern, err := regexp.Compile("^(?:" + match[1] + ")$"); err == nil {
+			return pattern.MatchString
+		}
+	}
+	if inexactSymbol.MatchString(query) {
+		return func(string) bool { return true }
+	}
+	words := symbolWord.FindAllString(query, -1)
+	return func(name string) bool {
+		return slices.ContainsFunc(words, func(word string) bool {
+			ok, _ := path.Match(word, name)
+			return ok
+		})
+	}
+}
+
+// parametersOmittedWarning says how many lines a definition search left out. It is
+// empty when there are none.
+func parametersOmittedWarning(query string, lines int, emptyPage bool) string {
+	if lines == 0 {
+		return ""
+	}
+	message := fmt.Sprintf("Lines left out: %d. They do not define %s, but have it as the name or type of a parameter, or are fields of it. total_hits still counts their files. A reference search includes them.", lines, query)
+	if emptyPage {
+		message += " Nothing else matched on this page, so follow next_cursor."
+	}
+	return message
+}
+
+func countTrue(values []bool) int {
+	n := 0
+	for _, value := range values {
+		if value {
+			n++
+		}
+	}
+	return n
+}

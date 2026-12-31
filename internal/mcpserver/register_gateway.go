@@ -254,75 +254,7 @@ func buildGatewayRegistry(service *Service, cfg config.Config) map[string]gatewa
 		}
 	}
 
-	if memoryToolsEnabled(cfg) {
-		registry["memory.set"] = gatewayOperation{
-			Manifest: GatewayOperation{
-				Name:        "memory.set",
-				Description: "Store a key-value pair in the server's memory bank.",
-			},
-			Call: func(ctx context.Context, raw json.RawMessage) (any, error) {
-				var input MemorySetInput
-				if err := json.Unmarshal(raw, &input); err != nil {
-					return nil, fmt.Errorf("decode payload: %w", err)
-				}
-				return service.MemorySet(ctx, input)
-			},
-		}
-
-		registry["memory.get"] = gatewayOperation{
-			Manifest: GatewayOperation{
-				Name:        "memory.get",
-				Description: "Retrieve a value from the memory bank by key.",
-			},
-			Call: func(ctx context.Context, raw json.RawMessage) (any, error) {
-				var input MemoryGetInput
-				if err := json.Unmarshal(raw, &input); err != nil {
-					return nil, fmt.Errorf("decode payload: %w", err)
-				}
-				return service.MemoryGet(ctx, input)
-			},
-		}
-
-		registry["memory.list"] = gatewayOperation{
-			Manifest: GatewayOperation{
-				Name:        "memory.list",
-				Description: "List all entries in the memory bank.",
-			},
-			Call: func(ctx context.Context, raw json.RawMessage) (any, error) {
-				return service.MemoryList(ctx, MemoryListInput{})
-			},
-		}
-
-		registry["memory.delete"] = gatewayOperation{
-			Manifest: GatewayOperation{
-				Name:        "memory.delete",
-				Description: "Delete a key from the memory bank.",
-			},
-			Call: func(ctx context.Context, raw json.RawMessage) (any, error) {
-				var input MemoryDeleteInput
-				if err := json.Unmarshal(raw, &input); err != nil {
-					return nil, fmt.Errorf("decode payload: %w", err)
-				}
-				return service.MemoryDelete(ctx, input)
-			},
-		}
-
-		registry["memory.clear"] = gatewayOperation{
-			Manifest: GatewayOperation{
-				Name:        "memory.clear",
-				Description: "Clear all entries from the memory bank.",
-			},
-			Call: func(ctx context.Context, raw json.RawMessage) (any, error) {
-				return service.MemoryClear(ctx, MemoryClearInput{})
-			},
-		}
-	}
-
 	return registry
-}
-
-func memoryToolsEnabled(cfg config.Config) bool {
-	return cfg.Capabilities.Memory && cfg.Transport != config.TransportHTTP
 }
 
 func registerGatewayTools(server *mcp.Server, coercer *scalarCoercer, service *Service, cfg config.Config) {

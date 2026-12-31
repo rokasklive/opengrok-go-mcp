@@ -221,6 +221,71 @@ func inlineFields(query string, isCode bool) []string {
 	return fields
 }
 
+// searchedFields returns the fields that a Lucene query searches, with "full:" for
+// words without one. Fields that only leave files out do not count.
+func searchedFields(query string) []string {
+	shape := maskRegexes(queryPhrase.ReplaceAllString(queryEscape.ReplaceAllString(query, "\x01"), "\x00"))
+	shape = strings.ReplaceAll(joinFields(shape), "+(", "(")
+	shape = parentheses.Replace(queryGroup.ReplaceAllString(shape, "${1}x"))
+	var fields []string
+	negated := false
+	for _, term := range strings.Fields(shape) {
+		switch term {
+		case "AND", "OR", "&&", "||":
+			continue
+		case "NOT", "!":
+			negated = true
+			continue
+		}
+		if negated || strings.HasPrefix(term, "-") || strings.HasPrefix(term, "!") {
+			negated = false
+			continue
+		}
+		field := "full:"
+		if match := inlineField.FindStringSubmatch(term); match != nil {
+			field = match[1]
+		}
+		if !slices.Contains(fields, field) {
+			fields = append(fields, field)
+		}
+	}
+	return fields
+}
+
+// onlyFilters returns the fields of a query that picks whole files, such as
+// date:[20260101 TO 20261231], and nil if it also searches for text.
+func onlyFilters(req searchRequest) []string {
+	if req.mode != string(opengrok.ModeFullText) || req.autoQuoted {
+		return nil
+	}
+	fields := searchedFields(req.userQuery)
+	if slices.ContainsFunc(fields, func(field string) bool { return field == "full:" || field == "defs:" || field == "refs:" }) {
+		return nil
+	}
+	return fields
+}
+
+// fieldsPickFilesWarning says that defs: and refs: do not limit the lines of a
+// result. It is empty when the query has neither, or nothing matched.
+func (s *Service) fieldsPickFilesWarning(req searchRequest, totalHits int) string {
+	if req.mode != string(opengrok.ModeFullText) || req.autoQuoted || totalHits == 0 {
+		return ""
+	}
+	fields := searchedFields(req.userQuery)
+	var messages []string
+	if slices.Contains(fields, "defs:") {
+		message := "defs: only picks the files that define the name. The results are all lines in them that contain it, also calls and comments."
+		if s.cfg.Capabilities.SearchSymbolDefinitions {
+			message += " To get only definitions, search for the name alone, without defs:, with mode=definition."
+		}
+		messages = append(messages, message)
+	}
+	if slices.Contains(fields, "refs:") {
+		messages = append(messages, "refs: only picks the files that use the name. The results are all lines in them that contain it, also its definition and comments.")
+	}
+	return strings.Join(messages, " ")
+}
+
 // fieldsAsTextWarning explains inline fields in a mode where OpenGrok escapes
 // the colon and searches them as text. It is empty when there are none.
 func fieldsAsTextWarning(query string, isCode bool, mode string, canListHistory bool) string {

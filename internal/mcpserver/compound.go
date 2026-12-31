@@ -5,11 +5,8 @@ package mcpserver
 import (
 	"context"
 	"fmt"
-	"path"
 	"slices"
 	"strings"
-
-	"github.com/rokasklive/opengrok-go-mcp/internal/opengrok"
 )
 
 func (s *Service) SearchAndRead(ctx context.Context, input SearchAndReadInput) (SearchAndReadOutput, error) {
@@ -165,47 +162,6 @@ const (
 	maxOtherDefinitions = 10
 )
 
-// withoutArguments returns the results that define symbol. OpenGrok gives a line
-// one tag, so "argument" can mean a parameter with this name or type, but also a
-// method such as "func (e *Error) Error()". The definitions of the file tell.
-// unchecked counts the lines left out because those could not be read.
-func (s *Service) withoutArguments(ctx context.Context, symbol string, results []Result) (kept []Result, unchecked int) {
-	var files []fileKey
-	index := map[fileKey]int{}
-	for _, r := range results {
-		key := fileKey{project: r.Project, filePath: r.FilePath}
-		if _, ok := index[key]; !ok && r.Kind == "argument" && !r.AttributionUncertain {
-			index[key] = len(files)
-			files = append(files, key)
-		}
-	}
-	definitions := s.definitionsByLine(ctx, files)
-
-	for _, r := range results {
-		if r.Kind == "argument" {
-			var onLine []opengrok.Definition
-			known := false
-			if i, ok := index[fileKey{project: r.Project, filePath: r.FilePath}]; ok && !r.AttributionUncertain {
-				onLine, known = definitions[i][r.LineNumber], definitions[i] != nil
-			}
-			if !known {
-				unchecked++
-				continue
-			}
-			i := slices.IndexFunc(onLine, func(d opengrok.Definition) bool {
-				ok, _ := path.Match(symbol, d.Symbol)
-				return ok && d.Type != "argument"
-			})
-			if i < 0 {
-				continue
-			}
-			r.Kind = onLine[i].Type
-		}
-		kept = append(kept, r)
-	}
-	return kept, unchecked
-}
-
 func (s *Service) FindSymbolAndReferences(ctx context.Context, input FindSymbolAndReferencesInput) (FindSymbolAndReferencesOutput, error) {
 	budget, err := s.resolveBudgetTier(input.ContextBudget)
 	if err != nil {
@@ -249,8 +205,9 @@ func (s *Service) FindSymbolAndReferences(ctx context.Context, input FindSymbolA
 	warnings := newWarningSet()
 	var definition *SearchAndReadResult
 	staleDefinition := false
-	candidates, unchecked := s.withoutArguments(ctx, input.Symbol, defOutput.Results)
-	if unchecked > 0 {
+	// The search has checked these. Those that are left could not be read.
+	candidates := slices.DeleteFunc(slices.Clone(defOutput.Results), func(r Result) bool { return r.Kind == "argument" })
+	if unchecked := len(defOutput.Results) - len(candidates); unchecked > 0 {
 		warnings.add(warnSymbolNamesMissing, fmt.Sprintf(
 			"OpenGrok tags %d matching lines as argument, and the definitions of their files could not be read to check them. They are left out, but one may define %q. A definition search returns them.",
 			unchecked, input.Symbol))
@@ -278,7 +235,7 @@ func (s *Service) FindSymbolAndReferences(ctx context.Context, input FindSymbolA
 	if definition == nil {
 		message := fmt.Sprintf("No definition found for symbol %q.", input.Symbol)
 		if defOutput.NextCursor != nil {
-			message = fmt.Sprintf("No definition of %q among the first %d matches, which are all parameters. A definition search can page through the rest.", input.Symbol, len(defOutput.Results))
+			message = fmt.Sprintf("No definition of %q among the first matches, which are all parameters. A definition search can page through the rest.", input.Symbol)
 		}
 		warnings.add(warnNoDefinitionFound, message)
 	}

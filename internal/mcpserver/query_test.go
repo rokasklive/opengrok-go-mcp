@@ -235,7 +235,7 @@ func TestSearchReportsHowTheQueryWasRead(t *testing.T) {
 	}{
 		{"func (s *Service) search", `"func (s *Service) search"`, "AUTO_QUOTED_QUERY"},
 		{"git commit -m", "git commit -m", "LOOSE_WORD_SEARCH"},
-		{"defs:Foo", "defs:Foo", ""},
+		{"defs:Foo", "defs:Foo", "INLINE_FIELDS_PICK_FILES"},
 	}
 	for _, tt := range tests {
 		backend := &fakeBackend{searchResult: opengrok.SearchResult{TotalHits: 1}}
