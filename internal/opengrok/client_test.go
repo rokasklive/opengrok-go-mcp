@@ -1210,13 +1210,6 @@ func TestCleanSnippet(t *testing.T) {
 		want string
 	}{
 		{
-			// OpenGrok returns a synthesized symbol+scope string, not the source
-			// line, for struct-field definition hits.
-			name: "strips html marker",
-			in:   "<html>Transportconfig.<b>Config</b>",
-			want: "Transportconfig.Config",
-		},
-		{
 			name: "removes match markers",
 			in:   "type <b>Config</b> struct {",
 			want: "type Config struct {",
@@ -1266,10 +1259,17 @@ func TestCleanSnippet(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := cleanSnippet(tt.in); got != tt.want {
-				t.Errorf("cleanSnippet(%q) = %q, want %q", tt.in, got, tt.want)
+			if got := cleanSnippet(tt.in); got == nil || *got != tt.want {
+				t.Errorf("cleanSnippet(%q) = %v, want %q", tt.in, got, tt.want)
 			}
 		})
+	}
+}
+
+// OpenGrok sends the names of a field and its struct, not the source line.
+func TestCleanSnippetDropsTextThatIsNotSource(t *testing.T) {
+	if got := cleanSnippet("<html>Transportconfig.<b>Config</b>"); got != nil {
+		t.Errorf("cleanSnippet() = %q, want nil", *got)
 	}
 }
 
@@ -1395,14 +1395,14 @@ func TestFileDefinitions(t *testing.T) {
 			t.Errorf("request = %s", r.URL)
 		}
 		fmt.Fprint(w, `[{"symbol":"text","type":"argument","line":17,"lineStart":11},
-			{"symbol":"Parse","type":"func","signature":"(text string)","line":17,"lineStart":5,"namespace":null},
+			{"symbol":"Parse","type":"func","signature":"(text string)","text":"func Parse(text string) {","line":17,"lineStart":5,"namespace":null},
 			{"symbol":"query","type":"package","signature":null,"line":3,"lineStart":8}]`)
 	}))
 	defer server.Close()
 	client := NewClient(server.URL, server.Client())
 
 	got, err := client.FileDefinitions(context.Background(), "platform", "src/a b.go")
-	want := []Definition{{"query", "package", "", 3, 8}, {"Parse", "func", "(text string)", 17, 5}, {"text", "argument", "", 17, 11}}
+	want := []Definition{{"query", "package", "", "", 3, 8}, {"Parse", "func", "(text string)", "func Parse(text string) {", 17, 5}, {"text", "argument", "", "", 17, 11}}
 	if err != nil || !slices.Equal(got, want) {
 		t.Errorf("FileDefinitions() = %+v, %v, want %+v", got, err, want)
 	}

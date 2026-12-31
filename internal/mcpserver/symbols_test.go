@@ -97,9 +97,8 @@ func TestListSymbolsWarningIncludesCallEstimate(t *testing.T) {
 	if !strings.Contains(*output.Warning, "200") {
 		t.Fatalf("Warning = %q, want mention of hit count", *output.Warning)
 	}
-	// At page_size 20, remaining pages = (200-1)/20 = 9
-	if !strings.Contains(*output.Warning, "9") {
-		t.Fatalf("Warning = %q, want mention of remaining call estimate", *output.Warning)
+	if !strings.Contains(*output.Warning, "at least 10 calls") {
+		t.Fatalf("Warning = %q, want the number of calls", *output.Warning)
 	}
 }
 
@@ -250,18 +249,18 @@ func TestListSymbolsNamesAndKinds(t *testing.T) {
 	tests := []struct {
 		symbol, kind string
 		want         string
-		requests     int64
+		omitted      bool
 	}{
-		{"", "", "Parse:func limit:argument run:method in A", 2},
-		{"", "func", "Parse:func", 2},
-		{"", "function", "Parse:func", 2},
-		{"", "method", "run:method in A", 2},
-		{"", "method in A", "run:method in A", 2},
-		{"", "argument", "text:argument limit:argument steps:argument", 2},
-		{"Par*", "", "Parse:func limit:argument run:method in A", 2},
-		{"t?xt", "", "text:argument limit:argument run:method in A", 2},
-		{"Parse OR run", "", "Parse:func limit:argument run:method in A", 2},
-		{"Parse", "", "Parse:argument Parse:argument Parse:argument", 0}, // the kind of the hit is right for one name
+		{"", "", "Parse:func limit:argument run:method in A", false},
+		{"", "func", "Parse:func", false},
+		{"", "function", "Parse:func", false},
+		{"", "method", "run:method in A", false},
+		{"", "method in A", "run:method in A", false},
+		{"", "argument", "text:argument limit:argument steps:argument", false},
+		{"Par*", "", "Parse:func limit:argument run:method in A", false},
+		{"t?xt", "", "limit:argument run:method in A", true},
+		{"Parse OR run", "", "Parse:func limit:argument run:method in A", false},
+		{"Parse", "", "Parse:func", true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.symbol+"/"+tt.kind, func(t *testing.T) {
@@ -277,11 +276,11 @@ func TestListSymbolsNamesAndKinds(t *testing.T) {
 			if strings.Join(got, " ") != tt.want {
 				t.Errorf("symbols = %q, want %q", got, tt.want)
 			}
-			if n := backend.defsCallCount.Load(); n != tt.requests {
-				t.Errorf("requests = %d, want %d", n, tt.requests)
+			if n := backend.defsCallCount.Load(); n != 2 {
+				t.Errorf("requests = %d, want one per file", n)
 			}
-			if len(output.Warnings) != 0 {
-				t.Errorf("warnings = %+v, want none", output.Warnings)
+			if omitted := len(output.Warnings) == 1 && output.Warnings[0].Code == warnParametersOmitted; omitted != tt.omitted || !omitted && len(output.Warnings) != 0 {
+				t.Errorf("warnings = %+v", output.Warnings)
 			}
 		})
 	}

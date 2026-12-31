@@ -71,9 +71,12 @@ type State struct {
 	PathPrefix string `json:"path_prefix,omitempty"`
 	FileType   string `json:"file_type,omitempty"`
 	// MaxHitsPerFile is the per-file cap the window was filtered with.
-	// LineOffset indexes the filtered window, so the cap must stay fixed for
-	// the whole walk; like PageSize, the cursor's value wins over the request.
+	// It must stay fixed for the whole walk; like PageSize, the cursor's value
+	// wins over the request.
 	MaxHitsPerFile int `json:"max_hits_per_file,omitempty"`
+	// FileHits is how many hits of the file at LineOffset earlier pages returned,
+	// for MaxHitsPerFile. LineOffset counted differently in cursors without it.
+	FileHits *int `json:"file_hits,omitempty"`
 	// Sort is the requested order, empty for relevance. Offset has no meaning
 	// in another order.
 	Sort string `json:"sort,omitempty"`
@@ -109,6 +112,10 @@ func Decode(value string) (State, error) {
 	}
 	if state.MaxHitsPerFile < 0 {
 		return State{}, fmt.Errorf("invalid cursor max hits per file %d: must be >= 0", state.MaxHitsPerFile)
+	}
+
+	if state.MaxHitsPerFile > 0 && state.LineOffset > 0 && (state.FileHits == nil || *state.FileHits < 0) {
+		return State{}, errors.New("invalid cursor: file hits must be >= 0 with max hits per file")
 	}
 
 	return state, nil

@@ -158,7 +158,7 @@ type Hit struct {
 	Project              string
 	FilePath             string
 	LineNumber           int
-	Snippet              *string
+	Snippet              *string // nil if OpenGrok did not send the source text
 	Tag                  string
 	AttributionUncertain bool
 	AttributionWarning   string
@@ -230,6 +230,7 @@ type Definition struct {
 	Symbol    string `json:"symbol"`
 	Type      string `json:"type"`
 	Signature string `json:"signature"`
+	Text      string `json:"text"` // the source line, unless Type is argument
 	Line      int    `json:"line"`
 	Column    int    `json:"lineStart"`
 }
@@ -749,12 +750,11 @@ func (r searchResponse) toResult(projects []string, defaultProject string) Searc
 			attributionWarning = "OpenGrok result path did not match any requested project; pass an explicit project or narrow the query."
 		}
 		for _, hit := range hits {
-			snippet := cleanSnippet(hit.Line)
 			result.Hits = append(result.Hits, Hit{
 				Project:              project,
 				FilePath:             filePath,
 				LineNumber:           int(hit.LineNumber),
-				Snippet:              &snippet,
+				Snippet:              cleanSnippet(hit.Line),
 				Tag:                  hit.Tag,
 				AttributionUncertain: uncertain,
 				AttributionWarning:   attributionWarning,
@@ -786,16 +786,20 @@ func (r searchResponse) orderedPaths() []string {
 // text, so a bare tag is never part of the source.
 var snippetMarkup = strings.NewReplacer("<b>", "", "</b>", "", "<br/>", " ")
 
-// cleanSnippet turns OpenGrok's HTML into plain text. For definition hits on
-// struct fields OpenGrok does not return the source line at all, but a
-// synthesized "<html>" + symbol + scope string (e.g. `<html>Transportconfig.Config`
-// for a line whose source is `Transport string`).
+// cleanSnippet turns OpenGrok's HTML into plain text. When the symbol is a struct,
+// OpenGrok also returns its fields, not with the source line, but with "<html>",
+// the name of the field and the struct (e.g. `<html>Transportconfig.Config` for a
+// line whose source is `Transport string`). The result is nil then.
 //
 // Tags go before entities are decoded: a literal `<b>` in the source must
 // survive, and OpenGrok marks matches after escaping, so a symbol named "lt"
 // turns `&lt;` into `&<b>lt</b>;`.
-func cleanSnippet(line string) string {
-	return html.UnescapeString(snippetMarkup.Replace(strings.TrimPrefix(line, "<html>")))
+func cleanSnippet(line string) *string {
+	if strings.HasPrefix(line, "<html>") {
+		return nil
+	}
+	snippet := html.UnescapeString(snippetMarkup.Replace(line))
+	return &snippet
 }
 
 func normalizePath(path string, projects []string, defaultProject string) (string, string, string, bool) {

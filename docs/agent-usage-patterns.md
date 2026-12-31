@@ -41,8 +41,7 @@ Using full tools:
 
 Returns the file path, line, snippet and citation URL of each definition. Pass
 `expand_context: true` for the surrounding lines, which the default economy profile
-leaves out. Check `kind`: OpenGrok also lists parameters, as `argument`.
-`operation=find` leaves those out.
+leaves out. Parameters are left out. A result with `kind` `argument` could not be checked.
 
 **Step 2 — read the definition file.**
 
@@ -364,7 +363,7 @@ repeat" loop with two deterministic calls. `operation=implementations`
   the results per call, not the total you can reach.
 - **Memory tools** (`memory_set`, `memory_get`, etc.) are **full-surface only**,
   process-scoped, and available only on stdio transport. They are not exposed on
-  compact or over HTTP. Use them to retain context across invocations when the
+  compact, on the gateway or over HTTP. Use them to retain context across invocations when the
   agent supports it.
 - **Gateway mode** (`OPENGROK_MCP_TOOL_SURFACE=gateway`) exposes only two
   tools: `opengrok_discover` (list available operations) and `opengrok_call`

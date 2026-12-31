@@ -83,7 +83,7 @@ func compactSymbolsDescription(cfg config.Config) string {
 		compactClaimSlot("Unsupported and pitfalls", "inheritance", "call-graph"),
 		compactDefaultProjectSlot(cfg),
 		compactEconomyHint,
-		`Pass a bare symbol name, not quoted and without defs: or refs:. Example: PaymentProcessor`,
+		`Pass a bare symbol name, not quoted and without defs: or refs:. Example: PaymentProcessor. Wildcards work: New*`,
 		`Surface citation.markdown (a ready [path:line](url) link) when citing a definition or reference`,
 		compactCapabilitiesSlot(),
 	)

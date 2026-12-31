@@ -5,7 +5,6 @@ package mcpserver
 import (
 	"context"
 	"fmt"
-	"path"
 	"regexp"
 	"slices"
 	"strings"
@@ -22,17 +21,14 @@ const (
 	symbolNameTimeout = 5 * time.Second
 )
 
-var (
-	plainSymbol    = regexp.MustCompile(`^[\p{L}_$][\p{L}\p{N}_$]*$`)
-	wildcardSymbol = regexp.MustCompile(`^[\p{L}\p{N}_$*?]+$`)
-)
+var plainSymbol = regexp.MustCompile(`^[\p{L}_$][\p{L}\p{N}_$]*$`)
 
 type namedSymbol struct {
-	hit             opengrok.Hit
-	line            int // index of the hit
-	name            string
-	kind            string
-	argumentOfOther bool // an argument on a line that also defines something else
+	hit    opengrok.Hit
+	line   int // index of the hit
+	name   string
+	kind   string
+	hidden bool // an argument, listed only on request
 }
 
 func (s *Service) ListSymbols(ctx context.Context, input ListSymbolsInput) (ListSymbolsOutput, error) {
@@ -98,11 +94,15 @@ func (s *Service) ListSymbols(ctx context.Context, input ListSymbolsInput) (List
 	includeLinks := s.includeLinks(input.IncludeLinks)
 
 	// The parameters of a function are definitions on its line too.
+	kept := map[int]bool{} // lines
+	for _, symbol := range named {
+		kept[symbol.line] = kept[symbol.line] || !symbol.hidden
+	}
 	named = slices.DeleteFunc(named, func(symbol namedSymbol) bool {
 		if input.Kind != "" {
 			return !sameKind(symbol.kind, input.Kind)
 		}
-		return symbol.argumentOfOther
+		return symbol.hidden
 	})
 	// The next page starts at a line, because the number of symbols on a line
 	// depends on whether its file could be read. A line is not split, so one that
@@ -172,11 +172,19 @@ func (s *Service) ListSymbols(ctx context.Context, input ListSymbolsInput) (List
 			len(remaining), pageSize,
 		)+s.raiseHint("page_size", pageSize))
 	}
-	if result.TotalHits > listSymbolsWarnThreshold {
-		warnings.add(warnLargeSymbolList, fmt.Sprintf(
-			"Query matched definitions in %d files. At page_size %d, full enumeration would require at least %d more calls. Provide path_prefix or kind to narrow.",
-			result.TotalHits, pageSize, (result.TotalHits-1)/pageSize,
-		))
+	if result.TotalHits > listSymbolsWarnThreshold && !hasCursor {
+		warnings.add(warnLargeSymbolList, s.largeSymbolListWarning(result.TotalHits, pageSize, input))
+	}
+	if input.Kind == "" {
+		lines := result.Hits[lineOffset:]
+		if len(remaining) > 0 {
+			lines = lines[:remaining[0].line]
+		}
+		omitted := make([]bool, len(lines))
+		for i := range lines {
+			omitted[i] = !kept[i]
+		}
+		warnings.add(warnParametersOmitted, parametersOmittedWarning(query, lines, omitted, false, len(symbols) == 0 && nextCursor != nil))
 	}
 	if input.Kind != "" && nextCursor != nil {
 		warnings.add(warnKindFilterPageLocal, fmt.Sprintf(
@@ -185,11 +193,21 @@ func (s *Service) ListSymbols(ctx context.Context, input ListSymbolsInput) (List
 		))
 	}
 
-	if unnamed > 0 {
+	switch {
+	case unnamed > 0 && plainSymbol.MatchString(query):
+		warnings.add(warnSymbolNamesMissing, fmt.Sprintf(
+			uncheckedLines+" They may define the symbol, or be only a parameter or a field of it. Check the source before you cite one as a definition.",
+			unnamed,
+		))
+	case unnamed > 0:
 		warnings.add(warnSymbolNamesMissing, fmt.Sprintf(
 			"The definitions of some files could not be read, so %d matching lines have no symbol name. Their kind is a guess: a function with parameters may be listed as argument, and a kind filter may miss it. Use a smaller page_size or a narrower path_prefix, or read the file.",
 			unnamed,
 		))
+	}
+
+	if len(symbols) > 0 && symbolMatcher(query) == nil {
+		warnings.add(warnSymbolNamesMissing, "The query has syntax that this server cannot compare with names, so symbols can include others that are defined on a matching line. Check name.")
 	}
 
 	warnings.add(warnFieldsAsText, fieldsAsTextWarning(query, false, string(opengrok.ModeDefinition), false))
@@ -211,6 +229,23 @@ func (s *Service) ListSymbols(ctx context.Context, input ListSymbolsInput) (List
 		out.TotalHitsScope = "pre_kind_filter"
 	}
 	return out, nil
+}
+
+// largeSymbolListWarning says how many calls the whole list takes, and what makes
+// it fewer. A kind filter does not, because it is applied to each page.
+func (s *Service) largeSymbolListWarning(files, pageSize int, input ListSymbolsInput) string {
+	calls := func(size int) int { return (files + size - 1) / size }
+	message := fmt.Sprintf("Definitions matched in %d files. The whole list takes at least %d calls at page_size %d.", files, calls(pageSize), pageSize)
+	if largest := s.cfg.PageSizeMax; calls(pageSize) > 1 && largest > pageSize {
+		message += fmt.Sprintf(" With page_size %d it can take as few as %d.", largest, calls(largest))
+	}
+	if strings.TrimSpace(input.FileType) == "" {
+		message += " If you need one language, file_type such as golang leaves out other files."
+	}
+	if strings.TrimSpace(input.PathPrefix) == "" {
+		return message + " To list only a part, set path_prefix."
+	}
+	return message + " To list a smaller part, use a narrower path_prefix."
 }
 
 // definitionsByLine returns the definitions of each file by line, or nil for a
@@ -241,58 +276,47 @@ func (s *Service) definitionsByLine(ctx context.Context, files []fileKey) []map[
 // is that of a parameter. The definitions of the file have both.
 func (s *Service) nameSymbols(ctx context.Context, query string, project string, hits []opengrok.Hit) (symbols []namedSymbol, unnamed int) {
 	hits = slices.Clone(hits)
-	var files []fileKey
-	index := map[fileKey]int{}
 	for i := range hits {
 		if hits[i].Project == "" {
 			hits[i].Project = project
 		}
-		// The project is a guess, and its file may be a different one.
-		if hits[i].AttributionUncertain {
-			continue
-		}
-		key := fileKey{project: hits[i].Project, filePath: hits[i].FilePath}
-		if _, ok := index[key]; !ok {
-			index[key] = len(files)
-			files = append(files, key)
-		}
 	}
 
-	// A search for one name returns the kind of that symbol.
+	// A search for one name returns the kind of that symbol, except for argument.
 	if plainSymbol.MatchString(query) {
-		for i, h := range hits {
-			symbols = append(symbols, namedSymbol{hit: h, line: i, name: query, kind: h.Tag})
+		checked, omitted, unchecked := s.checkArguments(ctx, query, project, hits, false)
+		for i, h := range checked {
+			symbols = append(symbols, namedSymbol{hit: h, line: i, name: query, kind: h.Tag, hidden: omitted[i]})
 		}
-		return symbols, 0
+		return symbols, countTrue(unchecked)
 	}
 
-	definitions := s.definitionsByLine(ctx, files)
+	definitions := s.definitionsOnLines(ctx, project, hits, func(opengrok.Hit) bool { return true })
+	matches := symbolMatcher(query)
 
 	for i, h := range hits {
-		var onLine []opengrok.Definition
-		if !h.AttributionUncertain {
-			onLine = definitions[index[fileKey{project: h.Project, filePath: h.FilePath}]][h.LineNumber]
-		}
+		onLine := definitions[i]
 		if len(onLine) == 0 {
 			unnamed++
 			symbols = append(symbols, namedSymbol{hit: h, line: i, kind: h.Tag})
 			continue
 		}
 		matching := onLine
-		if wildcardSymbol.MatchString(query) {
-			matching = slices.DeleteFunc(slices.Clone(onLine), func(d opengrok.Definition) bool {
-				ok, _ := path.Match(query, d.Symbol)
-				return !ok
-			})
-			if len(matching) == 0 {
-				matching = onLine
+		found := false
+		if matches != nil {
+			named := slices.DeleteFunc(slices.Clone(onLine), func(d opengrok.Definition) bool { return !matches(d.Symbol) })
+			if found = len(named) > 0; found {
+				matching = named
 			}
 		}
-		hasOther := slices.ContainsFunc(matching, func(d opengrok.Definition) bool { return d.Type != "argument" })
+		if h.Snippet == nil {
+			h.Snippet = shortSnippet(definitionText(onLine))
+		}
+		hasOther := slices.ContainsFunc(onLine, func(d opengrok.Definition) bool { return d.Type != "argument" })
 		for _, d := range matching {
 			symbols = append(symbols, namedSymbol{
 				hit: h, line: i, name: d.Symbol, kind: d.Type,
-				argumentOfOther: hasOther && d.Type == "argument",
+				hidden: d.Type == "argument" && (hasOther || found && query != "*"),
 			})
 		}
 	}
