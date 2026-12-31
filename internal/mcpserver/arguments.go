@@ -8,6 +8,7 @@ import (
 	"path"
 	"regexp"
 	"slices"
+	"strings"
 
 	"github.com/rokasklive/opengrok-go-mcp/internal/opengrok"
 )
@@ -17,14 +18,16 @@ var (
 	wholeRegex = regexp.MustCompile(`^/(.+)/$`)
 	// inexactSymbol is syntax that matches names other than those in the query.
 	inexactSymbol = regexp.MustCompile(`[/~\[{\\]`)
+	// luceneOnly has the characters that mean something else in a Go regex.
+	luceneOnly = regexp.MustCompile(`[@&~#"<>^$]`)
 )
 
 // checkArguments looks at the hits of a definition search that OpenGrok tags as
-// argument. It gives a line one tag, so this can mean a parameter with this
-// name or type, or a field of the symbol, but also a method such as "func (e *Error) Error()". The
-// definitions of the file tell. The hits come back in the same order, those that
-// define the symbol with their real tag. omitted marks those that do not, and
-// unchecked those whose definitions could not be read.
+// argument. It gives a line one tag, so this can mean a parameter with this name
+// or type, or a field of the symbol, but also a method such as
+// "func (e *Error) Error()". The definitions of the file tell. The hits come back
+// in the same order, those that define the symbol with their real tag. omitted
+// marks those that do not, and unchecked those whose definitions could not be read.
 func (s *Service) checkArguments(ctx context.Context, query, project string, hits []opengrok.Hit) (checked []opengrok.Hit, omitted, unchecked []bool) {
 	checked = slices.Clone(hits)
 	omitted, unchecked = make([]bool, len(hits)), make([]bool, len(hits))
@@ -76,7 +79,8 @@ func (s *Service) restoreSnippets(ctx context.Context, project string, hits []op
 func definitionText(onLine []opengrok.Definition) *string {
 	for _, d := range onLine {
 		if d.Type != "argument" && d.Text != "" {
-			return &d.Text
+			text := strings.ToValidUTF8(d.Text[:min(len(d.Text), maxLocatedSnippetBytes)], "")
+			return &text
 		}
 	}
 	return nil
@@ -112,11 +116,12 @@ func (s *Service) definitionsOnLines(ctx context.Context, project string, hits [
 	return onLine
 }
 
-// symbolMatcher tells which names a query for symbols matches. For syntax that it
-// does not know, every name does.
+// symbolMatcher tells which names a query for symbols matches. OpenGrok returns the
+// lines that match a regex or wildcard in any case, but other names only as
+// written. For syntax that this does not know, every name matches.
 func symbolMatcher(query string) func(name string) bool {
-	if match := wholeRegex.FindStringSubmatch(query); match != nil {
-		if pattern, err := regexp.Compile("^(?:" + match[1] + ")$"); err == nil {
+	if match := wholeRegex.FindStringSubmatch(query); match != nil && !luceneOnly.MatchString(match[1]) {
+		if pattern, err := regexp.Compile("(?i)^(?:" + match[1] + ")$"); err == nil {
 			return pattern.MatchString
 		}
 	}
@@ -125,9 +130,17 @@ func symbolMatcher(query string) func(name string) bool {
 	}
 	words := symbolWord.FindAllString(query, -1)
 	return func(name string) bool {
+		// OpenGrok may split a name such as my-func too.
+		parts := append(symbolWord.FindAllString(name, -1), name)
 		return slices.ContainsFunc(words, func(word string) bool {
-			ok, _ := path.Match(word, name)
-			return ok
+			if strings.ContainsAny(word, "*?") {
+				word = strings.ToLower(word)
+				return slices.ContainsFunc(parts, func(part string) bool {
+					ok, _ := path.Match(word, strings.ToLower(part))
+					return ok
+				})
+			}
+			return slices.Contains(parts, word)
 		})
 	}
 }

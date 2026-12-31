@@ -132,6 +132,8 @@ func TestListSymbolsLeavesOutParameters(t *testing.T) {
 	for _, tt := range []struct{ symbol, kind, want string }{
 		{"Error", "", "79 struct 84 func 7 argument"},
 		{"Err*", "", "79 struct 84 func 7 argument"},
+		{"/Err.*/", "", "79 struct 84 func 7 argument"},
+		{"Error OR Foo", "", "79 struct 84 func 7 argument"},
 		{"Error", "argument", "80 argument 7 argument"},
 	} {
 		output, err := NewService(testConfig(), errorBackend()).ListSymbols(context.Background(), ListSymbolsInput{Symbol: tt.symbol, Kind: tt.kind})
@@ -163,10 +165,19 @@ func TestSymbolMatcher(t *testing.T) {
 		{"Err*", "ErrorCode", true}, {"/Err.*/", "Error", true}, {"/Err/", "Error", false},
 		{`"Error"`, "Error", true}, {"Foo OR Error", "Error", true}, {"Foo OR Bar", "Error", false},
 		{"Eror~", "Error", true}, {"/Err.*/ OR Foo", "Bar", true},
+		{"/Err.*/", "err", true}, {"Err*", "err", true}, {"Err*", "IsCode", false},
+		{"my-func", "my-func", true}, {"func", "my-func", true}, {"/Err@/", "Error", true},
 	} {
 		if got := symbolMatcher(tt.query)(tt.name); got != tt.want {
 			t.Errorf("symbolMatcher(%q)(%q) = %t", tt.query, tt.name, got)
 		}
+	}
+}
+
+func TestDefinitionTextIsShort(t *testing.T) {
+	got := definitionText([]opengrok.Definition{{Type: "argument", Text: "x"}, {Type: "member", Text: strings.Repeat("é", maxLocatedSnippetBytes)}})
+	if got == nil || len(*got) != maxLocatedSnippetBytes {
+		t.Errorf("definitionText() = %v, want %d bytes", got, maxLocatedSnippetBytes)
 	}
 }
 

@@ -5,7 +5,6 @@ package mcpserver
 import (
 	"context"
 	"fmt"
-	"path"
 	"regexp"
 	"slices"
 	"strings"
@@ -22,10 +21,7 @@ const (
 	symbolNameTimeout = 5 * time.Second
 )
 
-var (
-	plainSymbol    = regexp.MustCompile(`^[\p{L}_$][\p{L}\p{N}_$]*$`)
-	wildcardSymbol = regexp.MustCompile(`^[\p{L}\p{N}_$*?]+$`)
-)
+var plainSymbol = regexp.MustCompile(`^[\p{L}_$][\p{L}\p{N}_$]*$`)
 
 type namedSymbol struct {
 	hit             opengrok.Hit
@@ -287,6 +283,7 @@ func (s *Service) nameSymbols(ctx context.Context, query string, project string,
 	}
 
 	definitions := s.definitionsOnLines(ctx, project, hits, func(opengrok.Hit) bool { return true })
+	matches := symbolMatcher(query)
 
 	for i, h := range hits {
 		onLine := definitions[i]
@@ -295,15 +292,9 @@ func (s *Service) nameSymbols(ctx context.Context, query string, project string,
 			symbols = append(symbols, namedSymbol{hit: h, line: i, kind: h.Tag})
 			continue
 		}
-		matching := onLine
-		if wildcardSymbol.MatchString(query) {
-			matching = slices.DeleteFunc(slices.Clone(onLine), func(d opengrok.Definition) bool {
-				ok, _ := path.Match(query, d.Symbol)
-				return !ok
-			})
-			if len(matching) == 0 {
-				matching = onLine
-			}
+		matching := slices.DeleteFunc(slices.Clone(onLine), func(d opengrok.Definition) bool { return !matches(d.Symbol) })
+		if len(matching) == 0 {
+			matching = onLine
 		}
 		if h.Snippet == nil {
 			h.Snippet = definitionText(onLine)

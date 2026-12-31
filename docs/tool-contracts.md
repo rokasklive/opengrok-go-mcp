@@ -176,7 +176,8 @@ and 5 seconds. It returns methods with their real `kind` and leaves out the rest
 `next_cursor` is set.
 
 **`snippet` is `null`** if OpenGrok did not send the source line, as for the fields of a
-struct with the name searched for, and the server could not get it from `/file/defs`. Text from there has no indentation.
+struct with the name searched for, and the server could not get it from `/file/defs`. Text from there has no
+indentation and at most 500 bytes.
 
 **Symbols from `list_symbols`** carry the `name`, `kind` and `line_number` of each
 definition. The search result has only one kind per line and no name, so the server reads

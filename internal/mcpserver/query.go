@@ -50,6 +50,8 @@ var (
 	signedQueryTerm = regexp.MustCompile(termPattern(
 		`(?:[^\s+\-!():^\[\]"{}~*?\\/\x00\x60]` + unreserved + `*)?[\pL\pN_\x01]` + unreserved + `*`))
 
+	negatedGroup = regexp.MustCompile(`(?:\bNOT\s+|!)\(`)
+
 	queryGroup = regexp.MustCompile(`([:+-])(?:\([^()]*\)|[\[{][^\]}]*[\]}])`)
 	termSuffix = regexp.MustCompile(`(?:~[\d.]*)?(?:\^[\d.]+)?$`)
 	oneWord    = regexp.MustCompile(`^[\pL\pN_\x00\x01*?]*$`)
@@ -225,7 +227,8 @@ func inlineFields(query string, isCode bool) []string {
 // words without one. Fields that only leave files out do not count.
 func searchedFields(query string) []string {
 	shape := maskRegexes(queryPhrase.ReplaceAllString(queryEscape.ReplaceAllString(query, "\x01"), "\x00"))
-	shape = strings.ReplaceAll(joinFields(shape), "+(", "(")
+	shape = negatedGroup.ReplaceAllString(joinFields(shape), "-(")
+	shape = strings.ReplaceAll(shape, "+(", "(")
 	shape = parentheses.Replace(queryGroup.ReplaceAllString(shape, "${1}x"))
 	var fields []string
 	negated := false
