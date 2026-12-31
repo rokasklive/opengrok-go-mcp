@@ -115,7 +115,7 @@ func run() error {
 // exit. A stdio client hides that, so there the tools say what to correct.
 func reportInvalidConfig(cfg config.Config, err error) error {
 	err = fmt.Errorf("validate config: %w", err)
-	if cfg.SettingsFile != "" {
+	if cfg.SettingsFile != "" && !strings.Contains(err.Error(), cfg.SettingsFile) {
 		err = fmt.Errorf("%w (the address, and settings that no variable or flag sets, come from %s)", err, cfg.SettingsFile)
 	}
 	if cfg.Transport != config.TransportStdio {

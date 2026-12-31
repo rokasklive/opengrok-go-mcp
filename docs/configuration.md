@@ -76,7 +76,7 @@ A file that is needed but cannot be used is reported as a wrong setting.
 
 | Variable | Default | Description |
 |---|---|---|
-| `OPENGROK_MCP_BASE_URL` | *(required, unless saved in the [settings file](#settings-file))* | Address of the OpenGrok start page, such as `https://host/source`. `/api/v1` is added if missing, and a query or fragment is dropped. Used exactly as given when `OPENGROK_MCP_WEB_BASE_URL` is set, so it must then be the full API address |
+| `OPENGROK_MCP_BASE_URL` | *(required, unless saved in the [settings file](#settings-file))* | Address of the OpenGrok start page, such as `https://host/source`. `/api/v1` is added if missing, and a query or fragment is dropped. Used exactly as given when `OPENGROK_MCP_WEB_BASE_URL` is set, so it must then be the full API address. Must not contain a login: a value with `@` is refused. Use `OPENGROK_MCP_API_TOKEN`, and write a literal `@` in a path as `%40` |
 
 ## Optional Project And Discovery
 
@@ -103,8 +103,8 @@ A file that is needed but cannot be used is reported as a wrong setting.
 
 | Variable | Default | Description |
 |---|---|---|
-| `OPENGROK_MCP_API_TOKEN` | *(none)* | `Bearer <token>` or `Basic <user>:<password>`, such as `Basic jane:s3cret`; see [Basic Login](#basic-login). Scheme must be `Bearer` or `Basic` (case-insensitive). Token values are never logged. `OPENGROK_MCP_BASIC_AUTH_TOKEN` is removed — use `Basic …` in this variable instead |
-| `OPENGROK_MCP_WEB_BASE_URL` | derived from `BASE_URL` | OpenGrok web UI base URL, used for citations and raw file fallback. Set it only if the web UI and the API have different addresses. Derived from `OPENGROK_MCP_BASE_URL` without `/api/v1` |
+| `OPENGROK_MCP_API_TOKEN` | *(none)* | `Bearer <token>` or `Basic <user>:<password>`, such as `Basic jane:s3cret`; see [Basic Login](#basic-login). Scheme must be `Bearer` or `Basic` (case-insensitive). Sent to both the API and the web address, so both must be trusted. Token values are never logged. `OPENGROK_MCP_BASIC_AUTH_TOKEN` is removed — use `Basic …` in this variable instead |
+| `OPENGROK_MCP_WEB_BASE_URL` | derived from `BASE_URL` | OpenGrok web UI base URL, used for citations and raw file fallback. Set it only if the web UI and the API have different addresses. Derived from `OPENGROK_MCP_BASE_URL` without `/api/v1`. Must not contain a login, as above |
 
 ### Basic Login
 

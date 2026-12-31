@@ -3,6 +3,7 @@
 package config
 
 import (
+	"flag"
 	"strings"
 	"testing"
 )
@@ -172,5 +173,90 @@ func TestValidateRejectsBareAPIAuthTokenEnv(t *testing.T) {
 	}
 	if strings.Contains(err.Error(), "bare-token-without-scheme") {
 		t.Fatalf("Validate() error must not echo token: %v", err)
+	}
+}
+
+func TestRejectsLoginInURL(t *testing.T) {
+	// Not every login parses as URL user info, so cover the forms url.Parse
+	// rejects or reads as a path.
+	urls := map[string]string{
+		"user and password":     "https://reader:hunter2@host/source/api/v1",
+		"invalid escape":        "https://reader:hunter2%zz@host/source/api/v1",
+		"slash in password":     "https://reader:80/hunter2@host/source/api/v1",
+		"question mark":         "https://reader:80?hunter2@host/source/api/v1",
+		"no scheme":             "reader:hunter2@host/source/api/v1",
+		"email as the username": "https://reader@corp:hunter2@host/source/api/v1",
+	}
+	const clean = "https://host/source/api/v1"
+
+	assertRejected := func(t *testing.T, err error, variable string) {
+		t.Helper()
+		if err == nil {
+			t.Fatal("error = nil, want login in URL rejected")
+		}
+		for _, want := range []string{variable, "OPENGROK_MCP_API_TOKEN", "both the API and the web address", "%40", "without percent-encoding"} {
+			if !strings.Contains(err.Error(), want) {
+				t.Errorf("error = %q, want it to name %s", err, want)
+			}
+		}
+		if strings.Contains(err.Error(), "hunter2") || strings.Contains(err.Error(), "reader") {
+			t.Errorf("error echoes the login: %q", err)
+		}
+	}
+
+	for name, value := range urls {
+		t.Run(name, func(t *testing.T) {
+			api := Default()
+			api.OpenGrokAPIBaseURL = value
+			assertRejected(t, api.Validate(), "OPENGROK_MCP_BASE_URL")
+
+			web := Default()
+			web.OpenGrokAPIBaseURL = clean
+			web.OpenGrokWebBaseURL = value
+			assertRejected(t, web.Validate(), "OPENGROK_MCP_WEB_BASE_URL")
+
+			tempHome(t)
+			path := save(t, SavedServer{Address: value})
+			_, err := load(t)
+			assertRejected(t, err, "the address saved in "+path)
+			save(t, SavedServer{Address: clean, WebAddress: value})
+			_, err = load(t)
+			assertRejected(t, err, "the web address saved in "+path)
+			if _, err := load(t, "--web-base-url", "https://host/source"); err != nil {
+				t.Errorf("a flag does not replace the saved web address: %v", err)
+			}
+		})
+	}
+}
+
+func TestFlagReplacesAddressWithLogin(t *testing.T) {
+	t.Setenv("OPENGROK_MCP_BASE_URL", "https://reader:hunter2@host/source")
+	cfg, err := load(t, "--base-url", "https://host/source")
+	if err != nil || cfg.OpenGrokAPIBaseURL != "https://host/source/api/v1" {
+		t.Errorf("address = %q, err = %v", cfg.OpenGrokAPIBaseURL, err)
+	}
+}
+
+func TestUsageDoesNotShowAddresses(t *testing.T) {
+	// The second one has a mistyped login, which contains no @.
+	for _, value := range []string{"https://reader:hunter2@host/source", "https://reader:hunter2%40host/source"} {
+		cfg := Default()
+		cfg.OpenGrokAPIBaseURL, cfg.OpenGrokWebBaseURL = value, value
+		flags := flag.NewFlagSet("test", flag.ContinueOnError)
+		var usage strings.Builder
+		flags.SetOutput(&usage)
+		if err := cfg.RegisterFlags(flags); err != nil {
+			t.Fatal(err)
+		}
+		flags.PrintDefaults()
+		if !strings.Contains(usage.String(), "-web-base-url") || strings.Contains(usage.String(), "hunter2") {
+			t.Errorf("usage = %s, want the flags without the login", usage.String())
+		}
+		if cfg.OpenGrokAPIBaseURL != value || cfg.OpenGrokWebBaseURL != value {
+			t.Error("the value is gone, so Validate cannot refuse it")
+		}
+		if err := cfg.Validate(); err == nil || strings.Contains(err.Error(), "hunter2") {
+			t.Errorf("err = %v, want it refused without repeating the login", err)
+		}
 	}
 }

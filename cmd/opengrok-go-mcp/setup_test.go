@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"net/http"
 	"net/http/httptest"
@@ -241,5 +242,18 @@ func TestErrorNamesTheSettingsFile(t *testing.T) {
 	}
 	if body, text := searchCompact(t, connectClient(t, cfg)); body.ErrorCode != "OPENGROK_API_NOT_FOUND" || !strings.Contains(text, path) {
 		t.Errorf("want an error that names %s, got %s", path, text)
+	}
+}
+
+func TestSetupNamesTheAddressWithALogin(t *testing.T) {
+	const clean, login = "https://host/api/v1", "https://reader:hunter2@host/source"
+	for want, args := range map[string][]string{
+		"saved: the address contains":    {login},
+		"saved: --web-base-url contains": {clean, "--web-base-url", login},
+	} {
+		err := setup(args, io.Discard)
+		if err == nil || !strings.Contains(err.Error(), want) || strings.Contains(err.Error(), "hunter2") {
+			t.Errorf("error = %v, want %q without the login", err, want)
+		}
 	}
 }
