@@ -1,0 +1,77 @@
+# Implementation plan: several OpenGrok servers
+
+## Summary
+
+Today one `Service` has one configuration, client and login. That stays. A router holds one runtime for each saved server and picks it by `server` before the call reaches the tool. The code that searches and reads does not learn about aliases.
+
+Release 0.7.1 has no settings file, no `setup` and no saved login. If this is part of 0.8.0, nobody has old files, and no migration is needed.
+
+## How a call runs
+
+The router is the outermost receiving middleware.
+
+1. It reads the settings file and compares it with the last contents. At most 10 entries, so reading is simpler and safer than comparing times.
+2. It takes `server` out of a copy of the arguments and finds the entry. For a resource it uses the address. The SDK, the coercer and the validator see the same arguments and schemas as now.
+3. The gate of that entry connects, offers a login or passes the call on.
+4. The handler takes the `Service` from the context.
+5. The router adds `server` to the structured result and to its text form.
+
+For `tools/list` it adds `server` to deep copies of the input and output schemas, in every branch of the compact ones, since each branch refuses unknown fields. When a second server appears, it registers the tools again, so that clients are told about the change. This and the gates share one lock, and a check that started before the change can no longer remove tools.
+
+## Structure
+
+- `internal/config/settings.go`: aliases, `id`, add, replace, rename, remove. Every change holds a lock (`flock`, `LockFileEx`) on a separate file, reads the file again, checks that the entry is as the user saw it, writes a new file and renames it.
+- `internal/config/config.go`: reading variables is separated from `Validate`, which reads the login today. `ForServer(entry)` starts from the shared settings only.
+- `internal/mcpserver/router.go` (new): runtimes, choice of the server, `SERVER_REQUIRED`, `UNKNOWN_SERVER`. No saved server is a valid state, not an invalid configuration.
+- `internal/mcpserver/register_*.go`: handlers take the `Service` from the context, no longer from a closure. This includes the operations of the gateway. The memory tools keep one memory bank for the process, outside the router.
+- `internal/mcpserver/startup.go`: a gate for each entry. With several servers it only changes its own runtime, never the shared tools. A login offer keeps the `id`, not the alias.
+- `internal/cursor`, `internal/links`, `resources.go`: `id` and address in every cursor of a saved server, also if there is only one; alias in resource addresses.
+- `internal/opengrok/auth_breaker.go`: the redirect rule of FR-024, for one server too.
+- `internal/login/`: one saved login for each login name (see below), still separate for HTTP mode; pages for the list and the form of a server. In HTTP mode one handler finds the page of the right server by the code in the link.
+- `cmd/opengrok-go-mcp/servers.go` (new): the command.
+
+## Decisions
+
+- **`server` is a field, not a prefix of the project.** A prefix would have to be parsed wherever a project is taken, and a search of all projects has none.
+- **`server` is required, without a default.** See FR-003.
+- **Plain text, not a list of allowed values.** A client with an old list would refuse a new alias before sending it.
+- **No new tool.** The field description, the instructions and the errors name the aliases.
+- **Checked on first use, not at the start.** A VPN that is off then only delays calls to its own server.
+- **Each login has a random name.** The entry in the settings file holds the name, the credential store holds the login under that name, together with the addresses and, for OAuth, the provider and client ID it is for. A new login gets a new name. Logging out, a new address or a new provider removes the name. So other processes notice each change by reading the file, an old login cannot come back, and a login that could not be deleted is no longer used.
+- **A login form checks the entry twice.** Before it sends the login to OpenGrok, and again under the lock before it saves. If `id`, address or login name changed in between, the link no longer works.
+- **Removal first takes the entry out of the file, then deletes the login.** The other order could leave an entry that another process logs in again.
+- **Management only by command.** The link in a tool result is a key for whoever holds it.
+
+## OAuth
+
+It comes last and gets its own spec, because the hard parts are not in our code:
+
+- Which token the proxy accepts. For example, oauth2-proxy needs `--skip-jwt-bearer-tokens` and checks that the token was issued for its client ID. That can mean the ID token instead of the access token. The kind is a setting, never tried out.
+- Several MCP processes share one refresh token, and many providers end the login if an old one is used twice. Renewal holds the lock and reads the saved token again. A crash between renewal and saving means a new login.
+- Windows stores at most 2560 bytes for a login and macOS about 3000. A refresh token that is too long is kept for the session only, and the page says so.
+- The page must open the provider with a link, not with a form that redirects, since its content policy forbids that.
+- Provider address checked exactly, one-time `state` for each login, callback on `127.0.0.1` with a free or a fixed port. Client secrets come later, if anybody needs them.
+
+It uses `golang.org/x/oauth2`, already an indirect dependency. First test: a throwaway provider and proxy.
+
+## Constitution check
+
+| Principle | Result |
+|---|---|
+| Contracts | New field, two error codes, resource form, command and flag, all tested and documented. No change of tools with one server |
+| Bounded results | At most 10 servers, one per call, checked on first use |
+| Secure local operation | Logins stay in the credential store, each for one entry and address |
+| Simplicity | One router, no migration. Searching and reading stay as they are |
+
+## Pull requests
+
+1. **Several servers**, useful without the page.
+2. **The page.**
+3. **OAuth**, after its own spec.
+
+Each has a self review, an Astra review and a fresh-agent trial.
+
+## Risks
+
+- A client that never reads the tool list again may remove the unknown field `server` from calls. The error then says to reconnect the MCP server in the client.
+- If 0.8.0 is released before part 1, its settings file and saved logins need a migration.
