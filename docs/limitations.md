@@ -85,7 +85,8 @@ change before a stable release.
 
 - **The age of a project is that of its newest commit.** `newest_commit_at` cannot tell an old copy
   from a project without recent changes. It is missing for lists of more than 10 projects, and for projects without history.
-  `PROJECT_COPY_MAY_BE_OLD` can therefore be about a project that is up to date.
+  `PROJECT_COPY_MAY_BE_OLD` can therefore be about a project that is up to date. Searches and symbol lists have it only
+  if all results of the first page are from one project, and file reads never do.
 
 - **Commits name at most 10 files.** The history of a directory or project has the first ones, and `files_total`.
   A commit search can find others, but can miss some. OpenGrok has no request for a single commit.

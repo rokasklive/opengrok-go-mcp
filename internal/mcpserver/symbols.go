@@ -230,6 +230,14 @@ func (s *Service) ListSymbols(ctx context.Context, input ListSymbolsInput) (List
 		s.warnNoMatches(ctx, warnings, searched, string(opengrok.ModeDefinition), query, input.PathPrefix, input.PathExclude, input.FileType)
 	}
 
+	if !hasCursor {
+		found := make([]string, len(symbols))
+		for i, symbol := range symbols {
+			found[i] = symbol.Project
+		}
+		s.warnOldCopy(ctx, warnings, found)
+	}
+
 	out := ListSymbolsOutput{
 		Symbols:       symbols,
 		Pagination:    newPagination(offset, pageSize, result.TotalHits, len(symbols), nextCursor),

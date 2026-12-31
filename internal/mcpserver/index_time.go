@@ -4,7 +4,9 @@ package mcpserver
 
 import (
 	"context"
+	"fmt"
 	"maps"
+	"slices"
 	"sync"
 	"time"
 
@@ -102,7 +104,7 @@ func (s *Service) addNewestCommits(ctx context.Context, items []ProjectItem) {
 	wg.Wait()
 }
 
-// oldCopyAge is how much older than the index a newest commit is before the list says so.
+// oldCopyAge is how much older than the index a newest commit is before responses say so.
 const oldCopyAge = 30 * 24 * time.Hour
 
 // oldCopies returns the projects whose newest commit is much older than the index.
@@ -118,4 +120,23 @@ func oldCopies(items []ProjectItem, indexed string) []string {
 		}
 	}
 	return old
+}
+
+// warnOldCopy says that the results can lack newer changes, if they are all from one
+// project with an old copy. NO_RESULTS says it for searches that find nothing. Both
+// lookups are kept for a minute, and wait at most indexTimeTimeout together.
+func (s *Service) warnOldCopy(ctx context.Context, warnings *warningSet, projects []string) {
+	projects = slices.Compact(slices.Sorted(slices.Values(projects)))
+	if len(projects) != 1 || projects[0] == "" || !s.cfg.Capabilities.FileHistory {
+		return
+	}
+	item := ProjectItem{Project: projects[0]}
+	var indexed string
+	var wg sync.WaitGroup
+	wg.Go(func() { indexed = s.indexTime(ctx) })
+	wg.Go(func() { item.NewestCommitAt = s.newestCommit(ctx, item.Project, time.Now().Add(indexTimeTimeout)) })
+	wg.Wait()
+	if len(oldCopies([]ProjectItem{item}, indexed)) > 0 {
+		warnings.add(warnOldProjectCopy, fmt.Sprintf("The newest commit in the copy of %s is from %s. Later changes, if any, are missing.", item.Project, item.NewestCommitAt[:len(time.DateOnly)]))
+	}
 }
