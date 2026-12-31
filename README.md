@@ -31,7 +31,7 @@ It turns OpenGrok into a safer code-intelligence surface for LLM agents:
 - source citations with file-level links and warnings when a fetched file no
   longer contains the indexed line
 - warnings for broad, heuristic, truncated, or best-effort results (`warnings[]`
-  codes plus a legacy `warning` string)
+  codes plus a legacy `warning` string in full responses)
 - automatic context expansion around search hits with explicit limits
 - full, compact, and experimental gateway tool surfaces for different agent styles
 

@@ -6,6 +6,7 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -49,7 +50,7 @@ type searchRequest struct {
 }
 
 func (s *Service) search(ctx context.Context, req searchRequest) (SearchOutput, error) {
-	query, pathPrefix := req.query, req.pathPrefix
+	query, pathPrefix := req.query, exactPath(req.pathPrefix)
 	excludes, err := pathExcludeValues(req.pathExclude)
 	if err != nil {
 		return emptySearchOutput(req.mode, req.query), err
@@ -193,10 +194,14 @@ func (s *Service) search(ctx context.Context, req searchRequest) (SearchOutput, 
 		pageEnd, fileHits = lines[lineCap], before[lineCap]
 		lines = lines[:lineCap]
 		windowExhausted = false
+		unit := "matching lines"
+		if req.mode == string(opengrok.ModeHistory) {
+			unit = "commits"
+		}
 		warnings.add(warnPageSizeTruncated, fmt.Sprintf(
-			"The files on this page hold %d more matching lines than %s (%d) allows. "+
+			"The files on this page hold %d more %s than %s (%d) allows. "+
 				"They are NOT lost — pass next_cursor to continue through them before the search moves on to further files.",
-			remaining, lineCapField, lineCap,
+			remaining, unit, lineCapField, lineCap,
 		)+s.raiseHint(lineCapField, lineCap))
 	}
 	hits := make([]opengrok.Hit, len(lines))
@@ -314,6 +319,16 @@ func (s *Service) search(ctx context.Context, req searchRequest) (SearchOutput, 
 	}
 	hits = s.locatePhraseHits(ctx, hits, project, req, budget, expanding, fetched, warnings)
 	results := s.results(hits, project, req.symbol, s.includeLinks(req.includeLinks), warnings)
+	results, shortened := groupCommits(results, req)
+	if shortened > 0 && (req.includeSnippets == nil || *req.includeSnippets) {
+		warnings.add(warnMessagesShortened, fmt.Sprintf(
+			"%d of the commits on this page were cut at %d characters and end with an ellipsis. The words that matched can be in the part left out.", shortened, maxCommitSnippetLength))
+	}
+
+	if (nextCursor != nil || req.cursor != "") && slices.ContainsFunc(results, func(r Result) bool { return r.LineNumber <= 0 && isCommit(req, r.Snippet) }) {
+		warnings.add(warnCommitsSpanPages, "OpenGrok pages by file, so a commit here can be on other pages too, and other_files only has its files on this page. "+
+			"For all commits with all their files, follow next_cursor until it is null and join results with the same revision. total_hits counts files, not commits."+s.raiseHint(lineCapField, lineCap))
+	}
 
 	totalHits := result.TotalHits
 
@@ -332,7 +347,11 @@ func (s *Service) search(ctx context.Context, req searchRequest) (SearchOutput, 
 	}
 
 	if req.responseMode == "compact" {
-		results = compactResults(results)
+		if req.includeLinks == nil || !*req.includeLinks {
+			for i := range results {
+				results[i].DisplayURL, results[i].RawURL = "", nil
+			}
+		}
 		if !req.expandContextSet {
 			expansion = nil
 		}
@@ -353,6 +372,7 @@ func (s *Service) search(ctx context.Context, req searchRequest) (SearchOutput, 
 		WarningFields: warnings.fields(),
 		Diagnostics:   s.searchDiagnostics(offset, result.Start, pageSize),
 		Expansion:     expansion,
+		compact:       req.responseMode == "compact",
 	}, nil
 }
 

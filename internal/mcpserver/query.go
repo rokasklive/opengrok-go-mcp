@@ -423,6 +423,19 @@ func applyPathExclude(query, pathPrefix string, excludes []string, mode string, 
 	}
 }
 
+// plainPath is a path without Lucene syntax or wildcards.
+var plainPath = regexp.MustCompile(`^[\w./-]+$`)
+
+// exactPath quotes a plain path_prefix. Otherwise OpenGrok also returns
+// cursor_test.go for cursor.go, and rejects a path that starts with a slash.
+func exactPath(prefix string) string {
+	prefix = strings.TrimPrefix(strings.TrimSpace(prefix), "./")
+	if plainPath.MatchString(prefix) {
+		return `"` + prefix + `"`
+	}
+	return prefix
+}
+
 // limitPath requires a second path in a query for the path field, which holds
 // both the query and path_prefix in path mode. See excludeFromPath for regexes.
 func limitPath(query, pathPrefix string) string {

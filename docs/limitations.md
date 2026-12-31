@@ -313,6 +313,9 @@ change before a stable release.
   change with how many results are fetched. Searches say so in
   `total_hits_unit: "files"`.
 
+- **A commit can be on several pages.** OpenGrok pages commit searches by file, and this server
+  groups the files of a commit only within a page. `COMMITS_SPAN_PAGES` says when there is more than
+  one page. `total_hits` counts files, not commits.
 - **A page can hold fewer results than `page_size` suggests is available.**
   OpenGrok pages by file while `page_size` caps returned *lines*, so a
   line-dense file spans several pages. The surplus is not lost — `next_cursor`

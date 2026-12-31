@@ -4,7 +4,6 @@ package evals
 
 import (
 	"context"
-	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -75,24 +74,12 @@ func TestTokenBenchmark(t *testing.T) {
 		}
 	}
 
-	ceiling := result.CompactListToolsCeilingBytes
-	if override := os.Getenv("OPENGROK_MCP_EVAL_LISTTOOLS_CEILING"); override != "" {
-		fmt.Sscanf(override, "%d", &ceiling)
-	}
-	if ceiling <= 0 {
-		ceiling = 14497 // current compact list_tools ~14213 + 2%
-	}
-	maxCompactListTools := 0
+	// A budget, not a baseline: raise it only on purpose. Before #75 it was twice that.
+	const compactListToolsBudget = 21_500
 	for _, run := range result.Runs {
-		if run.Surface != surfaceCompact {
-			continue
+		if run.Surface == surfaceCompact && run.ListToolsBytes > compactListToolsBudget {
+			t.Errorf("scenario %s: compact tool definitions take %d bytes, more than the budget of %d", run.ScenarioID, run.ListToolsBytes, compactListToolsBudget)
 		}
-		if run.ListToolsBytes > maxCompactListTools {
-			maxCompactListTools = run.ListToolsBytes
-		}
-	}
-	if maxCompactListTools > ceiling {
-		t.Logf("secondary anomaly: compact list_tools_bytes %d exceeds ceiling %d (delta %d)", maxCompactListTools, ceiling, maxCompactListTools-ceiling)
 	}
 
 	schemaCeilings := result.CompactSchemaCeilingBytes

@@ -37,8 +37,31 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `OPENGROK_MCP_WEB_BASE_URL` is set. Connection errors name the full API address that was
   tried (#78).
 
+### Changed
+
+- **Breaking:** search results with `response_mode=compact`, the default, no longer repeat the
+  location. `result_id`, `resource_uri`, `symbol`, `attribution_source`, `citation.title`,
+  `citation.line`, `citation.markdown` and the legacy `warning` are left out. `project` is only at
+  the top level if all hits share it. A search with 20 hits is 60% smaller. Use
+  `response_mode=full` for all fields. Fields that were `null` (`symbol`, `raw_url`) are left out in
+  both modes (#87).
+- `include_links=true` now also works with `response_mode=compact`, in `operation=read` and for the
+  definition of `find` (#87).
+- The compact tool definitions are half the size. Each field is described once instead of once per
+  operation, in shorter text (#75).
+- `page_size` states its configured default and maximum in every tool that has it (#134).
+- `find` returns the `project` that was searched (#87).
+
 ### Fixed
 
+- **Breaking:** a commit search returns one result per commit instead of one per file. The new
+  `other_files` has the rest of its files on that page, and `COMMITS_SPAN_PAGES` says when a commit
+  can be on other pages too. Commits are cut at 2000 characters, with
+  `COMMIT_MESSAGES_SHORTENED` (#117).
+- `path_prefix` with a file name, such as `cursor.go`, no longer also returns `cursor_test.go`, and a
+  leading slash is accepted. A cursor from an earlier version for a search with `path_prefix` returns
+  `INVALID_CURSOR`. Repeat the search without it.
+- Commit searches no longer return the email addresses of authors (#133).
 - Definition searches and symbol lists leave out lines that only have the symbol as the name or
   type of a parameter, or are fields of it, with the new warning `PARAMETERS_OMITTED`, and give methods their real
   `kind`. Before, a search for `Error` on OpenGrok 1.14.14 also returned the fields of the struct

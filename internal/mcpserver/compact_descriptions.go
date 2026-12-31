@@ -24,7 +24,7 @@ var compactOperationBlurbs = map[string]map[string]string{
 		"overview": "operation=overview returns language breakdown, file/directory counts, and top-level entries — use for \"what languages does project X use?\"",
 	},
 	"opengrok_search": {
-		"code": "operation=code searches text, file paths (mode=path), or commit messages (mode=history). " +
+		"code": "operation=code searches text, file paths (mode=path), or commit messages (mode=history, one result per commit). " +
 			"Fields such as defs:, path: or date:[20260101 TO 20261231] (file time on the server, not the commit date) work only without mode, or with mode=full_text. " +
 			"Provide query and use page_size to limit results per page",
 		"read": "operation=read searches and returns file context around matches in one call. " +
@@ -70,7 +70,7 @@ func compactSearchDescription(cfg config.Config) string {
 		compactEconomyHint,
 		`Narrow with path_prefix (restrict TO a path) or path_exclude (drop paths, e.g. test vendor/ *_test.go)`,
 		`For symbol definitions/references use opengrok_symbols, not this tool`,
-		`Surface citation.markdown (a ready [path:line](url) link) for hits you cite, so the user gets a clickable source`,
+		`Cite hits as [path:line](citation.url), so the user gets a clickable source`,
 		compactCapabilitiesSlot(),
 	)
 }
@@ -83,8 +83,8 @@ func compactSymbolsDescription(cfg config.Config) string {
 		compactClaimSlot("Unsupported and pitfalls", "inheritance", "call-graph"),
 		compactDefaultProjectSlot(cfg),
 		compactEconomyHint,
-		`Pass a bare symbol name, not quoted and without defs: or refs:. Example: PaymentProcessor. Wildcards work: New*`,
-		`Surface citation.markdown (a ready [path:line](url) link) when citing a definition or reference`,
+		`symbol is a bare name without defs: or refs:. Example: PaymentProcessor. Wildcards work: New*`,
+		`Cite as [path:line](citation.url); operation=list has display_url instead, with include_links=true`,
 		compactCapabilitiesSlot(),
 	)
 }
@@ -96,7 +96,7 @@ func compactReadDescription(cfg config.Config) string {
 			"Use project + file_path (and line_number for context) from a prior search/symbol result",
 			"No offset/limit params: page a truncated file (truncated=true) with cursor from next_cursor; for a slice use operation=context with line_number + before/after",
 			"Do not WebFetch display_url/raw_url — this tool sends configured auth and falls back to /raw",
-			"Surface citation.markdown (a ready [path:line](url) link) as a clickable citation when you answer about the file",
+			"Cite the file as [path:line](citation.url)",
 		)
 	}
 	return joinDescriptionParts(
@@ -116,7 +116,7 @@ func compactClaimSlot(title string, claimIDs ...string) string {
 	parts := make([]string, 0, len(claimIDs))
 	for _, claimID := range claimIDs {
 		claim := mustClaim(claimID)
-		parts = append(parts, claim.AgentClaimText+" (claim_id="+claim.ID+")")
+		parts = append(parts, claim.AgentClaimText)
 	}
 	if len(parts) == 0 {
 		return ""
@@ -131,7 +131,7 @@ func compactExamplesSlot(claimIDs ...string) string {
 		if claim.Example == "" {
 			continue
 		}
-		parts = append(parts, claim.Example+" (claim_id="+claim.ID+")")
+		parts = append(parts, claim.Example)
 	}
 	if len(parts) == 0 {
 		return ""
@@ -184,7 +184,7 @@ func compactDefaultProjectSlot(cfg config.Config) string {
 	if cfg.DefaultProject == "" {
 		return "Default project: none configured; pass project explicitly when required"
 	}
-	return `Default project: omitting project uses "` + cfg.DefaultProject + `" (claim_id=` + defaultProjectClaimID + `)`
+	return `Default project: omitting project uses "` + cfg.DefaultProject + `"`
 }
 
 func compactCapabilitiesSlot() string {

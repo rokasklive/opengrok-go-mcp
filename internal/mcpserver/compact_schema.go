@@ -3,13 +3,11 @@
 package mcpserver
 
 import (
-	"encoding/json"
 	"fmt"
 	"slices"
 	"strings"
 
 	"github.com/google/jsonschema-go/jsonschema"
-	"github.com/rokasklive/opengrok-go-mcp/internal/config"
 )
 
 // compactOperationSchema pairs an operation name with its typed input schema branch.
@@ -20,7 +18,8 @@ type compactOperationSchema struct {
 
 // composeDiscriminatedSchema builds a top-level schema discriminated by operation,
 // with one oneOf branch per enabled operation. Each branch pins operation via const
-// and merges the operation input type's properties and required fields.
+// and has the names of the fields that the operation accepts and requires. Their
+// types and descriptions are only at the top level, to send them once.
 func composeDiscriminatedSchema(operations []compactOperationSchema) (*jsonschema.Schema, error) {
 	if len(operations) == 0 {
 		return nil, fmt.Errorf("composeDiscriminatedSchema: no operations")
@@ -40,6 +39,7 @@ func composeDiscriminatedSchema(operations []compactOperationSchema) (*jsonschem
 			// Enum/Description filled in after the loop once opNames is known.
 		},
 	}
+	texts := map[string]*fieldTexts{}
 	for _, op := range operations {
 		if op.Name == "" {
 			return nil, fmt.Errorf("composeDiscriminatedSchema: empty operation name")
@@ -49,29 +49,20 @@ func composeDiscriminatedSchema(operations []compactOperationSchema) (*jsonschem
 		}
 		enum = append(enum, op.Name)
 		opNames = append(opNames, op.Name)
-		branch, err := operationBranch(op.Name, op.Schema)
-		if err != nil {
-			return nil, err
+		oneOf = append(oneOf, operationBranch(op.Name, op.Schema))
+		// Surface each operation's fields at the top level (optional).
+		for name, prop := range op.Schema.Properties {
+			if _, exists := properties[name]; !exists {
+				properties[name] = prop
+			}
+			if texts[name] == nil {
+				texts[name] = &fieldTexts{operations: map[string][]string{}}
+			}
+			texts[name].add(op.Name, prop.Description)
 		}
-		oneOf = append(oneOf, branch)
-		// Surface each branch's fields at the top level (optional, first wins).
-		// Skip "operation" so the root keeps the enum discriminator below, not a
-		// per-branch const.
-		// Clone each prop: the SDK requires the published schema to form a tree,
-		// so top-level properties may not share pointers with oneOf branches.
-		for name, prop := range branch.Properties {
-			if name == "operation" {
-				continue
-			}
-			if _, exists := properties[name]; exists {
-				continue
-			}
-			cloned, err := cloneSchema(prop)
-			if err != nil {
-				return nil, fmt.Errorf("clone property %q for operation %q: %w", name, op.Name, err)
-			}
-			properties[name] = cloned
-		}
+	}
+	for name, text := range texts {
+		properties[name].Description = text.join()
 	}
 
 	properties["operation"].Enum = enum
@@ -124,17 +115,40 @@ func annotateOperationScope(
 	}
 }
 
-func operationBranch(operation string, inputSchema *jsonschema.Schema) (*jsonschema.Schema, error) {
-	inputSchema, err := cloneSchema(inputSchema)
-	if err != nil {
-		return nil, fmt.Errorf("clone schema for operation %q: %w", operation, err)
+// fieldTexts collects the descriptions of one field, by the operations that have it.
+type fieldTexts struct {
+	order      []string
+	operations map[string][]string
+}
+
+func (f *fieldTexts) add(operation, text string) {
+	if _, ok := f.operations[text]; !ok {
+		f.order = append(f.order, text)
 	}
+	f.operations[text] = append(f.operations[text], operation)
+}
+
+// join returns the description, or if operations differ, that of each.
+func (f *fieldTexts) join() string {
+	if len(f.order) == 1 {
+		return f.order[0]
+	}
+	parts := make([]string, len(f.order))
+	for i, text := range f.order {
+		parts[i] = strings.Join(f.operations[text], ", ") + ": " + strings.TrimSuffix(text, ".")
+	}
+	return strings.Join(parts, ". ")
+}
+
+func operationBranch(operation string, inputSchema *jsonschema.Schema) *jsonschema.Schema {
 	opConst := any(operation)
 	properties := map[string]*jsonschema.Schema{
 		"operation": {Const: &opConst},
 	}
-	for name, prop := range inputSchema.Properties {
-		properties[name] = prop
+	for name := range inputSchema.Properties {
+		if name != "operation" {
+			properties[name] = &jsonschema.Schema{}
+		}
 	}
 
 	required := []string{"operation"}
@@ -155,22 +169,7 @@ func operationBranch(operation string, inputSchema *jsonschema.Schema) (*jsonsch
 	if inputSchema.AdditionalProperties != nil {
 		branch.AdditionalProperties = inputSchema.AdditionalProperties
 	}
-	return branch, nil
-}
-
-func cloneSchema(schema *jsonschema.Schema) (*jsonschema.Schema, error) {
-	if schema == nil {
-		return nil, fmt.Errorf("nil schema")
-	}
-	data, err := json.Marshal(schema)
-	if err != nil {
-		return nil, err
-	}
-	var out jsonschema.Schema
-	if err := json.Unmarshal(data, &out); err != nil {
-		return nil, err
-	}
-	return &out, nil
+	return branch
 }
 
 // schemaForType infers a JSON schema for a Go input type.
@@ -178,22 +177,9 @@ func schemaForType[T any]() (*jsonschema.Schema, error) {
 	return jsonschema.For[T](nil)
 }
 
-func expandContextDescription(profile string) string {
-	if config.IsEconomyProfile(profile) {
-		return "Optional. Defaults to off under the economy profile. Set true to include extra lines of file context around each match."
+func expandContextDescription(onByDefault bool) string {
+	if onByDefault {
+		return "false leaves out the lines of file context around each match; on by default"
 	}
-	return "Optional. Defaults to on under the rich profile. Set false to skip automatic file context expansion around each match."
-}
-
-func patchExpandContextDescription(schema *jsonschema.Schema, profile string) {
-	if schema == nil {
-		return
-	}
-	desc := expandContextDescription(profile)
-	if prop := schema.Properties["expand_context"]; prop != nil {
-		prop.Description = desc
-	}
-	for _, branch := range schema.OneOf {
-		patchExpandContextDescription(branch, profile)
-	}
+	return "true includes lines of file context around each match; off by default"
 }

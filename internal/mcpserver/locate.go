@@ -73,7 +73,9 @@ func (s *Service) locatePhraseHits(
 		}
 		return fileKey{project: hit.Project, filePath: hit.FilePath}
 	}
-	unplaced := func(hit opengrok.Hit) bool { return hit.LineNumber <= 0 && !hit.AttributionUncertain }
+	unplaced := func(hit opengrok.Hit) bool {
+		return hit.LineNumber <= 0 && !hit.AttributionUncertain && !isCommit(req, hit.Snippet)
+	}
 
 	maxFiles := budget.MaxExpandedFiles
 	if req.fetched != nil {
@@ -159,9 +161,6 @@ func (s *Service) locatePhraseHits(
 			"The query has only filters (%s), so whole files matched. Results have line_number 0 because there is no line to find. To get lines, add a word to search for.",
 			strings.Join(filters, ", "),
 		)
-		if slices.Contains(filters, "hist:") {
-			message += " With hist:, the snippet is the commit that matched."
-		}
 		warnings.add(warnLineNumberUnknown, message)
 	} else if unknown > 0 {
 		advice := " Read the file to find it."

@@ -118,6 +118,11 @@ func (s *Service) SearchAndRead(ctx context.Context, input SearchAndReadInput) (
 		))
 	}
 	warnings.merge(searchOutput.WarningFields)
+	warningFields := warnings.fields()
+	if searchOutput.compact {
+		compactReadResults(searchOutput.Project, readResults)
+		warningFields.Warning = nil
+	}
 
 	return SearchAndReadOutput{
 		Project:       searchOutput.Project,
@@ -129,7 +134,7 @@ func (s *Service) SearchAndRead(ctx context.Context, input SearchAndReadInput) (
 		Results:       readResults,
 		PageSize:      searchOutput.PageSize,
 		NextCursor:    searchOutput.NextCursor,
-		WarningFields: warnings.fields(),
+		WarningFields: warningFields,
 		Diagnostics:   searchOutput.Diagnostics,
 	}, nil
 }
@@ -150,7 +155,10 @@ func compoundSearchHit(result Result, window ResultContext) SearchAndReadResult 
 		StartLine:            window.StartLine,
 		EndLine:              window.EndLine,
 		Citation:             result.Citation,
+		DisplayURL:           result.DisplayURL,
+		RawURL:               result.RawURL,
 		ResourceURI:          result.ResourceURI,
+		OtherFiles:           result.OtherFiles,
 	}
 }
 
@@ -186,7 +194,7 @@ func (s *Service) FindSymbolAndReferences(ctx context.Context, input FindSymbolA
 
 	// Fetch context once, after selecting the definition to return.
 	expandDefinition := false
-	defOutput, err := s.SearchSymbolDefinitions(ctx, SymbolSearchInput{
+	defOutput, err := s.searchDefinitions(ctx, SymbolSearchInput{
 		Project:          input.Project,
 		Projects:         input.Projects,
 		Symbol:           input.Symbol,
@@ -227,7 +235,7 @@ func (s *Service) FindSymbolAndReferences(ctx context.Context, input FindSymbolA
 		definition = &def
 	}
 
-	refOutput, err := s.SearchSymbolReferences(ctx, referenceInput)
+	refOutput, err := s.searchReferences(ctx, referenceInput)
 	if err != nil {
 		return FindSymbolAndReferencesOutput{}, err
 	}
@@ -270,7 +278,19 @@ func (s *Service) FindSymbolAndReferences(ctx context.Context, input FindSymbolA
 		warnings.addUncertainAttribution()
 	}
 
+	warningFields := warnings.fields()
+	if refOutput.compact {
+		compactResults(refOutput.Project, refOutput.Results)
+		if definition != nil {
+			compacted := []SearchAndReadResult{*definition}
+			compactReadResults(refOutput.Project, compacted)
+			definition = &compacted[0]
+		}
+		warningFields.Warning = nil
+	}
+
 	return FindSymbolAndReferencesOutput{
+		Project:    refOutput.Project,
 		Symbol:     input.Symbol,
 		Definition: definition,
 
@@ -285,7 +305,7 @@ func (s *Service) FindSymbolAndReferences(ctx context.Context, input FindSymbolA
 		TotalRefsUnit: totalHitsFiles,
 		PageSize:      refOutput.PageSize,
 		NextCursor:    refOutput.NextCursor,
-		WarningFields: warnings.fields(),
+		WarningFields: warningFields,
 		Diagnostics:   refOutput.Diagnostics,
 	}, nil
 }

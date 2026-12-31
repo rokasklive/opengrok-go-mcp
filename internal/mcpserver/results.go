@@ -18,17 +18,50 @@ import (
 	"github.com/rokasklive/opengrok-go-mcp/internal/opengrok"
 )
 
-// compactResults drops redundant or unused per-result fields when response_mode
-// is compact. Context is not cleared here — compact mode skips expansion in
-// search_core instead. Citation (title + url) is always preserved.
-func compactResults(results []Result) []Result {
-	for i := range results {
-		results[i].DisplayTitle = ""
-		results[i].DisplayURL = ""
-		results[i].RawURL = nil
-		results[i].Metadata = nil
+// compactOutput leaves out what repeats in a response with response_mode=compact:
+// each hit keeps its path, line, kind, snippet and one URL. A hit without a
+// project has that of the whole response.
+func compactOutput(output SearchOutput) SearchOutput {
+	if output.compact {
+		compactResults(output.Project, output.Results)
+		output.Warning = nil
 	}
-	return results
+	return output
+}
+
+func compactResults(project string, results []Result) {
+	shared := !slices.ContainsFunc(results, func(r Result) bool { return r.Project != project })
+	for i := range results {
+		r := &results[i]
+		r.ResultID, r.ResourceURI, r.DisplayTitle = "", "", ""
+		r.Symbol, r.Metadata = nil, nil
+		r.Citation = Citation{URL: r.Citation.URL}
+		if r.AttributionUncertain {
+			continue // the project is a guess
+		}
+		r.AttributionSource = ""
+		if shared {
+			r.Project = ""
+		}
+	}
+}
+
+// compactReadResults does the same for hits with their source.
+func compactReadResults(project string, results []SearchAndReadResult) {
+	shared := !slices.ContainsFunc(results, func(r SearchAndReadResult) bool { return r.Project != project })
+	for i := range results {
+		r := &results[i]
+		r.ResultID, r.ResourceURI = "", ""
+		r.Symbol = nil
+		r.Citation = Citation{URL: r.Citation.URL}
+		if r.AttributionUncertain {
+			continue
+		}
+		r.AttributionSource = ""
+		if shared {
+			r.Project = ""
+		}
+	}
 }
 
 // selectLines returns the indexes of the hits from offset on that are not omitted

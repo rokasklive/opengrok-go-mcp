@@ -24,7 +24,7 @@ func (s *Service) SearchCode(ctx context.Context, input SearchCodeInput) (Search
 		return emptySearchOutput(mode, normalized), err
 	}
 
-	return s.search(ctx, searchRequest{
+	output, err := s.search(ctx, searchRequest{
 		project:          input.Project,
 		projects:         input.Projects,
 		query:            normalized,
@@ -47,9 +47,16 @@ func (s *Service) SearchCode(ctx context.Context, input SearchCodeInput) (Search
 		responseMode:     responseMode,
 		contextBudget:    input.ContextBudget,
 	})
+	return compactOutput(output), err
 }
 
 func (s *Service) SearchSymbolDefinitions(ctx context.Context, input SymbolSearchInput) (SearchOutput, error) {
+	output, err := s.searchDefinitions(ctx, input)
+	return compactOutput(output), err
+}
+
+// searchDefinitions returns every field, also with response_mode=compact.
+func (s *Service) searchDefinitions(ctx context.Context, input SymbolSearchInput) (SearchOutput, error) {
 	responseMode, err := s.resolveResponseMode(input.ResponseMode)
 	if err != nil {
 		return emptySearchOutput(string(opengrok.ModeDefinition), input.Symbol), err
@@ -76,6 +83,12 @@ func (s *Service) SearchSymbolDefinitions(ctx context.Context, input SymbolSearc
 }
 
 func (s *Service) SearchSymbolReferences(ctx context.Context, input SymbolSearchInput) (SearchOutput, error) {
+	output, err := s.searchReferences(ctx, input)
+	return compactOutput(output), err
+}
+
+// searchReferences returns every field, also with response_mode=compact.
+func (s *Service) searchReferences(ctx context.Context, input SymbolSearchInput) (SearchOutput, error) {
 	responseMode, err := s.resolveResponseMode(input.ResponseMode)
 	if err != nil {
 		return emptySearchOutput(string(opengrok.ModeReference), input.Symbol), err
@@ -152,7 +165,7 @@ func (s *Service) SearchCrossProjectReferences(ctx context.Context, input CrossP
 		ResponseMode:     input.ResponseMode,
 		ContextBudget:    input.ContextBudget,
 	}
-	searchOutput, err := s.SearchSymbolReferences(ctx, symbolSearchInput)
+	searchOutput, err := s.searchReferences(ctx, symbolSearchInput)
 	if err != nil {
 		return CrossProjectReferencesOutput{}, err
 	}
@@ -171,6 +184,13 @@ func (s *Service) SearchCrossProjectReferences(ctx context.Context, input CrossP
 		}
 		groups[idx].Results = append(groups[idx].Results, result)
 		groups[idx].Total++
+	}
+
+	if searchOutput.compact {
+		for _, group := range groups {
+			compactResults(group.Project, group.Results)
+		}
+		searchOutput.Warning = nil
 	}
 
 	return CrossProjectReferencesOutput{
@@ -201,7 +221,7 @@ func (s *Service) SearchImplementations(ctx context.Context, input Implementatio
 		ResponseMode:     input.ResponseMode,
 		ContextBudget:    input.ContextBudget,
 	}
-	output, err := s.SearchSymbolReferences(ctx, symbolInput)
+	output, err := s.searchReferences(ctx, symbolInput)
 	if err != nil {
 		return output, err
 	}
@@ -211,5 +231,5 @@ func (s *Service) SearchImplementations(ctx context.Context, input Implementatio
 	output.WarningFields = warnings.fields()
 	// Results are best-effort candidate references, not exhaustive.
 	output.BestEffort = &[]bool{true}[0]
-	return output, nil
+	return compactOutput(output), nil
 }

@@ -61,7 +61,7 @@ process lifetime.
 - `page_size` (integer) — controls how many results are returned per page.
   A value above the maximum (`OPENGROK_MCP_PAGE_SIZE_MAX`, 100 by default) is lowered to
   it, with a `PAGE_SIZE_CAPPED` warning. File outlines and histories have their own
-  maximum, which their schemas name. The `results` array length never exceeds the
+  maximum. The schema of each tool states the default and the maximum. The `results` array length never exceeds the
   effective `page_size`: if the files on a page hold more, the rest follow on the next
   page, with a `PAGE_SIZE_TRUNCATED` warning. The one exception is a symbol list where a
   single line defines more symbols than that, because a line is not split.
@@ -98,10 +98,11 @@ a breaking change. New inputs must be optional with a safe default. Removing
 or renaming an existing input is equally breaking and requires a spec and
 migration note.
 
-**Schema prose rule:** compact and full tool schemas expose the same field
-descriptions. Do not strip optional-field descriptions from compact schemas to
-save bytes; schema byte counts are a secondary anomaly metric, not the primary
-agent-success gate.
+**Schema prose rule:** a compact tool describes each field once, at the top level, in the same
+words as the full surface. If operations differ, the description has the text for each. The
+`oneOf` branch of an operation only has the names of the fields that it accepts and requires. The
+token benchmark fails if the compact tool definitions exceed their budget, so shorten a text
+before you raise it. `page_size` and `response_mode` state the configured default and maximum.
 
 ---
 
@@ -208,26 +209,24 @@ When `list_symbols` is called with `kind` set, the response also includes:
   fields, OpenGrok sends the symbol and its scope instead of the source line.
 - `citation.url` (string) — a URL pointing to the matching file or symbol in
   the OpenGrok web UI. Always preserve this in answers so users can navigate
-  to source. This is the canonical link field; `display_url` and `raw_url` are
-  omitted when `response_mode=compact` because they duplicate `citation.url` or
-  are not needed when `opengrok_read` / `read_file` is available.
+  to source, as `[path:line](citation.url)`. This is the canonical link field.
 - `citation.markdown` (string, optional) — a ready-to-surface clickable link,
-  `[title](url)`, present only when a URL is available. Surface this verbatim in
-  findings so the user gets a clickable source citation instead of a bare or
-  dropped URL. Derived from `citation.title`/`citation.url`; never construct it
-  by hand.
+  `[title](url)`. Not in searches with `response_mode=compact`, and only if a URL is available.
+- `other_files` (array of strings, optional) — in a commit search, the other files on this page
+  that the commit changed.
 
 **Response detail** (`response_mode` on search tools; default from agent profile —
 `economy` → `compact`, `rich` → `full`; per-call value overrides):
 
-- `full` (default) — normal result shape including `display_url` / `raw_url`
+- `full` — normal result shape including `display_url` / `raw_url`
   when `include_links` is true, and automatic context expansion when
-  `expand_context` is true (server default).
-- `compact` — skips automatic context expansion (same as `expand_context=false`
-  for that call) and omits redundant per-result fields (`display_title`,
-  `display_url`, `raw_url`, empty `metadata`). **`citation` is always kept.**
-  Use this for large sweeps where inlined context and duplicate URLs are too
-  costly.
+  `expand_context` is true, or left out with the `rich` profile.
+- `compact` — skips automatic context expansion, but not that of `expand_context=true`,
+  and leaves out what repeats. Each hit keeps `file_path`, `line_number`, `kind`,
+  `snippet`, any source or context, and `citation.url`. Left out are `result_id`, `resource_uri`,
+  `symbol`, `attribution_source`, the other fields of `citation`, and the legacy `warning`.
+  `project` is only at the top level if all hits have that project, and otherwise in every hit.
+  `include_links=true` returns `display_url` and `raw_url`.
 
 `response_mode` is independent of the tool surface (`compact` vs `full` tools).
 The shipped compact **tool surface** does not imply `response_mode=compact`.
@@ -236,6 +235,13 @@ Prefer `OPENGROK_MCP_AGENT_PROFILE=economy` (shipped default) or per-call
 `expand_context`, `include_links`, and `page_size` when you need fine control.
 Set `OPENGROK_MCP_AGENT_PROFILE=rich` or `response_mode=full` for answer-ready
 payloads.
+
+**Commit searches** (`mode=history`, or `hist:` in a `full_text` query) return one result per commit
+and page. `snippet` has the revision, date, author and message, `line_number` is 0, `file_path` is
+the first file and `other_files` has the rest. OpenGrok pages by file, so a commit that changed many files can
+be on several pages, each with a part of its files. `COMMITS_SPAN_PAGES` says so when there is more than one page. The email addresses of authors are removed as in `get_file_history`. If an
+author has none, an address in the first words of the message can be removed instead. Long
+commits are cut at 2000 characters with `COMMIT_MESSAGES_SHORTENED`. Addresses in source code stay.
 
 **Diagnostics:** internal search counters are omitted by default. When
 `OPENGROK_MCP_DIAGNOSTICS=true`, search-like outputs include a `diagnostics`
@@ -331,7 +337,7 @@ Responses carry structured warnings:
 - `warnings` (array) — `{ "code": "<CODE>", "message": "<text>" }` entries.
   Prefer matching on `code` rather than parsing `message`.
 - `warning` (string, legacy) — space-joined messages from `warnings`; kept for
-  backward compatibility.
+  backward compatibility, but not in searches with `response_mode=compact`.
 
 Agents must read warnings — they carry information that changes how results
 should be interpreted.
@@ -341,6 +347,7 @@ should be interpreted.
 | Code | Meaning |
 |---|---|
 | `PAGE_SIZE_TRUNCATED` | The page's files hold more matching lines or symbols than `page_size` (or search-and-read `max_results`); the rest follow via `next_cursor` |
+| `COMMITS_SPAN_PAGES` | A commit search has more than one page. A commit can be on several, and `other_files` only has its files on this page |
 | `PAGE_SIZE_CAPPED` | The requested `page_size` is above the maximum, which was used instead |
 | `AUTO_QUOTED_QUERY` | Bare multi-word query, or text that looks like code, auto-wrapped in quotes |
 | `LOOSE_WORD_SEARCH` | Query sent as written, with words or parts of a name that match separately |
@@ -352,7 +359,7 @@ should be interpreted.
 | `SORT_UNSUPPORTED` | OpenGrok did not sort a test search at startup; sorting needs 1.14.5 or later. With `sort=date` the results are in relevance order. With `sort=path` they are sorted only within each page. |
 | `KIND_FILTER_PAGE_LOCAL` | `list_symbols` kind filter applied page-locally |
 | `NO_HISTORY` | OpenGrok has no history for the path of a history request |
-| `COMMIT_MESSAGES_SHORTENED` | Commit messages longer than 500 characters were cut |
+| `COMMIT_MESSAGES_SHORTENED` | Commit messages were cut: at 500 characters in the history of a file, at 2000 in a commit search |
 | `OUTLINE_TRUNCATED` | A file outline has more definitions than the page; the rest follow via `next_cursor` |
 | `ANNOTATIONS_UNAVAILABLE` | A file read has no blame data, or only for some lines, because OpenGrok has no more, failed, or took longer than 5 seconds. The content is complete. |
 | `AMBIGUOUS_SYMBOL` | `find_symbol_and_references` found several definitions and returned the first; the others are in `other_definitions` |
@@ -423,7 +430,8 @@ Live warning triggers:
   that contains the name, also calls and comments. `INLINE_FIELDS_PICK_FILES` says so. For
   definitions only, use `mode=definition` or a definition search with the bare name.
 - **Queries with only filters.** `date:`, `path:`, `type:`, `project:` and `hist:` match whole
-  files. Results have `line_number` 0, and `LINE_NUMBER_UNKNOWN` says that there is no line to find.
+  files. Results have `line_number` 0, and `LINE_NUMBER_UNKNOWN` says that there is no line to find,
+  except with `hist:`, which returns commits.
 - **`total_hits > 500`.** High result counts trigger a warning advising the
   agent to narrow with `path_prefix`, `file_type`, or a more specific query.
   Searches for definitions and references do not accept these filters, so there it
@@ -474,7 +482,7 @@ pagination will not retrieve the truncated entries — narrow the path instead.
 
 ## Citations
 
-When `citation.url` is present and non-empty, use `citation.markdown` verbatim
+When `citation.url` is present and non-empty, write `[path:line](citation.url)`
 to link the user to the location supplied by OpenGrok.
 
 If the source file cannot be read, `search_and_read` and the definition in
@@ -488,7 +496,9 @@ may end before the indexed line. Affected hits have a positive `line_number`
 and no `citation.line`. They keep the indexed location and any search snippet.
 The response emits `STALE_SEARCH_HIT`, omits the
 expanded context or returns an empty compound window with zero bounds, and
-returns file-level URLs and resource URIs with no line anchor. Re-run a
+returns file-level URLs and resource URIs with no line anchor. With
+`response_mode=compact`, which has no `citation.line`, these are the hits whose
+`citation.url` does not end in `#` and the line. Re-run a
 narrow search or read the file to locate the current line before citing it.
 For hits flagged `attribution_uncertain`, `citation.url` is empty, and
 `citation.markdown` and `resource_uri` are absent.
