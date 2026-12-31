@@ -31,13 +31,14 @@ a larger page, not a filter that saves no calls.
   `snippet` can be `null` when OpenGrok sent no source text. **Breaking**: the gateway loses its
   memory operations, which the documentation never offered.
 - **Resource bounds**: one `/file/defs` request per file that has a line tagged `argument`, for at
-  most 100 files and 5 seconds per page, cached. Other searches only make them for lines without
+  most 100 files and 5 seconds per page, cached, in definition and reference searches. Other searches only make them for lines without
   source text.
 
 ## Functional requirements
 
 - **FR-001** Definition searches on all surfaces, `mode=definition` and symbol lists leave out
   lines where the symbol is only an argument, and return the real kind of the others.
+  Reference searches return the same kinds and leave out fields on lines without the name.
 - **FR-002** Lines that cannot be checked are returned with `SYMBOL_NAMES_UNAVAILABLE`. `find`
   leaves them out, as before.
 - **FR-003** The start of the next page does not depend on which files could be read.

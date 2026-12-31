@@ -42,14 +42,14 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Definition searches and symbol lists leave out lines that only have the symbol as the name or
   type of a parameter, or are fields of it, with the new warning `PARAMETERS_OMITTED`, and give methods their real
   `kind`. Before, a search for `Error` on OpenGrok 1.14.14 also returned the fields of the struct
-  (#118).
+  (#118). Reference searches return the same kinds, and no fields on lines without the name.
 - Snippets no longer contain text that is not in the source, such as `Codemcpserver.Error`, in any
   search. They have the source line, or are `null` if it is not available (#118).
 - A search with `defs:` or `refs:` says that it returns all lines with the name, not only
   definitions or references, with the new warning `INLINE_FIELDS_PICK_FILES` (#130).
 - `LINE_NUMBER_UNKNOWN` no longer advises to look for the line if the query has only filters such
   as `date:` (#123).
-- `LARGE_SYMBOL_LIST` suggests a larger `page_size` instead of `kind`, which saves no calls. It is
+- `LARGE_SYMBOL_LIST` suggests a larger `page_size` and `file_type` instead of `kind`, which saves no calls. It is
   only sent on the first page (#131).
 - **Breaking:** the gateway no longer has the operations `memory.set`, `memory.get`,
   `memory.list`, `memory.delete` and `memory.clear`. As documented, memory is on the full surface

@@ -173,7 +173,8 @@ The server checks lines with this tag in `/file/defs`, one request per file, for
 and 5 seconds. It returns methods with their real `kind` and leaves out the rest with
 `PARAMETERS_OMITTED`. Lines that it cannot check stay in the results as `argument`, with
 `SYMBOL_NAMES_UNAVAILABLE`. `total_hits` counts files before this, and a page can be empty while
-`next_cursor` is set.
+`next_cursor` is set. **Reference searches** are checked the same way for the real `kind`. They keep
+parameters, and leave out only fields on lines that do not contain the name.
 
 **`snippet` is `null`** if OpenGrok did not send the source line, as for the fields of a
 struct with the name searched for, and the server could not get it from `/file/defs`. Text from there has no
@@ -355,7 +356,7 @@ should be interpreted.
 | `ANNOTATIONS_UNAVAILABLE` | A file read has no blame data, or only for some lines, because OpenGrok has no more, failed, or took longer than 5 seconds. The content is complete. |
 | `AMBIGUOUS_SYMBOL` | `find_symbol_and_references` found several definitions and returned the first; the others are in `other_definitions` |
 | `SYMBOL_NAMES_UNAVAILABLE` | Definitions of some files could not be read, so their lines in `list_symbols` have no `name` and may have the wrong `kind`, `find_symbol_and_references` may miss a definition, a definition search may include parameters, or a `snippet` is `null` |
-| `PARAMETERS_OMITTED` | A definition search or symbol list left out lines that only have the symbol as a parameter, or are fields of it |
+| `PARAMETERS_OMITTED` | A definition search or symbol list left out lines that only have the symbol as a parameter, or are fields of it. A reference search left out fields on lines without the name. |
 | `INLINE_FIELDS_PICK_FILES` | The query has `defs:` or `refs:`, which pick files. The results are all lines in them that contain the name. |
 | `LARGE_SYMBOL_LIST` | Definitions matched in more than 100 files. Says how many calls the whole list takes, and with the largest `page_size`. Only on the first page |
 | `FILE_LIST_TRUNCATED` | A listing hit the 5,000-entry `/list` cap, or a project overview did not read every directory or left out top-level entries |

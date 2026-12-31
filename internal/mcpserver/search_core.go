@@ -6,6 +6,7 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -164,8 +165,19 @@ func (s *Service) search(ctx context.Context, req searchRequest) (SearchOutput, 
 	// Positions are indexes of the whole window, which stay the same when a file
 	// that could not be read for one page can be read for the next.
 	var omitted, unchecked []bool
-	if req.mode == string(opengrok.ModeDefinition) {
+	rawHits := windowHits
+	isReference := req.mode == string(opengrok.ModeReference)
+	if isReference || req.mode == string(opengrok.ModeDefinition) {
 		windowHits, omitted, unchecked = s.checkArguments(ctx, query, project, windowHits)
+	}
+	if isReference {
+		// Parameters are references. Fields of the symbol are not, but OpenGrok
+		// returns them too, without their source text.
+		matches := symbolMatcher(query)
+		for i, hit := range windowHits {
+			omitted[i] = omitted[i] && rawHits[i].Snippet == nil && hit.Snippet != nil &&
+				!slices.ContainsFunc(plainName.FindAllString(*hit.Snippet, -1), matches)
+		}
 	}
 	warnings := newWarningSet()
 	if req.cursor == "" {
@@ -226,8 +238,13 @@ func (s *Service) search(ctx context.Context, req searchRequest) (SearchOutput, 
 	}
 
 	if omitted != nil {
-		warnings.add(warnParametersOmitted, parametersOmittedWarning(query, countTrue(omitted[lineOffset:pageEnd]), len(hits) == 0 && nextCursor != nil))
-		if n := countTrue(unchecked[lineOffset:pageEnd]); n > 0 {
+		warnings.add(warnParametersOmitted, parametersOmittedWarning(query, rawHits[lineOffset:pageEnd], omitted[lineOffset:pageEnd], isReference, len(hits) == 0 && nextCursor != nil))
+		n := countTrue(unchecked[lineOffset:pageEnd])
+		switch {
+		case n > 0 && isReference:
+			warnings.add(warnSymbolNamesMissing, fmt.Sprintf(
+				"OpenGrok tags %d matching lines as argument, and the definitions of their files could not be read to check them. Their kind may be wrong, and those without a snippet may not contain the symbol.", n))
+		case n > 0:
 			warnings.add(warnSymbolNamesMissing, fmt.Sprintf(
 				"OpenGrok tags %d matching lines as argument, and the definitions of their files could not be read to check them. They are included, but may be only a parameter or a field of the symbol. Check the source before you cite one as a definition.", n))
 		}

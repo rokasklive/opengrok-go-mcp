@@ -61,7 +61,7 @@ func registerFullTools(server *mcp.Server, coercer *scalarCoercer, service *Serv
 		addTool(server, coercer, &mcp.Tool{
 			Name: "search_symbol_definitions",
 			Description: joinDescriptionParts(
-				"Search symbol definitions in reference/base OpenGrok code. Pass a bare symbol name (e.g. PaymentProcessor), not quoted. Omit project unless the user explicitly names an OpenGrok project; do not infer project from the local repository name. Use returned file_path/project with read_file to read the matched file; do not use WebFetch for display_url/raw_url because browser URLs may require auth. When answering about a class/interface, surface citation.markdown (a ready [path:line](url) link) for the definition.",
+				"Search symbol definitions in reference/base OpenGrok code. Pass a bare symbol name (e.g. PaymentProcessor), not quoted. Wildcards work: New*. Omit project unless the user explicitly names an OpenGrok project; do not infer project from the local repository name. Use returned file_path/project with read_file to read the matched file; do not use WebFetch for display_url/raw_url because browser URLs may require auth. When answering about a class/interface, surface citation.markdown (a ready [path:line](url) link) for the definition.",
 				compactClaimSlot("Nature", natureClaimID),
 				compactEconomyHint,
 			),
@@ -76,7 +76,7 @@ func registerFullTools(server *mcp.Server, coercer *scalarCoercer, service *Serv
 		addTool(server, coercer, &mcp.Tool{
 			Name: "search_symbol_references",
 			Description: joinDescriptionParts(
-				"Search symbol references in reference/base OpenGrok code. Pass a bare symbol name (e.g. PaymentProcessor), not quoted. Omit project unless the user explicitly names an OpenGrok project; do not infer project from the local repository name. Use returned file_path/project with read_file to read the matched file; avoid calling this for broad symbols unless you need many references. If discussing a specific reference, surface citation.markdown (a ready [path:line](url) link).",
+				"Search symbol references in reference/base OpenGrok code. Pass a bare symbol name (e.g. PaymentProcessor), not quoted. Wildcards work: New*. Omit project unless the user explicitly names an OpenGrok project; do not infer project from the local repository name. Use returned file_path/project with read_file to read the matched file; avoid calling this for broad symbols unless you need many references. If discussing a specific reference, surface citation.markdown (a ready [path:line](url) link).",
 				compactClaimSlot("Nature", natureClaimID),
 				compactEconomyHint,
 			),

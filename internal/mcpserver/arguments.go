@@ -15,6 +15,7 @@ import (
 
 var (
 	symbolWord = regexp.MustCompile(`[\p{L}\p{N}_$*?]+`)
+	plainName  = regexp.MustCompile(`[\p{L}\p{N}_$]+`)
 	wholeRegex = regexp.MustCompile(`^/(.+)/$`)
 	// inexactSymbol is syntax that matches names other than those in the query.
 	inexactSymbol = regexp.MustCompile(`[/~\[{\\]`)
@@ -131,7 +132,7 @@ func symbolMatcher(query string) func(name string) bool {
 	words := symbolWord.FindAllString(query, -1)
 	return func(name string) bool {
 		// OpenGrok may split a name such as my-func too.
-		parts := append(symbolWord.FindAllString(name, -1), name)
+		parts := append(plainName.FindAllString(name, -1), name)
 		return slices.ContainsFunc(words, func(word string) bool {
 			if strings.ContainsAny(word, "*?") {
 				word = strings.ToLower(word)
@@ -145,13 +146,38 @@ func symbolMatcher(query string) func(name string) bool {
 	}
 }
 
-// parametersOmittedWarning says how many lines a definition search left out. It is
-// empty when there are none.
-func parametersOmittedWarning(query string, lines int, emptyPage bool) string {
-	if lines == 0 {
+// parametersOmittedWarning says which lines a search for a symbol left out. It is
+// empty when there are none. hits are as OpenGrok sent them: members of the symbol
+// have no source text there.
+func parametersOmittedWarning(query string, hits []opengrok.Hit, omitted []bool, isReference, emptyPage bool) string {
+	parameters, members := 0, 0
+	for i, hit := range hits {
+		switch {
+		case !omitted[i]:
+		case hit.Snippet == nil:
+			members++
+		default:
+			parameters++
+		}
+	}
+	if parameters+members == 0 {
 		return ""
 	}
-	message := fmt.Sprintf("Lines left out: %d. They do not define %s, but have it as the name or type of a parameter, or are fields of it. total_hits still counts their files. A reference search includes them.", lines, query)
+	var message string
+	switch {
+	case isReference:
+		message = fmt.Sprintf("Left out members of %s, such as struct fields, on lines that do not contain the name: %d.", query, members)
+	case parameters == 0:
+		message = fmt.Sprintf("Left out lines that do not define %s but are members of it, such as struct fields: %d.", query, members)
+	case members == 0:
+		message = fmt.Sprintf("Left out lines that do not define %s but have it as the name or type of a parameter: %d.", query, parameters)
+	default:
+		message = fmt.Sprintf("Left out lines that do not define %s but have it as the name or type of a parameter: %d, or are members of it, such as struct fields: %d.", query, parameters, members)
+	}
+	message += " total_hits still counts their files."
+	if parameters > 0 {
+		message += " A reference search includes the parameters."
+	}
 	if emptyPage {
 		message += " Nothing else matched on this page, so follow next_cursor."
 	}

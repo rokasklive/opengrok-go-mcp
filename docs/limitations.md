@@ -44,14 +44,15 @@ change before a stable release.
   when a `kind` filter is active with more pages. Continue with `next_cursor` or
   narrow `path_prefix`.
 
-- **A search for definitions needs extra requests.** OpenGrok tags parameters, fields of the
+- **Searches for definitions and references need extra requests.** OpenGrok tags parameters, fields of the
   symbol, and some methods alike, as `argument`. The server reads the definitions of
   their files to tell them apart, for at most 100 files and 5 seconds per page. Lines that it
   cannot check are returned with a warning.
 
 - **`defs:`, `refs:` and reference searches do not separate definitions from uses.** They return
-  every line that contains the name in the files that OpenGrok picks, also comments. They also return
-  the fields of a struct with that name, on lines that do not contain it. Only a definition search
+  every line that contains the name in the files that OpenGrok picks, also comments. A search with
+  `defs:`, `refs:` or plain text also returns the fields of a struct with that name, on lines that do
+  not contain it. Only a definition search
   is limited to definitions.
 
 - **`list_symbols` needs one request per file for names.** They come from OpenGrok's

@@ -173,16 +173,18 @@ func (s *Service) ListSymbols(ctx context.Context, input ListSymbolsInput) (List
 		)+s.raiseHint("page_size", pageSize))
 	}
 	if result.TotalHits > listSymbolsWarnThreshold && !hasCursor {
-		warnings.add(warnLargeSymbolList, s.largeSymbolListWarning(result.TotalHits, pageSize, input.PathPrefix))
+		warnings.add(warnLargeSymbolList, s.largeSymbolListWarning(result.TotalHits, pageSize, input))
 	}
 	if input.Kind == "" {
-		omitted := 0
-		for line, keep := range kept {
-			if !keep && (len(remaining) == 0 || line < remaining[0].line) {
-				omitted++
-			}
+		lines := result.Hits[lineOffset:]
+		if len(remaining) > 0 {
+			lines = lines[:remaining[0].line]
 		}
-		warnings.add(warnParametersOmitted, parametersOmittedWarning(query, omitted, len(symbols) == 0 && nextCursor != nil))
+		omitted := make([]bool, len(lines))
+		for i := range lines {
+			omitted[i] = !kept[i]
+		}
+		warnings.add(warnParametersOmitted, parametersOmittedWarning(query, lines, omitted, false, len(symbols) == 0 && nextCursor != nil))
 	}
 	if input.Kind != "" && nextCursor != nil {
 		warnings.add(warnKindFilterPageLocal, fmt.Sprintf(
@@ -227,13 +229,16 @@ func (s *Service) ListSymbols(ctx context.Context, input ListSymbolsInput) (List
 
 // largeSymbolListWarning says how many calls the whole list takes, and what makes
 // it fewer. A kind filter does not, because it is applied to each page.
-func (s *Service) largeSymbolListWarning(files, pageSize int, pathPrefix string) string {
+func (s *Service) largeSymbolListWarning(files, pageSize int, input ListSymbolsInput) string {
 	calls := func(size int) int { return (files + size - 1) / size }
 	message := fmt.Sprintf("Definitions matched in %d files. The whole list takes at least %d calls at page_size %d.", files, calls(pageSize), pageSize)
 	if largest := s.cfg.PageSizeMax; calls(pageSize) > 1 && largest > pageSize {
 		message += fmt.Sprintf(" With page_size %d it can take as few as %d.", largest, calls(largest))
 	}
-	if strings.TrimSpace(pathPrefix) == "" {
+	if strings.TrimSpace(input.FileType) == "" {
+		message += " If you need one language, file_type such as golang leaves out other files."
+	}
+	if strings.TrimSpace(input.PathPrefix) == "" {
 		return message + " To list only a part, set path_prefix."
 	}
 	return message + " To list a smaller part, use a narrower path_prefix."

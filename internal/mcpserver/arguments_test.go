@@ -156,6 +156,49 @@ func TestListSymbolsLeavesOutParameters(t *testing.T) {
 	}
 }
 
+func TestReferenceSearchChecksKinds(t *testing.T) {
+	backend := errorBackend()
+	backend.searchResult.Hits = append(backend.searchResult.Hits,
+		opengrok.Hit{Project: "platform", FilePath: "server.go", LineNumber: 90, Tag: "argument"},
+		opengrok.Hit{Project: "platform", FilePath: "server.go", LineNumber: 91, Tag: "argument", Snippet: strPtr("func Is(err Error) {")})
+	backend.definitions["platform:server.go"] = append(backend.definitions["platform:server.go"],
+		opengrok.Definition{Symbol: "Next", Type: "member", Text: "Next *Error", Line: 90},
+		opengrok.Definition{Symbol: "Is", Type: "func", Text: "func Is(err Error) {", Line: 91})
+	for _, symbol := range []string{"Error", "Err*", "/Err.*/"} {
+		output, err := NewService(testConfig(), backend).SearchSymbolReferences(context.Background(), SymbolSearchInput{Symbol: symbol})
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := "79 struct type Error struct {\n84 func func (e *Error) Error() string {\n7 argument null\n90 argument Next *Error\n91 argument func Is(err Error) {"
+		if got := resultLines(output.Results); got != want {
+			t.Errorf("%s: results =\n%s\nwant\n%s", symbol, got, want)
+		}
+		if got := warningCodes(output.WarningFields); !slices.Equal(got, []string{warnParametersOmitted, warnSymbolNamesMissing}) {
+			t.Errorf("%s: warnings = %v", symbol, got)
+		}
+	}
+}
+
+func TestParametersOmittedWarning(t *testing.T) {
+	member, parameter := opengrok.Hit{}, opengrok.Hit{Snippet: strPtr("x")}
+	for _, tt := range []struct {
+		hits      []opengrok.Hit
+		want, not string
+	}{
+		{[]opengrok.Hit{member}, "struct fields: 1.", "parameter"},
+		{[]opengrok.Hit{parameter, parameter}, "a parameter: 2.", "struct fields"},
+		{[]opengrok.Hit{member, parameter}, "a parameter: 1, or are members of it, such as struct fields: 1.", "next_cursor"},
+	} {
+		got := parametersOmittedWarning("Error", tt.hits, []bool{true, true}[:len(tt.hits)], false, false)
+		if !strings.Contains(got, tt.want) || strings.Contains(got, tt.not) {
+			t.Errorf("message = %q, want %q and not %q", got, tt.want, tt.not)
+		}
+	}
+	if got := parametersOmittedWarning("Error", []opengrok.Hit{member}, []bool{false}, false, false); got != "" {
+		t.Errorf("message = %q, want none", got)
+	}
+}
+
 func TestSymbolMatcher(t *testing.T) {
 	for _, tt := range []struct {
 		query, name string
@@ -199,7 +242,7 @@ func TestLargeSymbolListAdvice(t *testing.T) {
 		return "", output.NextCursor
 	}
 	first, next := message(ListSymbolsInput{Kind: "func", PageSize: 20})
-	for _, want := range []string{"136 files", "at least 7 calls at page_size 20", "page_size 100", "as few as 2", "set path_prefix"} {
+	for _, want := range []string{"136 files", "at least 7 calls at page_size 20", "page_size 100", "as few as 2", "file_type", "set path_prefix"} {
 		if !strings.Contains(first, want) {
 			t.Errorf("message = %q, want %q", first, want)
 		}
@@ -210,7 +253,7 @@ func TestLargeSymbolListAdvice(t *testing.T) {
 	if later, _ := message(ListSymbolsInput{Kind: "func", Cursor: next}); later != "" {
 		t.Errorf("second page = %q, want no warning", later)
 	}
-	if largest, _ := message(ListSymbolsInput{PageSize: 100, PathPrefix: "src"}); strings.Contains(largest, "as few as") || !strings.Contains(largest, "narrower path_prefix") {
+	if largest, _ := message(ListSymbolsInput{PageSize: 100, PathPrefix: "src", FileType: "golang"}); strings.Contains(largest, "as few as") || strings.Contains(largest, "file_type") || !strings.Contains(largest, "narrower path_prefix") {
 		t.Errorf("message at the largest page = %q", largest)
 	}
 }
