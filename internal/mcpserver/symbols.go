@@ -57,7 +57,7 @@ func (s *Service) ListSymbols(ctx context.Context, input ListSymbolsInput) (List
 			Projects:   projects,
 			Query:      query,
 			Mode:       string(opengrok.ModeDefinition),
-			PathPrefix: input.PathPrefix,
+			PathPrefix: exactPath(input.PathPrefix),
 			FileType:   input.FileType,
 		}
 		if err := state.Validate(expected); err != nil {
@@ -72,7 +72,7 @@ func (s *Service) ListSymbols(ctx context.Context, input ListSymbolsInput) (List
 		Projects:   projects,
 		Query:      query,
 		Mode:       opengrok.ModeDefinition,
-		PathPrefix: input.PathPrefix,
+		PathPrefix: exactPath(input.PathPrefix),
 		FileType:   input.FileType,
 		Limit:      pageSize,
 		Offset:     offset,
@@ -150,7 +150,7 @@ func (s *Service) ListSymbols(ctx context.Context, input ListSymbolsInput) (List
 		Mode:       string(opengrok.ModeDefinition),
 		Offset:     offset + pageSize,
 		PageSize:   pageSize,
-		PathPrefix: input.PathPrefix,
+		PathPrefix: exactPath(input.PathPrefix),
 		FileType:   input.FileType,
 	}
 	if len(remaining) > 0 {

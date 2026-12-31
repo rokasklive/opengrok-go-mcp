@@ -26,7 +26,7 @@ The agent sees the default and maximum `page_size` before the first call.
 
 ## Constitution alignment
 
-- **MCP contract**: adds `other_files`, and `project` in `find`. **Breaking**: compact search results
+- **MCP contract**: adds `other_files`, `COMMITS_SPAN_PAGES`, and `project` in `find`. **Breaking**: compact search results
   lose the fields that repeat the location, and commit searches return one result per commit.
   `response_mode=full` keeps all fields.
 - **Resource bounds**: commits in search results are cut at 2000 characters with a warning. No new
@@ -38,7 +38,8 @@ The agent sees the default and maximum `page_size` before the first call.
 
 - **FR-001** Hits without a line whose text is a commit are grouped by project and commit, in
   `mode=history` and with `hist:`. The first file is `file_path`, the others are `other_files`.
-- **FR-002** Paging still follows files, so that every match is reachable. A commit can be on several pages.
+- **FR-002** Paging still follows files, so that every match is reachable. A commit can be on several pages, which
+  `COMMITS_SPAN_PAGES` says.
 - **FR-003** The addresses of authors are removed from commits only, never from source lines.
 - **FR-004** `response_mode=compact` keeps the path, line, kind, snippet, source and `citation.url` of a hit.
   `project` is left out only if all hits have the project at the top level. Hits with uncertain
@@ -47,3 +48,5 @@ The agent sees the default and maximum `page_size` before the first call.
   accepted and required fields of each operation.
 - **FR-006** The token benchmark fails if the compact tool definitions exceed 21,500 bytes.
 - **FR-007** `page_size` states the default and maximum that the server uses.
+- **FR-008** A `path_prefix` without Lucene syntax matches whole names only, so `cursor.go` leaves out
+  `cursor_test.go`.

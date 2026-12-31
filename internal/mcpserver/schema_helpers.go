@@ -33,6 +33,7 @@ func configuredSchema[T any](cfg config.Config) (*jsonschema.Schema, error) {
 		"{page_size}", limits(s.pageSize(0)),
 		"{file_page_size}", limits(filePageSize),
 		"{response_mode}", "default "+mode,
+		"{include_links}", fmt.Sprintf("default %t", s.includeLinks(nil)),
 	)
 	for _, prop := range schema.Properties {
 		prop.Description = fill.Replace(prop.Description)

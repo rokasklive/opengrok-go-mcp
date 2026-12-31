@@ -437,11 +437,11 @@ func TestApplyPathExclude(t *testing.T) {
 
 func TestPathExcludeReachesOpenGrokInEveryMode(t *testing.T) {
 	for _, tt := range []struct{ mode, query, path string }{
-		{"full_text", `foo -path:*test* -path:(+"internal/x" -"internal/x.")`, "src/"},
-		{"path", `+(foo) +(src/) -*test* -(+"internal/x" -"internal/x.")`, "src/"},
-		{"definition", "foo", `src/ -*test* -(+"internal/x" -"internal/x.")`},
-		{"reference", "foo", `src/ -*test* -(+"internal/x" -"internal/x.")`},
-		{"history", "foo", `src/ -*test* -(+"internal/x" -"internal/x.")`},
+		{"full_text", `foo -path:*test* -path:(+"internal/x" -"internal/x.")`, `"src/"`},
+		{"path", `+(foo) +("src/") -*test* -(+"internal/x" -"internal/x.")`, `"src/"`},
+		{"definition", "foo", `"src/" -*test* -(+"internal/x" -"internal/x.")`},
+		{"reference", "foo", `"src/" -*test* -(+"internal/x" -"internal/x.")`},
+		{"history", "foo", `"src/" -*test* -(+"internal/x" -"internal/x.")`},
 	} {
 		backend := &fakeBackend{searchResult: opengrok.SearchResult{TotalHits: 100, Hits: []opengrok.Hit{{Project: "platform", FilePath: "a.go", LineNumber: 1}}}}
 		service := NewService(testConfig(), backend)
@@ -535,10 +535,10 @@ func (b legacyBackend) Search(ctx context.Context, req opengrok.SearchRequest) (
 
 func TestPathExcludeWorksWithoutLeadingWildcards(t *testing.T) {
 	for _, tt := range []struct{ mode, exclude, query, path string }{
-		{"full_text", "test", "foo -path:/.*test.*/", "src/"},
-		{"full_text", "_a-b?.go", `foo -path:(+/.*_a\-b./ +". go" -". go.")`, "src/"},
-		{"path", "test", `/.*/ +(foo) +(src\/) -/.*test.*/ -//`, "src/"},
-		{"reference", "test vendor/", "foo", `/.*/ src\/ -/.*test.*/ -((+"vendor" -"vendor.") OR "vendor vendor"~99) -//`},
+		{"full_text", "test", "foo -path:/.*test.*/", `"src/"`},
+		{"full_text", "_a-b?.go", `foo -path:(+/.*_a\-b./ +". go" -". go.")`, `"src/"`},
+		{"path", "test", `/.*/ +(foo) +("src\/") -/.*test.*/ -//`, `"src/"`},
+		{"reference", "test vendor/", "foo", `/.*/ "src\/" -/.*test.*/ -((+"vendor" -"vendor.") OR "vendor vendor"~99) -//`},
 	} {
 		backend := &fakeBackend{searchResult: opengrok.SearchResult{TotalHits: 100, Hits: []opengrok.Hit{{Project: "platform", FilePath: "a.go", LineNumber: 1}}}}
 		service := NewService(testConfig(), legacyBackend{backend})
@@ -701,6 +701,23 @@ func TestLimitPath(t *testing.T) {
 	} {
 		if got := limitPath(test.query, test.prefix); got != test.want {
 			t.Errorf("limitPath(%q, %q) = %q, want %q", test.query, test.prefix, got, test.want)
+		}
+	}
+}
+
+func TestExactPath(t *testing.T) {
+	for prefix, want := range map[string]string{
+		"internal/cursor/cursor.go": `"internal/cursor/cursor.go"`,
+		"/src/":                     `"/src/"`,
+		"./src":                     `"src"`,
+		".github":                   `".github"`,
+		"src/*":                     "src/*",
+		`"src/api"`:                 `"src/api"`,
+		"src OR lib":                "src OR lib",
+		" ":                         "",
+	} {
+		if got := exactPath(prefix); got != want {
+			t.Errorf("exactPath(%q) = %q, want %q", prefix, got, want)
 		}
 	}
 }

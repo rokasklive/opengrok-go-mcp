@@ -55,8 +55,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Fixed
 
 - **Breaking:** a commit search returns one result per commit instead of one per file. The new
-  `other_files` has the rest of its files. Commits are cut at 2000 characters, with
+  `other_files` has the rest of its files on that page, and `COMMITS_SPAN_PAGES` says when a commit
+  can be on other pages too. Commits are cut at 2000 characters, with
   `COMMIT_MESSAGES_SHORTENED` (#117).
+- `path_prefix` with a file name, such as `cursor.go`, no longer also returns `cursor_test.go`, and a
+  leading slash is accepted. A cursor from an earlier version for a search with `path_prefix` returns
+  `INVALID_CURSOR`. Repeat the search without it.
 - Commit searches no longer return the email addresses of authors (#133).
 - Definition searches and symbol lists leave out lines that only have the symbol as the name or
   type of a parameter, or are fields of it, with the new warning `PARAMETERS_OMITTED`, and give methods their real

@@ -118,6 +118,30 @@ func TestCommitSearchGroupsFilesByCommit(t *testing.T) {
 	}
 }
 
+func TestCommitSearchSaysThatCommitsSpanPages(t *testing.T) {
+	backend := &fakeBackend{searchResult: opengrok.SearchResult{TotalHits: 1, Hits: []opengrok.Hit{
+		{Project: "platform", FilePath: "a.go", Snippet: strPtr(fixCommit)}, {Project: "platform", FilePath: "b.go", Snippet: strPtr(fixCommit)},
+	}}}
+	service := NewService(testConfig(), backend)
+	for _, input := range []SearchCodeInput{{Query: "cursor", Mode: "history", PageSize: 1}, {Query: "hist:cursor", PageSize: 1}} {
+		first, err := service.SearchCode(context.Background(), input)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := warningCodes(first.WarningFields); !slices.Equal(got, []string{warnPageSizeTruncated, warnCommitsSpanPages}) {
+			t.Errorf("first page: warnings = %v", got)
+		}
+		input.Cursor = first.NextCursor
+		last, err := service.SearchCode(context.Background(), input)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := warningCodes(last.WarningFields); last.HasMore || !slices.Equal(got, []string{warnCommitsSpanPages}) {
+			t.Errorf("last page: warnings = %v", got)
+		}
+	}
+}
+
 func TestCommitSearchShortensLongMessages(t *testing.T) {
 	text := fixCommit + strings.Repeat(" word", maxCommitSnippetLength)
 	backend := &fakeBackend{searchResult: opengrok.SearchResult{TotalHits: 1, Hits: []opengrok.Hit{{Project: "platform", FilePath: "a.go", Snippet: &text}}}}

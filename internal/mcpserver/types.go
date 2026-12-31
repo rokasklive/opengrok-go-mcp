@@ -7,7 +7,7 @@ import "encoding/json"
 type SearchCodeInput struct {
 	Project          string   `json:"project,omitempty" jsonschema:"OpenGrok project; omit unless the user explicitly names one"`
 	Projects         []string `json:"projects,omitempty" jsonschema:"several OpenGrok projects; omit unless the user explicitly names them"`
-	Query            string   `json:"query" jsonschema:"REQUIRED. Several words, or text copied from code such as fmt.Errorf(, match as an exact phrase unless tokenized=true. In full_text mode, Lucene fields such as -path:legacy or defs:ClassName work."`
+	Query            string   `json:"query" jsonschema:"REQUIRED. Several words, or text copied from code such as fmt.Errorf(, match as an exact phrase unless tokenized=true. In full_text mode, Lucene fields such as -path:legacy or defs:ClassName work. Case only matters in mode=definition and reference."`
 	Mode             string   `json:"mode,omitempty" jsonschema:"full_text (default), path (file names), history (commit messages), definition, or reference"`
 	PathPrefix       string   `json:"path_prefix,omitempty" jsonschema:"only results under this path: whole directory or file names, such as \"src/\" or \"api/client_test.go\", not part of a name"`
 	FileType         string   `json:"file_type,omitempty" jsonschema:"OpenGrok analyzer name, NOT a file extension: golang not go, csharp not cs; a wrong value matches nothing"`
@@ -15,7 +15,7 @@ type SearchCodeInput struct {
 	PathExclude      string   `json:"path_exclude,omitempty" jsonschema:"paths to leave OUT, separated by spaces. A plain word drops paths with a name that contains it (test drops query_test.go); with a slash or dot, whole names must match (internal/mcpserver, server.go, .go). * and ? are wildcards within a name (*_test.go), {a,b} lists alternatives (*.{js,ts}), /regex/ matches one name. A name with a wildcard can match anywhere in the path: mock*.go also drops Go files in mocks/. A leading ! is an error."`
 	PageSize         int      `json:"page_size,omitempty" jsonschema:"maximum results per page; {page_size}. Follow next_cursor for the rest, until it is null"`
 	Cursor           *string  `json:"cursor,omitempty" jsonschema:"next_cursor from the previous response; repeat the other arguments"`
-	IncludeLinks     *bool    `json:"include_links,omitempty" jsonschema:"whether to return display_url and raw_url"`
+	IncludeLinks     *bool    `json:"include_links,omitempty" jsonschema:"whether to return display_url and raw_url; {include_links}"`
 	IncludeSnippets  *bool    `json:"include_snippets,omitempty" jsonschema:"false leaves out the snippets"`
 	MaxHitsPerFile   int      `json:"max_hits_per_file,omitempty" jsonschema:"maximum results per file; 0 means no limit"`
 	Sort             string   `json:"sort,omitempty" jsonschema:"relevance (default), path, or date (file time on the server, newest first)"`
@@ -31,7 +31,7 @@ type SymbolSearchInput struct {
 	Symbol           string   `json:"symbol" jsonschema:"REQUIRED. Symbol name, case-sensitive, without quotes, such as PaymentProcessor or New*"`
 	PageSize         int      `json:"page_size,omitempty" jsonschema:"maximum results per page; {page_size}. Follow next_cursor for the rest, until it is null"`
 	Cursor           *string  `json:"cursor,omitempty" jsonschema:"next_cursor from the previous response; repeat the other arguments"`
-	IncludeLinks     *bool    `json:"include_links,omitempty" jsonschema:"whether to return display_url and raw_url"`
+	IncludeLinks     *bool    `json:"include_links,omitempty" jsonschema:"whether to return display_url and raw_url; {include_links}"`
 	IncludeSnippets  *bool    `json:"include_snippets,omitempty" jsonschema:"false leaves out the snippets"`
 	MaxHitsPerFile   int      `json:"max_hits_per_file,omitempty" jsonschema:"maximum results per file; 0 means no limit"`
 	Sort             string   `json:"sort,omitempty" jsonschema:"relevance (default), path, or date (file time on the server, newest first)"`
@@ -167,7 +167,7 @@ type FileContextInput struct {
 	Before             int     `json:"before,omitempty" jsonschema:"lines before line_number; 0 uses the default of context_budget"`
 	After              int     `json:"after,omitempty" jsonschema:"lines after line_number; 0 uses the default of context_budget"`
 	IncludeAnnotations bool    `json:"include_annotations,omitempty" jsonschema:"true adds blame: the commit that last changed each returned line; can take seconds"`
-	IncludeLinks       *bool   `json:"include_links,omitempty" jsonschema:"whether to return display_url and raw_url"`
+	IncludeLinks       *bool   `json:"include_links,omitempty" jsonschema:"whether to return display_url and raw_url; {include_links}"`
 	Cursor             *string `json:"cursor,omitempty" jsonschema:"next_cursor from the previous response; repeat the other arguments"`
 	ContextBudget      string  `json:"context_budget,omitempty" jsonschema:"size of file context: minimal, default, or maximal"`
 }
@@ -178,7 +178,7 @@ type ReadFileInput struct {
 	FilePath           string  `json:"file_path" jsonschema:"REQUIRED. Project-relative path, such as the file_path of a search result"`
 	Cursor             *string `json:"cursor,omitempty" jsonschema:"next_cursor from the previous response; repeat the other arguments"`
 	IncludeAnnotations bool    `json:"include_annotations,omitempty" jsonschema:"true adds blame: the commit that last changed each returned line; can take seconds"`
-	IncludeLinks       *bool   `json:"include_links,omitempty" jsonschema:"whether to return display_url and raw_url"`
+	IncludeLinks       *bool   `json:"include_links,omitempty" jsonschema:"whether to return display_url and raw_url; {include_links}"`
 	ContextBudget      string  `json:"context_budget,omitempty" jsonschema:"size of file context: minimal, default, or maximal"`
 }
 
@@ -190,7 +190,7 @@ type ReadContextInput struct {
 	Before             int    `json:"before,omitempty" jsonschema:"lines before line_number; 0 uses the default of context_budget"`
 	After              int    `json:"after,omitempty" jsonschema:"lines after line_number; 0 uses the default of context_budget"`
 	IncludeAnnotations bool   `json:"include_annotations,omitempty" jsonschema:"true adds blame: the commit that last changed each returned line; can take seconds"`
-	IncludeLinks       *bool  `json:"include_links,omitempty" jsonschema:"whether to return display_url and raw_url"`
+	IncludeLinks       *bool  `json:"include_links,omitempty" jsonschema:"whether to return display_url and raw_url; {include_links}"`
 	ContextBudget      string `json:"context_budget,omitempty" jsonschema:"size of file context: minimal, default, or maximal"`
 }
 
@@ -232,7 +232,7 @@ type ListSymbolsInput struct {
 	Symbol          string   `json:"symbol,omitempty" jsonschema:"Symbol name, case-sensitive, or a wildcard such as New*; omit to list all"`
 	FileType        string   `json:"file_type,omitempty" jsonschema:"OpenGrok analyzer name, NOT a file extension: golang not go, csharp not cs; a wrong value matches nothing"`
 	PageSize        int      `json:"page_size,omitempty" jsonschema:"maximum results per page; {page_size}. Follow next_cursor for the rest, until it is null"`
-	IncludeLinks    *bool    `json:"include_links,omitempty" jsonschema:"whether to return display_url and raw_url"`
+	IncludeLinks    *bool    `json:"include_links,omitempty" jsonschema:"whether to return display_url and raw_url; {include_links}"`
 	IncludeSnippets *bool    `json:"include_snippets,omitempty" jsonschema:"false leaves out the snippets"`
 	Cursor          *string  `json:"cursor,omitempty" jsonschema:"next_cursor from the previous response; repeat the other arguments"`
 }
@@ -263,7 +263,7 @@ type ListFilesInput struct {
 	Kind         *string `json:"kind,omitempty" jsonschema:"file, directory, or both (default)"`
 	PageSize     int     `json:"page_size,omitempty" jsonschema:"maximum entries per page; {file_page_size}. Follow next_cursor for the rest"`
 	Cursor       *string `json:"cursor,omitempty" jsonschema:"next_cursor from the previous response; repeat the other arguments"`
-	IncludeLinks *bool   `json:"include_links,omitempty" jsonschema:"whether to return display_url and raw_url"`
+	IncludeLinks *bool   `json:"include_links,omitempty" jsonschema:"whether to return display_url and raw_url; {include_links}"`
 }
 
 type FileItem struct {
@@ -319,7 +319,7 @@ type ImplementationSearchInput struct {
 	Symbol           string   `json:"symbol" jsonschema:"REQUIRED. Symbol name, case-sensitive, without quotes, such as PaymentProcessor or New*"`
 	PageSize         int      `json:"page_size,omitempty" jsonschema:"maximum results per page; {page_size}. Follow next_cursor for the rest, until it is null"`
 	Cursor           *string  `json:"cursor,omitempty" jsonschema:"next_cursor from the previous response; repeat the other arguments"`
-	IncludeLinks     *bool    `json:"include_links,omitempty" jsonschema:"whether to return display_url and raw_url"`
+	IncludeLinks     *bool    `json:"include_links,omitempty" jsonschema:"whether to return display_url and raw_url; {include_links}"`
 	ExpandContext    *bool    `json:"expand_context,omitempty" jsonschema:"true includes lines of file context around each match"`
 	MaxHitsPerFile   int      `json:"max_hits_per_file,omitempty" jsonschema:"maximum results per file; 0 means no limit"`
 	Sort             string   `json:"sort,omitempty" jsonschema:"relevance (default), path, or date (file time on the server, newest first)"`
@@ -333,7 +333,7 @@ type CrossProjectReferencesInput struct {
 	Projects         []string `json:"projects,omitempty" jsonschema:"several OpenGrok projects; omit unless the user explicitly names them"`
 	PageSize         int      `json:"page_size,omitempty" jsonschema:"maximum results per page; {page_size}. Follow next_cursor for the rest, until it is null"`
 	Cursor           *string  `json:"cursor,omitempty" jsonschema:"next_cursor from the previous response; repeat the other arguments"`
-	IncludeLinks     *bool    `json:"include_links,omitempty" jsonschema:"whether to return display_url and raw_url"`
+	IncludeLinks     *bool    `json:"include_links,omitempty" jsonschema:"whether to return display_url and raw_url; {include_links}"`
 	ExpandContext    *bool    `json:"expand_context,omitempty" jsonschema:"true includes lines of file context around each match"`
 	MaxHitsPerFile   int      `json:"max_hits_per_file,omitempty" jsonschema:"maximum results per file; 0 means no limit"`
 	Sort             string   `json:"sort,omitempty" jsonschema:"relevance (default), path, or date (file time on the server, newest first)"`
@@ -429,7 +429,7 @@ type CompactMemoryInput struct {
 type SearchAndReadInput struct {
 	Project          string   `json:"project,omitempty" jsonschema:"OpenGrok project; omit unless the user explicitly names one"`
 	Projects         []string `json:"projects,omitempty" jsonschema:"several OpenGrok projects; omit unless the user explicitly names them"`
-	Query            string   `json:"query" jsonschema:"REQUIRED. Several words, or text copied from code such as fmt.Errorf(, match as an exact phrase unless tokenized=true. In full_text mode, Lucene fields such as -path:legacy or defs:ClassName work."`
+	Query            string   `json:"query" jsonschema:"REQUIRED. Several words, or text copied from code such as fmt.Errorf(, match as an exact phrase unless tokenized=true. In full_text mode, Lucene fields such as -path:legacy or defs:ClassName work. Case only matters in mode=definition and reference."`
 	Mode             string   `json:"mode,omitempty" jsonschema:"full_text (default), path (file names), history (commit messages), definition, or reference"`
 	PathPrefix       string   `json:"path_prefix,omitempty" jsonschema:"only results under this path: whole directory or file names, such as \"src/\" or \"api/client_test.go\", not part of a name"`
 	FileType         string   `json:"file_type,omitempty" jsonschema:"OpenGrok analyzer name, NOT a file extension: golang not go, csharp not cs; a wrong value matches nothing"`
@@ -438,7 +438,7 @@ type SearchAndReadInput struct {
 	MaxResults       int      `json:"max_results,omitempty" jsonschema:"maximum matches per call, up to page_size (the default)"`
 	LinesBefore      int      `json:"lines_before,omitempty" jsonschema:"lines of context before each match; 0 uses the default of context_budget"`
 	LinesAfter       int      `json:"lines_after,omitempty" jsonschema:"lines of context after each match; 0 uses the default of context_budget"`
-	IncludeLinks     *bool    `json:"include_links,omitempty" jsonschema:"whether to return display_url and raw_url"`
+	IncludeLinks     *bool    `json:"include_links,omitempty" jsonschema:"whether to return display_url and raw_url; {include_links}"`
 	IncludeSnippets  *bool    `json:"include_snippets,omitempty" jsonschema:"false leaves out the snippets"`
 	ResponseMode     string   `json:"response_mode,omitempty" jsonschema:"full, or compact, which leaves out fields that repeat the location, and file context that you did not ask for; {response_mode}"`
 	ContextBudget    string   `json:"context_budget,omitempty" jsonschema:"size of file context: minimal, default, or maximal"`
@@ -488,7 +488,7 @@ type FindSymbolAndReferencesInput struct {
 	Symbol           string   `json:"symbol" jsonschema:"REQUIRED. Symbol name, case-sensitive, without quotes, such as PaymentProcessor or New*"`
 	PageSize         int      `json:"page_size,omitempty" jsonschema:"maximum results per page; {page_size}. Follow next_cursor for the rest, until it is null"`
 	Cursor           *string  `json:"cursor,omitempty" jsonschema:"next_cursor from the previous response; repeat the other arguments"`
-	IncludeLinks     *bool    `json:"include_links,omitempty" jsonschema:"whether to return display_url and raw_url"`
+	IncludeLinks     *bool    `json:"include_links,omitempty" jsonschema:"whether to return display_url and raw_url; {include_links}"`
 	IncludeSnippets  *bool    `json:"include_snippets,omitempty" jsonschema:"false leaves out the snippets"`
 	ResponseMode     string   `json:"response_mode,omitempty" jsonschema:"full, or compact, which leaves out fields that repeat the location, and file context that you did not ask for; {response_mode}"`
 	ContextBudget    string   `json:"context_budget,omitempty" jsonschema:"size of file context: minimal, default, or maximal"`

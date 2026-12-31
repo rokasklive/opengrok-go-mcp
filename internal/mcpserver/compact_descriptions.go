@@ -84,7 +84,7 @@ func compactSymbolsDescription(cfg config.Config) string {
 		compactDefaultProjectSlot(cfg),
 		compactEconomyHint,
 		`symbol is a bare name without defs: or refs:. Example: PaymentProcessor. Wildcards work: New*`,
-		`Cite as [path:line](citation.url)`,
+		`Cite as [path:line](citation.url); operation=list has display_url instead, with include_links=true`,
 		compactCapabilitiesSlot(),
 	)
 }

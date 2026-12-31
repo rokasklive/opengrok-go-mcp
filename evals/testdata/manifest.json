@@ -21,7 +21,7 @@
     { "path": "/api/v1/search", "match": { "def": "Engine" }, "fixture": "opengrok/search_def_engine.json" },
     { "path": "/api/v1/search", "match": { "def": "PaymentProcessor" }, "fixture": "opengrok/search_def_paymentprocessor.json" },
     { "path": "/api/v1/search", "match": { "def": "Error" }, "fixture": "opengrok/search_def_error.json" },
-    { "path": "/api/v1/search", "match": { "def": "*", "path": "src/query.go" }, "fixture": "opengrok/search_def_all_query.json" },
+    { "path": "/api/v1/search", "match": { "def": "*", "path": "\"src/query.go\"" }, "fixture": "opengrok/search_def_all_query.json" },
     { "path": "/api/v1/search", "match": { "def": "*", "path": "src/" }, "fixture": "opengrok/search_def_all_src.json" },
     { "path": "/api/v1/search", "match": { "symbol": "Engine" }, "fixture": "opengrok/search_refs_engine.json" },
     { "path": "/api/v1/search", "match": { "symbol": "Error" }, "fixture": "opengrok/search_refs_error.json" },
