@@ -233,7 +233,7 @@ func fewFilesWarning(references SearchOutput, pathExclude string) string {
 		files[fileKey{project: r.Project, filePath: r.FilePath}] = true
 	}
 	const linesPerFile = 5
-	if !references.HasMore || len(references.Results) < linesPerFile*len(files) || references.TotalHits <= len(files) {
+	if !references.HasMore || len(files) == 0 || len(references.Results) < linesPerFile*len(files) || references.TotalHits <= len(files) {
 		return ""
 	}
 	message := fmt.Sprintf("The references on this page are in only %d of %d files. To list the files that use the symbol, search for its references with max_hits_per_file 1.", len(files), references.TotalHits)

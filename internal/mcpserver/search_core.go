@@ -266,7 +266,7 @@ func (s *Service) search(ctx context.Context, req searchRequest) (SearchOutput, 
 		warnings.add(warnAutoQuotedQuery, msg)
 	}
 	if isHistory {
-		if !commitsChecked && isMultiWord(query) {
+		if !commitsChecked && (isMultiWord(query) || strings.ContainsAny(query, "@&|")) {
 			warnings.add(warnLooseWordSearch, "OpenGrok applies the query to the whole history of a file, so a commit may have only some of the words, and NOT or -word leaves out every commit of a file. For commits that have all words, search for the words alone, without other syntax, and set tokenized:true.")
 		}
 	} else if req.loose {

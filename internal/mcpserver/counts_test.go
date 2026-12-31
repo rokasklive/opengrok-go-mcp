@@ -31,6 +31,9 @@ func TestCommitsWithoutAllWords(t *testing.T) {
 		"The fix to cursor": {false, true, true},
 		"fix read-file":     {true, false, true},
 		"fix #57":           {true, false, true},
+		"fix,cursor":        {false, true, true},
+		"add max_cursors":   {true, true, false}, // some versions split it
+		"add max_cursor":    {true, true, true},
 		"fix.":              nil,
 		"fix the":           nil,
 		"fix":               nil,
@@ -47,6 +50,51 @@ func TestCommitsWithoutAllWords(t *testing.T) {
 	}
 }
 
+func TestCommitWordsAreInTheResult(t *testing.T) {
+	const text = "a95706f Wed Apr 22 17:24:39 UTC 2026 Ada <ada@cursor.example> fix paging"
+	hits := []opengrok.Hit{{Snippet: strPtr(text)}}
+	for query, want := range map[string]bool{"fix cursor": true, "ada paging": false, "fix 2026": false} {
+		if got, _ := commitsWithoutAllWords(query, hits); !slices.Equal(got, []bool{want}) {
+			t.Errorf("%s: omitted = %v, want %t", query, got, want)
+		}
+	}
+}
+
+// Counts what is left as the next pages return it, by walking through them.
+func TestRemainingCommitsAreThoseOfTheNextPages(t *testing.T) {
+	for _, files := range []string{"XYZ X", "XYZ XY X", "XY XY XY", "XXYZ YZXW WX", "X X X", "ABCDE EDCBA"} {
+		for _, pageSize := range []int{1, 2, 3} {
+			var hits []opengrok.Hit
+			for f, commits := range strings.Fields(files) {
+				for _, c := range commits {
+					hits = append(hits, opengrok.Hit{Project: "platform", FilePath: fmt.Sprintf("f%d.go", f), Snippet: strPtr("fix " + string(c))})
+				}
+			}
+			service := NewService(testConfig(), &fakeBackend{searchResult: opengrok.SearchResult{TotalHits: 1, Hits: hits}})
+			input := SearchCodeInput{Query: "fix", Mode: "history", PageSize: pageSize}
+			var left, returned []int
+			total := 0
+			for {
+				out, err := service.SearchCode(context.Background(), input)
+				if err != nil {
+					t.Fatal(err)
+				}
+				total += len(out.Results)
+				left, returned = append(left, out.RemainingInFiles), append(returned, total)
+				if out.NextCursor == nil {
+					break
+				}
+				input.Cursor = out.NextCursor
+			}
+			for i := range left {
+				if left[i] != total-returned[i] {
+					t.Errorf("%s, page size %d: page %d says %d left, but %d follow", files, pageSize, i+1, left[i], total-returned[i])
+				}
+			}
+		}
+	}
+}
+
 func TestCommitSearchSaysWhenWordsAreNotChecked(t *testing.T) {
 	yes := true
 	for _, tt := range []struct {
@@ -54,6 +102,7 @@ func TestCommitSearchSaysWhenWordsAreNotChecked(t *testing.T) {
 		tokenized *bool
 		loose     bool
 	}{
+		{"fix@cursor", &yes, true}, {"fix~", nil, false},
 		{`fix "next cursor"`, &yes, true}, {"fix -cursor", nil, true}, {"fix OR cursor", nil, true},
 		{"+fix cursor", nil, false}, {"fix cursor", &yes, false}, {"fix cursor", nil, false}, {"fix*", nil, false},
 	} {
@@ -201,7 +250,7 @@ func TestFewFilesWarning(t *testing.T) {
 	if got := fewFilesWarning(page(20, 2, 15, true), "test"); got == "" || strings.Contains(got, "path_exclude") {
 		t.Errorf("warning = %q, want no advice that was followed", got)
 	}
-	for _, out := range []SearchOutput{page(20, 5, 15, true), page(20, 2, 2, true), page(20, 2, 15, false), {}} {
+	for _, out := range []SearchOutput{page(20, 5, 15, true), page(20, 2, 2, true), page(20, 2, 15, false), page(0, 1, 15, true), {}} {
 		if got := fewFilesWarning(out, ""); got != "" {
 			t.Errorf("warning = %q, want none", got)
 		}

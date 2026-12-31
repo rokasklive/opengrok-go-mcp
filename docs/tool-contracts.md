@@ -295,7 +295,7 @@ commits are cut at 2000 characters with `COMMIT_MESSAGES_SHORTENED`. Addresses i
 For several words, with `tokenized=true` or joined by `AND`, OpenGrok returns each commit with one of them if the history of the file has
 them all. The server leaves out commits that do not have all words, with `COMMITS_WITHOUT_ALL_WORDS`. `total_hits`
 counts files before this, and a page can be empty while `next_cursor` is set. Common words that OpenGrok ignores, such as `the` and
-`for`, do not count. Queries with other syntax, such as `OR`, `-word` or a phrase next to a word, are not checked, and
+`for`, do not count, nor do words that are only in a removed address. Queries with other syntax, such as `OR`, `-word` or a phrase next to a word, are not checked, and
 `LOOSE_WORD_SEARCH` says so.
 
 **Diagnostics:** internal search counters are omitted by default. When

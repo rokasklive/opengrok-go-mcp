@@ -37,7 +37,7 @@ The unit is next to `total_hits`, the response says how many results are left in
 
 - **FR-001** A commit is only left out if the query is plain words, wildcards, `+` or `AND`, and the commit lacks one of
   the words. Words that OpenGrok ignores, such as `the`, do not count. Words with punctuation, such as
-  `read-file`, count as their parts. Other syntax is not checked, and a warning says so. Paging reaches every commit with all words that OpenGrok returned.
+  `read-file`, count as their parts. The author and date count, but not an email address, which the result does not show. Other syntax is not checked, and a warning says so. Paging reaches every commit with all words that OpenGrok returned.
 - **FR-008** A warning names the files for which OpenGrok returned about 10 commits, its limit.
 - **FR-002** `find` puts types first and otherwise keeps the order of OpenGrok.
 - **FR-003** `total_hits` keeps its name and meaning. `total_hits_unit` follows it directly.

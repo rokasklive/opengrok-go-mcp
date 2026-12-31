@@ -161,6 +161,11 @@ func isCommit(req searchRequest, snippet *string) bool {
 
 // commitSnippet removes the email addresses of authors and shortens the message.
 func commitSnippet(text string) (string, bool) {
+	return shorten(commitText(text), maxCommitSnippetLength)
+}
+
+// commitText removes the email addresses of authors.
+func commitText(text string) string {
 	head := commitHead.FindString(text)
 	rest := text[len(head):]
 	if bareAuthor.MatchString(rest) {
@@ -169,7 +174,7 @@ func commitSnippet(text string) (string, bool) {
 		rest = authorAddress.ReplaceAllString(rest, "$1")
 	}
 	rest = inlineTrailer.ReplaceAllString(withoutEmails(rest), "$1")
-	return shorten(strings.TrimSpace(head+rest), maxCommitSnippetLength)
+	return strings.TrimSpace(head + rest)
 }
 
 // linkCommit makes the links of a commit in a search show its file as the commit left
@@ -190,7 +195,7 @@ func linkCommit(result *Result) {
 }
 
 var (
-	historyWord = regexp.MustCompile(`^\+?[\p{L}\p{N}_*?#.'][\p{L}\p{N}_*?#.'-]*$`)
+	historyWord = regexp.MustCompile(`^\+?[\p{L}\p{N}_*?#.'][\p{L}\p{N}_*?#.',;=-]*$`)
 	notInQuery  = regexp.MustCompile(`[^\p{L}\p{N}_*?]+`)
 	notInName   = regexp.MustCompile(`[^\p{L}\p{N}_]+`)
 	notInWord   = regexp.MustCompile(`[^\p{L}\p{N}]+`)
@@ -228,14 +233,23 @@ func commitsWithoutAllWords(query string, hits []opengrok.Hit) (omitted []bool, 
 		if hit.Snippet == nil || hit.LineNumber > 0 {
 			continue
 		}
-		// Whether max_hits is one word or two depends on the OpenGrok version.
-		text := strings.ToLower(*hit.Snippet)
+		// OpenGrok searches the author and date too, but a word that is only in an
+		// address would not be in the result.
+		text := strings.ToLower(commitText(*hit.Snippet))
 		found := append(notInName.Split(text, -1), notInWord.Split(text, -1)...)
-		omitted[i] = slices.ContainsFunc(words, func(word string) bool {
-			return !slices.ContainsFunc(found, func(part string) bool {
+		has := func(word string) bool {
+			return slices.ContainsFunc(found, func(part string) bool {
 				ok, _ := path.Match(word, part)
 				return ok
 			})
+		}
+		omitted[i] = slices.ContainsFunc(words, func(word string) bool {
+			if has(word) {
+				return false
+			}
+			// Whether max_hits is one word or two depends on the OpenGrok version.
+			parts := strings.FieldsFunc(word, func(r rune) bool { return r == '_' })
+			return len(parts) < 2 || slices.ContainsFunc(parts, func(part string) bool { return !has(part) })
 		})
 	}
 	return omitted, true
@@ -300,18 +314,28 @@ func cutPage(hits []opengrok.Hit, lines []int, limit int, req searchRequest) (cu
 	type commit struct{ project, text string }
 	seen := map[commit]bool{}
 	results := 0
+	// A page starts before each limit further results. A commit can be on several.
+	startPage := func(i int) {
+		if results > 0 && results%limit == 0 {
+			if cut == 0 {
+				cut = i
+			}
+			clear(seen)
+		}
+	}
 	for i, line := range lines {
 		hit := hits[line]
-		if hit.LineNumber == 0 && !hit.AttributionUncertain && isCommit(req, hit.Snippet) {
-			key := commit{hit.Project, *hit.Snippet}
-			if seen[key] {
-				continue
-			}
-			seen[key] = true
+		if hit.LineNumber > 0 || hit.AttributionUncertain || !isCommit(req, hit.Snippet) {
+			startPage(i)
+			results++
+			continue
 		}
-		if results == limit {
-			cut = i
+		key := commit{hit.Project, *hit.Snippet}
+		if seen[key] {
+			continue
 		}
+		startPage(i)
+		seen[key] = true
 		results++
 	}
 	if results <= limit {
