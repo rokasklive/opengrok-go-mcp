@@ -140,8 +140,9 @@ func TestPagePictureAndScript(t *testing.T) {
 	}
 
 	pictures := regexp.MustCompile(`<img src="([^"]+)"`).FindAllStringSubmatch(body, -1)
-	if len(pictures) == 0 {
-		t.Fatal("the page has no pictures")
+	// One missing drawing stops the whole film, and an unused one is dead weight.
+	if art, err := pageArt.ReadDir("art"); err != nil || len(pictures) != len(art) {
+		t.Fatalf("the page has %d pictures and the program %d (%v)", len(pictures), len(art), err)
 	}
 	for _, picture := range pictures {
 		resp, _ := send(t, http.MethodGet, link[:strings.LastIndex(link, "/")+1]+picture[1], nil, nil)

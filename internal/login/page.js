@@ -1,55 +1,78 @@
 // SPDX-License-Identifier: Apache-2.0
-// Plays the paper sea as a stop-motion loop: at full speed while the pointer
-// moves, almost stopped while it rests. It reads nothing else on the page.
+// Plays a rough sea as a stop-motion loop of paper pieces: at full speed while
+// the pointer moves, almost stopped while it rests. A piece is only put down,
+// moved, swapped for the next drawing or hidden behind another, never bent. It
+// reads nothing else on the page.
 (() => {
-  const poses = 48, perSecond = 12, idle = .03, turn = 2 * Math.PI, strip = 12;
+  const poses = 96, perSecond = 12, idle = .03, turn = 2 * Math.PI;
   const world = document.getElementById("world"), still = matchMedia("(prefers-reduced-motion: reduce)");
-  // The same small error at every pass, like a sheet put back by hand.
-  const slip = (pose, n) => { const x = Math.sin(pose * 127.1 + n * 311.7) * 43758.5; return (x - Math.floor(x)) * 2 - 1; };
+  const art = Object.fromEntries([...world.children].map(img => [img.id, img]));
 
-  const sheets = [...world.children].map((img, i) => {
-    const sheet = { el: img, i };
-    if (i) img.decode().then(() => { // all but the sun are water
-      const w = img.naturalWidth, h = img.naturalHeight, room = Math.round(w * .09), el = document.createElement("canvas");
-      el.width = w; el.height = h + room;
-      el.style.cssText = img.style.cssText;
-      el.style.setProperty("--y", img.style.getPropertyValue("--y") - room / w * img.style.getPropertyValue("--w"));
-      Object.assign(sheet, { el, img, w, h, room, ctx: el.getContext("2d") });
-      draw(sheet);
-      img.replaceWith(el);
-    }).catch(() => {}); // the drawing stays as it is
-    return sheet;
+  // The rows of the sea, from the horizon to the viewer: place and depth, the
+  // drawings of its water, and its waves as [drawings, first pose, place]. Far
+  // waves are small and quick, near ones big and slow. Lengths are in --u.
+  const rows = [
+    { y: 7, z: -115, water: "far", size: 20, life: 30, waves: [["break", 0, -50], ["twin", 14, 6], ["break", 30, -22], ["twin", 46, -60], ["break", 58, 14], ["twin", 74, -14]] },
+    { y: 11, z: -80, water: "far", size: 34, life: 38, waves: [["twin", 6, -34], ["break", 26, 0], ["twin", 50, -62], ["break", 66, -18], ["twin", 84, 14]] },
+    { y: 17, z: -48, water: "near", size: 52, life: 48, waves: [["break", 88, -12], ["twin", 20, -52], ["twin", 44, 2], ["break", 66, -58]] },
+    { y: 25, z: -16, water: "near", size: 58, life: 52, waves: [["twin", 0, -58], ["break", 34, -36], ["twin", 64, -6]] },
+    { y: 33, z: 16, water: "near", size: 60, life: 56, waves: [["break", 12, -4], ["twin", 60, -50]] },
+  ];
+  // A wave builds slowly, breaks fast and leaves its foam behind: the share of
+  // its life at which each of its drawings is put down, and how far it has come.
+  const change = [0, .2, .38, .52, .62, .78], way = [0, .24, .5, .7, .86, .95, 1];
+  const at = (list, x) => { const n = Math.min(Math.floor(x), list.length - 2); return list[n] + (list[n + 1] - list[n]) * (x - n); };
+
+  const left = -79, wide = 140, over = 30, tall = 60, dots = 16; // of a row's canvas
+  rows.forEach((row, i) => {
+    const el = document.createElement("canvas");
+    el.width = wide * dots; el.height = tall * dots;
+    el.style.cssText = `--x:${left};--y:${row.y - over};--w:${wide};--z:${row.z}`;
+    Object.assign(row, { i, el, ctx: el.getContext("2d") });
   });
 
-  // Heaves the drawing in upright strips, so that a crest rises and leans over.
-  // Whole turns per loop, so that the end meets the start.
-  const draw = ({ ctx, img, i, w, h, room }) => {
-    if (!ctx) return;
-    const now = turn * pose / poses, high = 22 + 13 * i, long = turn / (620 + 110 * i);
-    const lift = x => high * (.72 * Math.sin(x * long + 2 * now + i * 2.1) + .34 * Math.sin(x * long * 2.3 + 3 * now + i));
-    const lean = x => high * .8 * Math.cos(x * long + 2 * now + i * 2.1);
-    // Whole pixels, so that strips meet without a gap or a seam. The two sides
-    // of the sheet never lean inwards, where they would show.
-    const edge = x => { const at = Math.round(x + lean(x)); return x <= 0 ? Math.min(at, 0) : x >= w ? Math.max(at, w) : at; };
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.clearRect(0, 0, w, h + room);
-    for (let x = 0; x < w; x += strip) {
-      const cut = Math.min(strip, w - x), left = edge(x), wide = edge(x + cut) - left;
-      ctx.setTransform(wide / cut, (lift(x + cut) - lift(x)) / cut, 0, 1, left, room + lift(x));
-      ctx.drawImage(img, x, 0, cut, h, 0, 0, cut, h);
-    }
+  // The same small error at every pass, like a piece put back by hand.
+  const slip = (pose, n) => { const x = Math.sin(pose * 127.1 + n * 311.7) * 43758.5; return (x - Math.floor(x)) * 2 - 1; };
+  // Puts a piece down by the middle of its lower edge.
+  const put = (row, name, x, y, scale, tilt) => {
+    const img = art[name];
+    row.ctx.setTransform(1, 0, 0, 1, (x - left) * dots, (y + over) * dots);
+    row.ctx.rotate(tilt);
+    row.ctx.scale(scale, scale);
+    row.ctx.drawImage(img, -img.naturalWidth / 2, -img.naturalHeight);
   };
 
-  let pose = 0, time = 0, speed = idle, moved = -1e9, last = 0;
+  const draw = (row, pose) => {
+    const { i, ctx, size, life } = row, scale = size * dots / 1090;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, wide * dots, tall * dots);
+    row.waves.forEach(([kind, first, place], n) => {
+      const age = ((pose - first + poses) % poses) / life;
+      if (age >= 1) return;
+      const drawing = change.findLastIndex(c => age >= c), x = place + size * .6 * at(way, age * 6);
+      // Up from behind the water in front, and down behind it again.
+      const under = 3 + size * (.13 + .3 * Math.max(0, 1 - age / .16, (age - .82) / .18));
+      put(row, kind + (drawing + 1), x, under + .15 * slip(pose, n), scale, .05 * Math.sin(age * turn * .8 - 1.2) + .006 * slip(pose, n + 5));
+      // Water thrown up where the crest comes down: fast up, a rest, down.
+      const thrown = (age - .5) / .3;
+      if (thrown < 0 || thrown >= 1) return;
+      const high = 4 * thrown * (1 - thrown);
+      put(row, "splash" + (1 + Math.floor(thrown * 4)), x + size * (.34 + .1 * thrown), 2 + size * (.43 - .22 * high), scale * .8, .25 * thrown - .05);
+    });
+    // The water itself does not travel. It goes round: forward on top of a
+    // swell and back in the trough.
+    const swell = turn * (4 - (i > 1)) * pose / poses - i * 1.3, reach = .5 + .35 * i, img = art[row.water + (1 + (Math.floor(pose / 4) + i) % 3)];
+    ctx.setTransform(1, 0, 0, 1, (reach * Math.sin(swell) + .12 * slip(pose, i) - 78 - left) * dots, (over - reach * .7 * Math.cos(swell)) * dots);
+    ctx.rotate(.006 * Math.sin(swell + 1));
+    ctx.drawImage(img, 0, 0);
+  };
+
+  let pose = 40, time = pose, speed = idle, moved = -1e9, last = 0;
   const show = () => {
     const now = turn * pose / poses, x = Math.sin(now), y = Math.sin(2 * now + 1);
-    world.style.transform = `translate(calc(${-5 * x} * var(--u)), calc(${-1.6 * y} * var(--u))) rotateX(${.7 * y}deg) rotateY(${-1.6 * x}deg)`;
-    for (const sheet of sheets) {
-      const { el, i } = sheet, roll = 2 * now + i * 1.9;
-      el.style.translate = `calc(${i * .38 * Math.cos(roll) + .1 * slip(pose, i)} * var(--u)) calc(${i * .26 * Math.sin(roll) + .1 * slip(pose, i + 9)} * var(--u))`;
-      el.style.rotate = `${i * .14 * Math.sin(roll + 1) + .12 * slip(pose, i + 20)}deg`;
-      draw(sheet);
-    }
+    world.style.transform = `translate(calc(${-3 * x} * var(--u)), calc(${-y} * var(--u))) rotateX(${.5 * y}deg) rotateY(${-x}deg)`;
+    art.sun.style.rotate = `${.25 * slip(pose >> 1, 40)}deg`;
+    for (const row of rows) draw(row, pose);
   };
   const play = now => {
     const past = Math.min(now - last, 100), on = now - moved < 150;
@@ -59,7 +82,11 @@
     if (pose !== Math.floor(time)) { pose = Math.floor(time); show(); }
     if (!still.matches) requestAnimationFrame(play);
   };
-  addEventListener("pointermove", () => { moved = performance.now(); }, { passive: true });
-  still.addEventListener("change", () => { if (!still.matches) requestAnimationFrame(play); });
-  if (!still.matches) requestAnimationFrame(play);
+  Promise.all(Object.values(art).map(img => img.decode())).then(() => {
+    show();
+    world.replaceChildren(art.sun, ...rows.map(row => row.el));
+    addEventListener("pointermove", () => { moved = performance.now(); }, { passive: true });
+    still.addEventListener("change", () => { if (!still.matches) requestAnimationFrame(play); });
+    if (!still.matches) requestAnimationFrame(play);
+  }, () => {}); // without a drawing the sheets stay as they lie
 })();
