@@ -51,9 +51,11 @@ against contract regressions, schema drift, and pagination or cursor mistakes.
 
 ### IV. Secure Local Operation
 
-Secrets MUST be supplied through environment variables and MUST NOT be logged,
-committed, or accepted as command-line flags in new workflows. HTTP transport
-MUST remain loopback-first and documented as unsafe to expose directly without
+Secrets MUST be supplied through environment variables, the login page of the
+server, or the credential store of the system. They MUST NOT be logged,
+committed, written to a file, passed through the MCP client, or accepted as
+command-line flags in new workflows. A login that others will use MUST be
+entered separately and with a warning. HTTP transport MUST remain loopback-first and documented as unsafe to expose directly without
 external authentication and network controls. TLS verification bypasses and raw
 file fallbacks MUST be explicit, opt-in, and documented with risk.
 

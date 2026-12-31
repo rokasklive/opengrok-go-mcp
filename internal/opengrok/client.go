@@ -19,6 +19,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 )
 
@@ -36,14 +37,13 @@ const (
 )
 
 type Client struct {
-	baseURL             string
-	webBaseURL          string
-	defaultProject      string
-	httpClient          *http.Client
-	authorizationHeader string
-	debugLogf           func(string, ...any)
-	retryPolicy         *RetryPolicy
-	breaker             *authBreaker
+	baseURL        string
+	webBaseURL     string
+	defaultProject atomic.Pointer[string]
+	httpClient     *http.Client
+	debugLogf      func(string, ...any)
+	retryPolicy    *RetryPolicy
+	breaker        *authBreaker
 }
 
 type RetryPolicy struct {
@@ -55,7 +55,7 @@ type Option func(*Client)
 
 func WithAuthorizationHeader(value string) Option {
 	return func(c *Client) {
-		c.authorizationHeader = strings.TrimSpace(value)
+		c.SetAuthorizationHeader(value)
 	}
 }
 
@@ -71,7 +71,7 @@ func WithBasicAuthToken(token string) Option {
 
 func WithDefaultProject(project string) Option {
 	return func(c *Client) {
-		c.defaultProject = project
+		c.SetDefaultProject(project)
 	}
 }
 
@@ -80,7 +80,7 @@ func WithDefaultProject(project string) Option {
 // single discovered/derived default project) is known, so this lets the resolved
 // default be applied afterward, keeping client attribution consistent with config.
 func (c *Client) SetDefaultProject(project string) {
-	c.defaultProject = project
+	c.defaultProject.Store(&project)
 }
 
 func WithWebBaseURL(baseURL string) Option {
@@ -118,10 +118,11 @@ func NewClient(baseURL string, httpClient *http.Client, opts ...Option) *Client 
 		baseURL:    strings.TrimRight(baseURL, "/"),
 		httpClient: httpClient,
 	}
+	client.installAuthBreaker()
+	client.SetDefaultProject("")
 	for _, opt := range opts {
 		opt(client)
 	}
-	client.installAuthBreaker()
 
 	return client
 }
@@ -391,7 +392,7 @@ func (c *Client) Search(ctx context.Context, req SearchRequest) (SearchResult, e
 		return SearchResult{Hits: []Hit{}}, fmt.Errorf("search: decode response: %w", err)
 	}
 
-	return response.toResult(req.Projects, c.defaultProject), nil
+	return response.toResult(req.Projects, *c.defaultProject.Load()), nil
 }
 
 // ErrInvalidFilePath reports a file path with a ".." segment. Such a path
@@ -629,8 +630,8 @@ func (c *Client) logAPI(format string, args ...any) {
 }
 
 func (c *Client) addAuth(request *http.Request) {
-	if c.authorizationHeader != "" {
-		request.Header.Set("Authorization", c.authorizationHeader)
+	if header := c.breaker.login.Load().header; header != "" {
+		request.Header.Set("Authorization", header)
 	}
 }
 

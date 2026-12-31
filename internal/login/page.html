@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{if .Done}}Logged in{{else}}Log in to OpenGrok{{end}}</title>
+<style>
+:root { color-scheme: light dark; }
+body { font: 1rem/1.5 system-ui, sans-serif; max-width: 26rem; margin: 10vh auto; padding: 0 1rem; }
+h1 { font-size: 1.5rem; }
+.address { overflow-wrap: anywhere; font-weight: 600; }
+.warning, .error { border-left: 4px solid #b26a00; padding: .25rem .75rem; }
+.error { border-color: #c62828; }
+label { display: block; margin-top: 1rem; }
+input:not([type=checkbox]) { display: block; box-sizing: border-box; width: 100%; font: inherit; padding: .5rem; }
+details { margin-top: 1rem; }
+button { font: inherit; margin-top: 1.5rem; padding: .5rem 1.5rem; }
+</style>
+</head>
+<body>
+<main>
+{{if .Done}}
+<h1>Logged in</h1>
+<p>The OpenGrok MCP server now uses this login for <span class="address">{{.OpenGrok}}</span>.</p>
+{{with .Note}}<p>{{.}}</p>{{end}}
+<p>You can close this page and go back to your chat.</p>
+{{else if .OpenGrok}}
+<h1>Log in to OpenGrok</h1>
+<p>The OpenGrok MCP server (opengrok-go-mcp) needs your login for <span class="address">{{.OpenGrok}}</span>. The AI does not see it.</p>
+{{range .Warnings}}<p class="warning">{{.}}</p>{{end}}
+{{with .Error}}<p class="error" role="alert">{{.}}</p>{{end}}
+{{if .Form}}
+<form method="post">
+<label>User name <input name="username" autocomplete="username" autocapitalize="none" spellcheck="false" autofocus></label>
+<label>Password <input name="password" type="password" autocomplete="current-password"></label>
+<details>
+<summary>Use an API token instead</summary>
+<label>Token <input name="token" type="password" autocomplete="off"></label>
+</details>
+{{if .Ask}}<label><input name="remember" type="checkbox" value="yes"> Remember in the credential store of the computer that runs the MCP server</label>
+{{else if .Never}}<p>This login works until the MCP server stops. It cannot be remembered, because the computer that runs the server has no usable credential store.</p>
+{{else}}<p>The login will be saved in the credential store of this computer.</p>{{end}}
+<button>Log in</button>
+</form>
+{{end}}
+{{else}}
+<h1>This link does not work any more</h1>
+<p>If you have just logged in, you are done and can close this page. Otherwise ask for a new link in your chat.</p>
+{{end}}
+</main>
+</body>
+</html>

@@ -1,0 +1,269 @@
+// SPDX-License-Identifier: Apache-2.0
+
+package login
+
+import (
+	"bytes"
+	"context"
+	"crypto/rand"
+	"crypto/subtle"
+	_ "embed"
+	"encoding/base64"
+	"errors"
+	"html/template"
+	"net"
+	"net/http"
+	"net/url"
+	"path"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+)
+
+const (
+	// LinkLifetime is how long a link works after it was last given out.
+	LinkLifetime = 15 * time.Minute
+	// maxFailures ends a link, because failed logins can lock the account.
+	maxFailures = 5
+	maxFormSize = 16 << 10
+)
+
+// Remember says if the page can save the login.
+type Remember int
+
+const (
+	RememberAsk    Remember = iota // the user decides
+	RememberAlways                 // the user already decided
+	RememberNever                  // there is no credential store
+)
+
+// Page is a web page that asks the user for the OpenGrok login. It exists only
+// while a link to it is open.
+type Page struct {
+	OpenGrok string   // address that gets the login
+	Warnings []string // shown above the form
+	Remember func() Remember
+	// Submit tries the login. An error is shown with the form, and a note on
+	// the last page. Neither may contain the login.
+	Submit func(header string, remember bool) (note string, err error)
+	// PublicURL is set if another server handles requests for the page. Without
+	// it the page listens on the loopback address.
+	PublicURL string
+
+	submitting sync.Mutex // one login at a time
+	mu         sync.Mutex
+	link       *link
+}
+
+type link struct {
+	url, code string
+	failures  int
+	done      chan struct{}
+	timer     *time.Timer
+	server    *http.Server // nil with PublicURL
+}
+
+// Open returns the link for the user and a channel that is closed when it
+// stops working. Until then every call returns the same link and extends it.
+func (p *Page) Open() (address string, done <-chan struct{}, err error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.link != nil {
+		p.link.timer.Reset(LinkLifetime)
+		return p.link.url, p.link.done, nil
+	}
+
+	opened := &link{code: rand.Text(), done: make(chan struct{})}
+	base := strings.TrimRight(p.PublicURL, "/")
+	if base == "" {
+		listener, err := net.Listen("tcp", "127.0.0.1:0")
+		if err != nil {
+			return "", nil, err
+		}
+		base = "http://" + listener.Addr().String()
+		opened.server = &http.Server{
+			Handler:           onlyHost(listener.Addr().String(), p),
+			ReadHeaderTimeout: 10 * time.Second,
+			ReadTimeout:       30 * time.Second,
+		}
+		go func() { _ = opened.server.Serve(listener) }()
+	}
+	opened.url = base + "/login/" + opened.code
+	opened.timer = time.AfterFunc(LinkLifetime, func() {
+		p.submitting.Lock() // a login that is being tried may still finish
+		defer p.submitting.Unlock()
+		p.close(opened)
+	})
+	p.link = opened
+	return opened.url, opened.done, nil
+}
+
+// close ends the link, if it is still the open one.
+func (p *Page) close(closing *link) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.link != closing {
+		return
+	}
+	p.link = nil
+	closing.timer.Stop()
+	close(closing.done)
+	if closing.server != nil {
+		// Shutdown waits for running requests, and one of them can be the caller.
+		go func() {
+			ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+			defer cancel()
+			_ = closing.server.Shutdown(ctx)
+		}()
+	}
+}
+
+// onlyHost refuses requests under another name, which a website can point at
+// the loopback address.
+func onlyHost(host string, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Host != host {
+			http.Error(w, "unknown host", http.StatusForbidden)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+//go:embed page.html
+var pageHTML string
+
+var pageTemplate = template.Must(template.New("page").Parse(pageHTML))
+
+type pageData struct {
+	OpenGrok string
+	Warnings []string
+	Error    string
+	Note     string
+	Form     bool
+	Done     bool
+	Remember Remember
+}
+
+func (d pageData) Ask() bool   { return d.Remember == RememberAsk }
+func (d pageData) Never() bool { return d.Remember == RememberNever }
+
+// ServeHTTP handles /login/<code>. A proxy may have cut a prefix before that.
+func (p *Page) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	header := w.Header()
+	header.Set("Content-Type", "text/html; charset=utf-8")
+	header.Set("Cache-Control", "no-store")
+	header.Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
+	header.Set("X-Content-Type-Options", "nosniff")
+	// Without a referrer, browsers also hide the origin that sameOrigin checks.
+	header.Set("Referrer-Policy", "same-origin")
+
+	open := p.find(path.Base(r.URL.Path))
+	if open == nil {
+		render(w, http.StatusNotFound, pageData{})
+		return
+	}
+	data := pageData{OpenGrok: p.OpenGrok, Warnings: p.Warnings, Form: true, Remember: p.Remember()}
+	switch r.Method {
+	case http.MethodGet, http.MethodHead:
+		render(w, http.StatusOK, data)
+	case http.MethodPost:
+		if !p.sameOrigin(r) {
+			http.Error(w, "this form was sent by another website", http.StatusForbidden)
+			return
+		}
+		p.submit(w, r, open, data)
+	default:
+		header.Set("Allow", "GET, HEAD, POST")
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+	}
+}
+
+func (p *Page) find(code string) *link {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.link == nil || subtle.ConstantTimeCompare([]byte(code), []byte(p.link.code)) != 1 {
+		return nil
+	}
+	return p.link
+}
+
+func (p *Page) sameOrigin(r *http.Request) bool {
+	protection := http.NewCrossOriginProtection()
+	if public, err := url.Parse(p.PublicURL); err == nil && public.Host != "" {
+		// A proxy can change the host that the origin is compared with.
+		_ = protection.AddTrustedOrigin(public.Scheme + "://" + public.Host)
+	}
+	return protection.Check(r) == nil
+}
+
+func (p *Page) submit(w http.ResponseWriter, r *http.Request, open *link, data pageData) {
+	p.submitting.Lock()
+	defer p.submitting.Unlock()
+	if p.find(open.code) != open { // the form was sent twice
+		render(w, http.StatusNotFound, pageData{})
+		return
+	}
+
+	// The write timeout of HTTP mode can be shorter than the test of the login.
+	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(time.Minute))
+	r.Body = http.MaxBytesReader(w, r.Body, maxFormSize)
+	authorization, err := readForm(r)
+	if err != nil {
+		data.Error = err.Error()
+		render(w, http.StatusBadRequest, data)
+		return
+	}
+	remember := data.Remember == RememberAlways || data.Remember == RememberAsk && r.PostFormValue("remember") != ""
+	note, err := p.Submit(authorization, remember)
+	if err != nil {
+		data.Error = err.Error()
+		if open.failures++; open.failures >= maxFailures {
+			data.Form = false
+			data.Error += " This link does not work any more, because repeated failures can lock the account. Use a new link to try again."
+		}
+		render(w, http.StatusUnprocessableEntity, data)
+		if !data.Form {
+			p.close(open)
+		}
+		return
+	}
+	render(w, http.StatusOK, pageData{OpenGrok: p.OpenGrok, Done: true, Note: note})
+	// After the answer is sent, because the login command exits then.
+	p.close(open)
+}
+
+// readForm returns the Authorization header for the fields of the form.
+func readForm(r *http.Request) (string, error) {
+	if err := r.ParseForm(); err != nil {
+		return "", errors.New("The form could not be read. Enter the login again.")
+	}
+	user, password := strings.TrimSpace(r.PostFormValue("username")), r.PostFormValue("password")
+	token := strings.TrimSpace(r.PostFormValue("token"))
+	switch {
+	case token != "" && (user != "" || password != ""):
+		return "", errors.New("Enter either a user name and password or a token, not both.")
+	case strings.ContainsFunc(token, func(c rune) bool { return c <= ' ' || c > '~' }):
+		return "", errors.New("The token contains a space or a special character. Enter only the token, without the word Bearer.")
+	case token != "":
+		return "Bearer " + token, nil
+	case user == "" || password == "":
+		return "", errors.New("Enter both the user name and the password.")
+	case strings.Contains(user, ":"):
+		return "", errors.New("The user name must not contain a colon.")
+	}
+	return "Basic " + base64.StdEncoding.EncodeToString([]byte(user+":"+password)), nil
+}
+
+func render(w http.ResponseWriter, status int, data pageData) {
+	var page bytes.Buffer
+	if err := pageTemplate.Execute(&page, data); err != nil {
+		http.Error(w, "the page could not be shown", http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Length", strconv.Itoa(page.Len()))
+	w.WriteHeader(status)
+	_, _ = w.Write(page.Bytes())
+	_ = http.NewResponseController(w).Flush()
+}

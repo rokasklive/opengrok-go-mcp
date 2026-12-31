@@ -9,6 +9,7 @@ code, read files, follow symbols, and cite sources. Principles live in
 - `cmd/opengrok-go-mcp/`: entrypoint, startup capability probing
 - `internal/config/`: env, flags, defaults, validation
 - `internal/mcpserver/`: tools, schemas, pagination, warnings ([file map](internal/mcpserver/README.md))
+- `internal/login/`: login page and credential store
 - `internal/opengrok/`: OpenGrok API and web/raw-file client
 - `evals/`: stdio subprocess contract tests and token benchmark
 - `docs/`: [configuration](docs/configuration.md), [tool contracts](docs/tool-contracts.md), [limitations](docs/limitations.md), [agent usage](docs/agent-usage-patterns.md)
@@ -26,8 +27,9 @@ code, read files, follow symbols, and cite sources. Principles live in
   `docs/limitations.md`.
 - Anything that grows response size, call count, or auto-fetch needs a limit,
   a default, and a warning.
-- Secrets come from env vars, never flags or logs. HTTP mode has no inbound
-  auth; keep it loopback by default. Memory tools are full-surface, stdio only.
+- Secrets come from env vars, the login page or the credential store of the
+  system, never flags, files or logs, and never through the MCP client. HTTP
+  mode has no inbound auth; keep it and the login page loopback by default. Memory tools are full-surface, stdio only.
 - Do not infer an OpenGrok project from the local repository name.
 
 ## Spec Kit (lean)

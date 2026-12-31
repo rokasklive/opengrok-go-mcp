@@ -329,6 +329,13 @@ change before a stable release.
   enabled explicitly, since the SDK stopped applying it by default in v1.6.0),
   but this only blocks browsers — it is not a substitute for authentication.
 
+- **HTTP mode has one login for everyone.** It cannot tell its users apart, so whoever logs in on the
+  [login page](configuration.md#login-page-in-http-mode) shares the login with all who can reach the server. The page is
+  only on the computer of the server, unless `OPENGROK_MCP_LOGIN_PAGE_URL` is set.
+
+- **The login page takes a user name and password, or an API token.** Single sign-on in front of OpenGrok is not supported.
+  In a container the page cannot be reached with stdio; use `OPENGROK_MCP_API_TOKEN`.
+
 - **`file_type` takes an OpenGrok analyzer name, not a file extension.** It maps
   to OpenGrok's `type` parameter, which expects the analyzer name (`golang`,
   `csharp`, `python`) rather than the extension (`go`, `cs`, `py`). An

@@ -10,7 +10,7 @@ contracts live here; see `docs/tool-contracts.md` for the public MCP surface.
 | `service.go` | `Service`, `Backend`, errors, `NewService` |
 | `register.go` | `NewMCPServer`, surface switch |
 | `instructions.go` | Server instructions and tool titles |
-| `startup.go` | Connects before OpenGrok is checked, holds calls back until it works |
+| `startup.go` | Connects before OpenGrok is checked, holds calls back until it works, and offers the login page |
 | `register_full.go` | Full-surface tool registration |
 | `register_compact.go` | Compact wrapper registration |
 | `register_gateway.go` | Gateway registry and registration |

@@ -41,10 +41,16 @@ func IsAuthRejection(err error) bool {
 // AuthRejection returns the credential rejection that stopped this client, or
 // nil while its credentials are still accepted (or none are configured).
 func (c *Client) AuthRejection() *AuthRejectedError {
-	if c.breaker == nil {
-		return nil
+	return c.breaker.login.Load().rejected.Load()
+}
+
+// SetAuthorizationHeader replaces the login for all further requests, and
+// forgets that the earlier one was rejected. The same login stays rejected.
+func (c *Client) SetAuthorizationHeader(value string) {
+	value = strings.TrimSpace(value)
+	if c.breaker.login.Load().header != value {
+		c.breaker.login.Store(&loginState{header: value})
 	}
-	return c.breaker.rejected.Load()
 }
 
 type backgroundReadKey struct{}
@@ -57,18 +63,16 @@ func BackgroundRead(ctx context.Context) context.Context {
 	return context.WithValue(ctx, backgroundReadKey{}, true)
 }
 
-// installAuthBreaker routes the client's requests through an authBreaker when
-// credentials are configured. It copies the http.Client so a shared one (such
+// installAuthBreaker routes the client's requests through an authBreaker. It
+// copies the http.Client so a shared one (such
 // as http.DefaultClient) is never modified.
 func (c *Client) installAuthBreaker() {
-	if c.authorizationHeader == "" {
-		return
-	}
 	next := c.httpClient.Transport
 	if next == nil {
 		next = http.DefaultTransport
 	}
 	c.breaker = &authBreaker{next: next}
+	c.breaker.login.Store(&loginState{})
 	httpClient := *c.httpClient
 	httpClient.Transport = c.breaker
 	c.httpClient = &httpClient
@@ -79,15 +83,27 @@ func (c *Client) installAuthBreaker() {
 // that same rejection without contacting the server. A rejected background read
 // stops only the background reads.
 type authBreaker struct {
-	next               http.RoundTripper
+	next  http.RoundTripper
+	login atomic.Pointer[loginState]
+}
+
+// loginState is a login and what became of it. A new login gets a new one.
+type loginState struct {
+	header             string
 	rejected           atomic.Pointer[AuthRejectedError]
 	backgroundRejected atomic.Pointer[AuthRejectedError]
 }
 
 func (b *authBreaker) RoundTrip(req *http.Request) (*http.Response, error) {
-	rejected, rejection := &b.rejected, b.rejected.Load()
+	login := b.login.Load()
+	if req.Header.Get("Authorization") != login.header {
+		// The login was replaced after this request was built, so its result
+		// says nothing about the new one.
+		login = &loginState{}
+	}
+	rejected, rejection := &login.rejected, login.rejected.Load()
 	if rejection == nil && req.Context().Value(backgroundReadKey{}) != nil {
-		rejected, rejection = &b.backgroundRejected, b.backgroundRejected.Load()
+		rejected, rejection = &login.backgroundRejected, login.backgroundRejected.Load()
 	}
 	if rejection != nil {
 		if req.Body != nil {

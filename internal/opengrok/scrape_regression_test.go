@@ -44,7 +44,7 @@ func TestLimitErrorReaderAllowsExactlyMaxBytes(t *testing.T) {
 func TestSetDefaultProjectUpdatesAttributionDefault(t *testing.T) {
 	c := NewClient("https://grok.example.com/api/v1", http.DefaultClient)
 	c.SetDefaultProject("discovered")
-	if c.defaultProject != "discovered" {
-		t.Fatalf("defaultProject = %q, want discovered", c.defaultProject)
+	if *c.defaultProject.Load() != "discovered" {
+		t.Fatalf("defaultProject = %q, want discovered", *c.defaultProject.Load())
 	}
 }

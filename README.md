@@ -252,11 +252,14 @@ MCP endpoint: `http://127.0.0.1:8765/mcp`
 | Variable | Required | When to set |
 |---|---|---|
 | `OPENGROK_MCP_BASE_URL` | **yes** | Address of the OpenGrok start page, such as `https://host/source`. `/api/v1` is added if missing |
-| `OPENGROK_MCP_API_TOKEN` | no | Auth required, or tools return `AUTH_REQUIRED`. Either `Bearer <token>` or `Basic <user>:<password>`. Never logged. |
+| `OPENGROK_MCP_API_TOKEN` | no | Login for OpenGrok, instead of the [login page](docs/configuration.md#login-page). Either `Bearer <token>` or `Basic <user>:<password>`. Never logged. |
 | `OPENGROK_MCP_DEFAULT_PROJECT` | no | Multiple projects and you want one implicit on calls that omit `project`. Auto-set when exactly one project is discovered. |
 
-If OpenGrok requires a login and no token is set, the tools return `AUTH_REQUIRED` until you set
-`OPENGROK_MCP_API_TOKEN` and restart the server.
+If OpenGrok requires a login, the first tool call gives you a link to a page on your computer. Log in there with your user
+name and password, or an API token; the AI does not see it. Tick "Remember" to keep the login in the credential store of your
+system. See [Login Page](docs/configuration.md#login-page), also for HTTP mode, where everyone who can reach the server shares the login.
+
+In containers and on remote computers, set `OPENGROK_MCP_API_TOKEN` instead and restart the server.
 Add it next to `OPENGROK_MCP_BASE_URL`, with the word `Bearer` or `Basic` in front. The setup
 commands above save that setting in `~/.claude.json` and `~/.codex/config.toml`.
 
@@ -276,8 +279,8 @@ Do not commit a file that contains it.
 
 ## Security
 
-Avoid passing secrets as CLI flags. Use `OPENGROK_MCP_API_TOKEN` for OpenGrok auth;
-the server never logs token values. Do not put a login in an OpenGrok URL: the
+Avoid passing secrets as CLI flags. Use the login page or `OPENGROK_MCP_API_TOKEN` for
+OpenGrok auth; the server never logs token values. Do not put a login in an OpenGrok URL: the
 server refuses it, because those URLs appear in citations and logs.
 
 Operational caveats:

@@ -15,7 +15,7 @@ security vulnerabilities. No email contact is published for security reports.
 
 **In scope:**
 
-- The MCP server itself and its handling of credentials (env vars, secrets)
+- The MCP server itself and its handling of credentials (env vars, login page, credential store)
 - Network exposure of the HTTP transport
 - Raw-file access behavior
 
@@ -31,7 +31,8 @@ does not restate that documentation.
 
 | Topic | Where it's documented |
 |---|---|
-| Secrets in env, not flags/logs | constitution Principle IV; `AGENTS.md` "Security Rules" |
+| Secrets in env or credential store, not flags/logs | constitution Principle IV; `AGENTS.md` "Rules" |
+| Login page and saved logins | `docs/configuration.md` "Login Page"; `docs/limitations.md` "State And Transport" |
 | HTTP mode has no inbound auth | `docs/limitations.md` "State And Transport" |
 | TLS verification bypass is opt-in | `docs/limitations.md` "Capability And Response Boundaries"; `AGENTS.md` "Security Rules" |
 | Raw-file fallback risk | `docs/limitations.md` "Capability And Response Boundaries" |

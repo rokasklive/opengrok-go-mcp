@@ -86,7 +86,7 @@ func TestInstructionsFollowCapabilities(t *testing.T) {
 		ready := cfg
 		ready.Capabilities = config.Capabilities{SearchCode: true}
 		return ready, nil
-	})
+	}, nil)
 	first, cleanup := connectMCPServer(t, server)
 	defer cleanup()
 	if _, err := first.CallTool(context.Background(), &mcp.CallToolParams{

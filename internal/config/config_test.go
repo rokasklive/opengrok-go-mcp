@@ -4,6 +4,7 @@ package config
 
 import (
 	"flag"
+	"strings"
 	"testing"
 	"time"
 )
@@ -634,5 +635,25 @@ func TestFromEnvTLSSettings(t *testing.T) {
 	}
 	if cfg.InsecureSkipTLSVerify {
 		t.Error("allowing old TLS turned verification off")
+	}
+}
+
+func TestLoginPageURL(t *testing.T) {
+	tests := map[string]struct{ transport, address, want string }{
+		"HTTP mode":  {TransportHTTP, " https://mcp.example.com/grok ", ""},
+		"stdio":      {TransportStdio, "https://mcp.example.com", "only with OPENGROK_MCP_TRANSPORT=http"},
+		"a login":    {TransportHTTP, "https://jane:s3cret@mcp.example.com", "must not contain"},
+		"no address": {TransportHTTP, "true", "not a valid address"},
+	}
+	for name, test := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Setenv("OPENGROK_MCP_LOGIN_PAGE_URL", test.address)
+			cfg := FromEnv()
+			cfg.Transport, cfg.OpenGrokAPIBaseURL = test.transport, "https://grok.example.com/source"
+			err := cfg.Validate()
+			if (err == nil) != (test.want == "") || err != nil && (!strings.Contains(err.Error(), test.want) || strings.Contains(err.Error(), "s3cret")) {
+				t.Errorf("Validate() error = %v, want %q", err, test.want)
+			}
+		})
 	}
 }

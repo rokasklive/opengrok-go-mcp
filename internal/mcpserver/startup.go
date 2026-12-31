@@ -4,6 +4,7 @@ package mcpserver
 
 import (
 	"context"
+	"crypto/rand"
 	"errors"
 	"fmt"
 	"sync"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/rokasklive/opengrok-go-mcp/internal/config"
+	"github.com/rokasklive/opengrok-go-mcp/internal/opengrok"
 )
 
 const (
@@ -35,11 +37,29 @@ const maxConnectWait = 5 * time.Second
 // projects and capabilities. It returns an *Error to tell the agent what to fix.
 type ConnectFunc func() (config.Config, error)
 
+// LoginOffer is what the user can do to log in without a restart.
+type LoginOffer struct {
+	URL     string          // page for the user, or "" if there is none
+	Done    <-chan struct{} // closed when the page is no longer needed
+	Request string          // for the user, next to the link
+	Advice  string          // for the agent
+}
+
+// Login lets the user enter or replace the OpenGrok login while the server runs.
+type Login interface {
+	Offer() LoginOffer
+	// Rejection returns the reason if OpenGrok rejected the login in use.
+	Rejection() *opengrok.AuthRejectedError
+	// Wait is how long a call may wait for the user.
+	Wait() time.Duration
+}
+
 // NewStartingMCPServer returns a server that answers clients before OpenGrok
 // does. It lists every tool at first, and only those that work once connect
 // succeeds. Until then each call returns the reason and starts another attempt,
-// so OpenGrok can come back without a restart.
-func NewStartingMCPServer(cfg config.Config, backend Backend, version string, connect ConnectFunc) *mcp.Server {
+// so OpenGrok can come back without a restart. If login is not nil, a call that
+// needs a login offers it to the user.
+func NewStartingMCPServer(cfg config.Config, backend Backend, version string, connect ConnectFunc, login Login) *mcp.Server {
 	cfg.Capabilities = config.Capabilities{
 		ListProjects:            true,
 		SearchCode:              true,
@@ -54,8 +74,10 @@ func NewStartingMCPServer(cfg config.Config, backend Backend, version string, co
 	}
 	server, tools := newMCPServer(cfg, backend, version)
 
-	gate := &startupGate{connect: connect, maxWait: maxConnectWait, address: cfg.APIAddress()}
+	gate := &startupGate{connect: connect, maxWait: maxConnectWait, address: cfg.APIAddress(), login: login}
 	gate.apply = func(ready config.Config) {
+		gate.calls.Lock() // another login can apply it again
+		defer gate.calls.Unlock()
 		tools.register(server, ready, backend)
 		gate.removed = removeUnavailable(server, cfg, ready)
 	}
@@ -96,8 +118,12 @@ type startupGate struct {
 	connect ConnectFunc
 	apply   func(config.Config)
 	maxWait time.Duration
-	address string          // of OpenGrok, for messages
-	removed map[string]bool // set by apply, read only once ready
+	address string // of OpenGrok, for messages
+	login   Login  // nil if a setting has the login
+
+	calls   sync.RWMutex    // held by calls, so that apply does not change what they use
+	removed map[string]bool // set by apply
+	asking  sync.Mutex      // held while a client shows the link
 
 	mu      sync.Mutex
 	ready   bool
@@ -160,24 +186,139 @@ func (g *startupGate) wait(ctx context.Context) error {
 	}
 }
 
+// reset makes the next call connect again.
+func (g *startupGate) reset() {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.ready, g.lastErr = false, nil
+}
+
 func (g *startupGate) middleware(next mcp.MethodHandler) mcp.MethodHandler {
 	return func(ctx context.Context, method string, req mcp.Request) (mcp.Result, error) {
+		run := func() (mcp.Result, error, error) { return g.run(ctx, method, req, next) }
 		switch req := req.(type) {
 		case *mcp.CallToolRequest:
-			if err := g.wait(ctx); err != nil {
-				return structuredToolErrorResult(err)
+			result, err, problem := run()
+			if problem == nil {
+				return result, err
 			}
-			if req.Params != nil && g.removed[req.Params.Name] {
-				return structuredToolErrorBodyResult(toolUnavailableBody(req.Params.Name))
-			}
+			return g.explain(ctx, req, problem, run)
 		case *mcp.ReadResourceRequest:
-			if err := g.wait(ctx); err != nil {
-				body := mapToolError(err)
-				return nil, errors.New(body.ErrorCode + ": " + toolErrorText(body))
+			result, err, problem := run()
+			if problem == nil {
+				return result, err
 			}
+			body, _ := g.problemBody(problem)
+			return nil, errors.New(body.ErrorCode + ": " + toolErrorText(body))
 		}
 		return next(ctx, method, req)
 	}
+}
+
+// run passes the request on once OpenGrok can be used. Otherwise, or if the
+// request shows that the login does not work any more, it returns the problem.
+func (g *startupGate) run(ctx context.Context, method string, req mcp.Request, next mcp.MethodHandler) (result mcp.Result, err, problem error) {
+	if err := g.wait(ctx); err != nil {
+		return nil, nil, err
+	}
+	g.calls.RLock()
+	defer g.calls.RUnlock()
+	if call, ok := req.(*mcp.CallToolRequest); ok && call.Params != nil && g.removed[call.Params.Name] {
+		result, err = structuredToolErrorBodyResult(toolUnavailableBody(call.Params.Name))
+		return result, err, nil
+	}
+	result, err = next(ctx, method, req)
+	if g.login != nil {
+		if rejection := g.login.Rejection(); rejection != nil {
+			g.reset()
+			return nil, nil, rejection
+		}
+	}
+	return result, err, nil
+}
+
+// problemBody describes the problem, with the way to log in if that helps.
+func (g *startupGate) problemBody(problem error) (ToolErrorBody, *LoginOffer) {
+	body := mapToolError(problem)
+	if g.login == nil || body.ErrorCode != CodeAuthRequired && body.ErrorCode != codeAuthRejected {
+		return body, nil
+	}
+	offer := g.login.Offer()
+	if body.ErrorCode == codeAuthRejected {
+		body.Message = fmt.Sprintf("OpenGrok at %s rejected the login (HTTP 401). No more requests are sent with it, to avoid locking the account.", g.address)
+	}
+	body.Suggestion = offer.Advice
+	if offer.URL != "" {
+		if body.Details == nil {
+			body.Details = map[string]any{}
+		}
+		body.Details["login_url"] = offer.URL
+	}
+	return body, &offer
+}
+
+// explain answers a call that cannot run. If the client can show the user a
+// link, it does that first and runs the call after the login.
+func (g *startupGate) explain(ctx context.Context, req *mcp.CallToolRequest, problem error, run func() (mcp.Result, error, error)) (mcp.Result, error) {
+	body, offer := g.problemBody(problem)
+	if offer == nil || offer.URL == "" {
+		return structuredToolErrorBodyResult(body)
+	}
+	ask, action := g.askUser(ctx, req, offer)
+	if ask != nil {
+		return ask, nil
+	}
+	switch action {
+	case "accept":
+		timer := time.NewTimer(g.login.Wait())
+		defer timer.Stop()
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-timer.C:
+			// The login can take longer than the client waits for an answer.
+		case <-offer.Done:
+			result, err, problem := run()
+			if problem == nil {
+				return result, err
+			}
+			body, _ = g.problemBody(problem)
+		}
+	case "decline":
+		body.Suggestion = "The user declined to log in. Do not call OpenGrok tools again unless the user asks for it."
+		delete(body.Details, "login_url")
+	}
+	return structuredToolErrorBodyResult(body)
+}
+
+const loginRequestID = "opengrok_login"
+
+// askUser has the client show the link, and returns what the user chose, or ""
+// if the client cannot do that. Clients with protocol 2026-07-28 or later get a
+// result with the request, and call the tool again with the answer.
+func (g *startupGate) askUser(ctx context.Context, req *mcp.CallToolRequest, offer *LoginOffer) (ask *mcp.CallToolResult, action string) {
+	if req.Params != nil {
+		if answer, ok := req.Params.InputResponses[loginRequestID].(*mcp.ElicitResult); ok {
+			return nil, answer.Action
+		}
+	}
+	client := req.Session.InitializeParams()
+	if client == nil || client.Capabilities == nil || client.Capabilities.Elicitation == nil || client.Capabilities.Elicitation.URL == nil {
+		return nil, ""
+	}
+	request := &mcp.ElicitParams{Mode: "url", Message: offer.Request, URL: offer.URL, ElicitationID: rand.Text()}
+	if req.Params != nil && req.Params.GetMeta()[mcp.MetaKeyProtocolVersion] != nil {
+		return &mcp.CallToolResult{InputRequests: mcp.InputRequestMap{loginRequestID: request}}, ""
+	}
+	if !g.asking.TryLock() {
+		return nil, "accept" // another call shows the link, so only wait
+	}
+	defer g.asking.Unlock()
+	answer, err := req.Session.Elicit(ctx, request)
+	if err != nil {
+		return nil, ""
+	}
+	return nil, answer.Action
 }
 
 func toolUnavailableBody(name string) ToolErrorBody {

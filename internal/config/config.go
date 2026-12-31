@@ -76,6 +76,7 @@ type Config struct {
 	OpenGrokAPIBaseURL      string
 	OpenGrokWebBaseURL      string
 	OpenGrokAuthHeader      string
+	LoginPageURL            string // address of this server for the login page, if other computers may use it
 	Projects                []string
 	ProjectSource           string
 	ProjectScrapeEnabled    bool
@@ -176,6 +177,7 @@ func FromEnv() Config {
 	var env envReader
 
 	env.text(&cfg.Listen, "OPENGROK_MCP_LISTEN")
+	env.text(&cfg.LoginPageURL, "OPENGROK_MCP_LOGIN_PAGE_URL")
 	env.text(&cfg.Transport, "OPENGROK_MCP_TRANSPORT")
 	cfg.Transport = strings.ToLower(cfg.Transport)
 	env.text(&cfg.ToolSurface, "OPENGROK_MCP_TOOL_SURFACE")
@@ -368,6 +370,9 @@ func (c *Config) Validate() error {
 	if err := validateHTTPURL("OPENGROK_MCP_WEB_BASE_URL", c.OpenGrokWebBaseURL); err != nil {
 		return err
 	}
+	if err := c.validateLoginPageURL(); err != nil {
+		return err
+	}
 	if c.PageSizeDefault < 1 {
 		return fmt.Errorf("page size default must be at least 1: %d", c.PageSizeDefault)
 	}
@@ -380,6 +385,20 @@ func (c *Config) Validate() error {
 	}
 
 	return nil
+}
+
+func (c *Config) validateLoginPageURL() error {
+	const name = "OPENGROK_MCP_LOGIN_PAGE_URL"
+	if c.LoginPageURL = strings.TrimSpace(c.LoginPageURL); c.LoginPageURL == "" {
+		return nil
+	}
+	if c.Transport != TransportHTTP {
+		return errors.New(name + " works only with OPENGROK_MCP_TRANSPORT=http; without it, the login page is always on this computer")
+	}
+	if strings.ContainsAny(c.LoginPageURL, "@?#") {
+		return errors.New(name + ` must not contain "@", "?" or "#"; it is the address of this MCP server without /mcp, such as https://mcp.example.com`)
+	}
+	return validateHTTPURL(name, c.LoginPageURL)
 }
 
 // validateHTTPURL never repeats the value or the parse error, which quotes it.

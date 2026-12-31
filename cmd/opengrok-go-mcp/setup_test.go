@@ -132,7 +132,7 @@ func TestFailedSetupSaysWhatToChangeAndSavesNothing(t *testing.T) {
 		want     []string
 		requests int32
 	}{
-		"login required":   {handler: status(401), want: []string{"requires a login", "Set OPENGROK_MCP_API_TOKEN"}},
+		"login required":   {handler: status(401), want: []string{"requires a login", "opengrok-go-mcp login http", "set OPENGROK_MCP_API_TOKEN"}},
 		"login rejected":   {handler: status(401), token: "Bearer nope", want: []string{"rejected the login", "lock the account"}, requests: 1},
 		"wrong path":       {handler: status(404), want: []string{"no OpenGrok API", "start page"}},
 		"untrusted":        {handler: workingOpenGrok, tls: true, want: []string{"cannot be reached", "--ca-file", "--insecure-skip-tls-verify"}},
