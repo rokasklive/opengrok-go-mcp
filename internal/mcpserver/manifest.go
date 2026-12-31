@@ -3,6 +3,8 @@
 package mcpserver
 
 import (
+	"slices"
+
 	"github.com/rokasklive/opengrok-go-mcp/internal/config"
 )
 
@@ -130,6 +132,7 @@ func fullToolCapabilities(cfg config.Config) []config.ToolCapability {
 func gatedCapabilities(cfg config.Config) []config.GatedCapability {
 	type gate struct {
 		name        string
+		probe       string // its name in LoginRefused
 		enabled     bool
 		reason      string
 		remediation string
@@ -137,42 +140,49 @@ func gatedCapabilities(cfg config.Config) []config.GatedCapability {
 	gates := []gate{
 		{
 			name:        "SearchCode",
+			probe:       "search_code",
 			enabled:     cfg.Capabilities.SearchCode,
 			reason:      "PROBE_FAILED",
 			remediation: "Verify OpenGrok search access. If probes return 401/403, set OPENGROK_MCP_API_TOKEN and restart.",
 		},
 		{
 			name:        "SearchSymbolDefinitions",
+			probe:       "search_symbol_definitions",
 			enabled:     cfg.Capabilities.SearchSymbolDefinitions,
 			reason:      "PROBE_FAILED",
 			remediation: "Verify definition search is enabled on OpenGrok. Set OPENGROK_MCP_API_TOKEN if auth is required and restart.",
 		},
 		{
 			name:        "SearchSymbolReferences",
+			probe:       "search_symbol_references",
 			enabled:     cfg.Capabilities.SearchSymbolReferences,
 			reason:      "PROBE_FAILED",
 			remediation: "Verify reference search is enabled on OpenGrok. Set OPENGROK_MCP_API_TOKEN if auth is required and restart.",
 		},
 		{
 			name:        "GetFileContext",
+			probe:       "get_file_context",
 			enabled:     cfg.Capabilities.GetFileContext,
 			reason:      "PROBE_FAILED",
 			remediation: "Set OPENGROK_MCP_PROBE_FILE to a readable project/path and restart, or fix raw-file access.",
 		},
 		{
 			name:        "FileOutline",
+			probe:       "get_file_outline",
 			enabled:     cfg.Capabilities.FileOutline,
 			reason:      "PROBE_FAILED",
 			remediation: "Verify access to OpenGrok /file/defs. Set OPENGROK_MCP_API_TOKEN if auth is required, or OPENGROK_MCP_PROBE_FILE to an indexed project/path if the checked file no longer exists, and restart.",
 		},
 		{
 			name:        "FileHistory",
+			probe:       "get_file_history",
 			enabled:     cfg.Capabilities.FileHistory,
 			reason:      "PROBE_FAILED",
 			remediation: "Verify access to OpenGrok /history. Set OPENGROK_MCP_API_TOKEN if auth is required, or OPENGROK_MCP_PROBE_FILE to an indexed project/path if the checked file no longer exists, and restart.",
 		},
 		{
 			name:        "ListFiles",
+			probe:       "list_files",
 			enabled:     cfg.Capabilities.ListFiles,
 			reason:      "PROBE_FAILED",
 			remediation: "Verify OpenGrok /list access for the configured project. Set OPENGROK_MCP_API_TOKEN if auth is required and restart.",
@@ -182,6 +192,10 @@ func gatedCapabilities(cfg config.Config) []config.GatedCapability {
 	for _, g := range gates {
 		if g.enabled {
 			continue
+		}
+		if slices.Contains(cfg.Capabilities.LoginRefused, g.probe) {
+			g.reason = "LOGIN_REFUSED"
+			g.remediation = "OpenGrok refused the login in OPENGROK_MCP_API_TOKEN for this, even if other requests work. Check the login and its permissions, and restart."
 		}
 		out = append(out, config.GatedCapability{
 			Capability:  g.name,

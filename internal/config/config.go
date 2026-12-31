@@ -49,6 +49,9 @@ type Capabilities struct {
 	FileHistory             bool
 	ServerSideSort          bool
 	Memory                  bool
+	// LoginRefused has the startup checks, by their name in the log, for which OpenGrok
+	// refused the configured login. The login can still work for others.
+	LoginRefused []string
 }
 
 type BudgetValues struct {

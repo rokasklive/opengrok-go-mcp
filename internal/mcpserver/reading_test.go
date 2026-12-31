@@ -266,8 +266,8 @@ func TestHistoryWithoutTotal(t *testing.T) {
 
 type uncountedHistory struct{ *fakeBackend }
 
-func (b uncountedHistory) History(ctx context.Context, project, path string, start, limit int) (opengrok.History, error) {
-	history, err := b.fakeBackend.History(ctx, project, path, start, limit)
+func (b uncountedHistory) History(ctx context.Context, project, path string, start, limit int, withFiles bool) (opengrok.History, error) {
+	history, err := b.fakeBackend.History(ctx, project, path, start, limit, withFiles)
 	history.Total = 0
 	return history, err
 }

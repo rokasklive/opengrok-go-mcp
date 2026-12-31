@@ -415,7 +415,7 @@ func TestProbeSortCapabilityNeedsAChangedOrder(t *testing.T) {
 			backend := &sortBackend{order: map[string][]string{
 				"": {"b", "a"}, "fullpath": tt.byPath, "lastmodtime": tt.byDate,
 			}}
-			if got := probeSortCapability(context.Background(), backend, nil, func(string, ...any) {}, true); got != tt.want {
+			if got := probeSortCapability(context.Background(), backend, nil, &probeLog{logf: func(string, ...any) {}}, true); got != tt.want {
 				t.Errorf("probeSortCapability = %t, want %t", got, tt.want)
 			}
 		})
@@ -434,7 +434,7 @@ func (b *capabilityBackend) FileDefinitions(_ context.Context, project string, p
 	return nil, b.outlineErr
 }
 
-func (b *capabilityBackend) History(context.Context, string, string, int, int) (opengrok.History, error) {
+func (b *capabilityBackend) History(context.Context, string, string, int, int, bool) (opengrok.History, error) {
 	return opengrok.History{}, b.outlineErr
 }
 
@@ -660,13 +660,13 @@ func TestClassifyProbeError(t *testing.T) {
 			name:         "401 with prior authed probe",
 			err:          fmt.Errorf("probe: %w", unauthorized),
 			anyAuthed:    true,
-			wantCategory: "endpoint_disabled",
+			wantCategory: "endpoint_refused",
 		},
 		{
 			name:         "403 with prior authed probe",
 			err:          fmt.Errorf("probe: %w", forbidden),
 			anyAuthed:    true,
-			wantCategory: "endpoint_disabled",
+			wantCategory: "endpoint_refused",
 		},
 		{
 			name:         "401 without prior authed probe",

@@ -187,12 +187,34 @@ func inSetupTerms(message string) string {
 	).Replace(message)
 }
 
+// checkedFunctions describes the startup checks, which have the names of tools.
+var checkedFunctions = map[string]string{
+	"list_projects":             "the project list",
+	"search_code":               "code search",
+	"search_symbol_definitions": "symbol definitions",
+	"search_symbol_references":  "symbol references",
+	"get_file_context":          "reading files",
+	"list_files":                "file lists and project overviews",
+	"get_file_outline":          "file outlines",
+	"get_file_history":          "file history",
+	"server_side_sort":          "sorting",
+}
+
 func report(out io.Writer, server config.SavedServer, cfg config.Config, path string) {
 	fmt.Fprintf(out, "Connected to OpenGrok at %s\n", cfg.APIAddress())
 	if len(cfg.Projects) > 0 {
 		fmt.Fprintf(out, "Projects (%d): %s\n", len(cfg.Projects), listProjects(cfg.Projects))
 	} else {
 		fmt.Fprintln(out, "Projects: OpenGrok did not list any, so project names could not be checked.")
+	}
+
+	if len(cfg.Capabilities.LoginRefused) > 0 {
+		missing := make([]string, 0, len(cfg.Capabilities.LoginRefused))
+		for _, name := range cfg.Capabilities.LoginRefused {
+			missing = append(missing, cmp.Or(checkedFunctions[name], name))
+		}
+		fmt.Fprintf(out, "\nOpenGrok refused this login for: %s. The server can do less without them.\n"+
+			"Other functions can work even without a valid login. Check the login, and whether it has permission for these.\n", strings.Join(missing, ", "))
 	}
 
 	fmt.Fprintf(out, "\nSaved to %s (each run replaces what was saved before):\n  address: %s\n", path, server.Address)

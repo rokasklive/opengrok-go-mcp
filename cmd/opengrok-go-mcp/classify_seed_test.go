@@ -14,7 +14,7 @@ import (
 )
 
 // A successful /projects/indexed call (source=api) proves the credentials work,
-// so a 401 on a later probe must classify as endpoint_disabled, not unauthorized
+// so a 401 on a later probe must classify as endpoint_refused, not unauthorized
 // (R5 / FR-016) — even when the failing probe runs before any search succeeds.
 func TestDetectCapabilitiesAPISourceSeedsAuthedProbe(t *testing.T) {
 	unauthorized := &opengrok.StatusError{Code: http.StatusUnauthorized}
@@ -40,8 +40,8 @@ func TestDetectCapabilitiesAPISourceSeedsAuthedProbe(t *testing.T) {
 	}
 
 	out := logs.String()
-	if !strings.Contains(out, "search_code") || !strings.Contains(out, "endpoint_disabled") {
-		t.Fatalf("want search_code classified endpoint_disabled for api source, got:\n%s", out)
+	if !strings.Contains(out, "search_code") || !strings.Contains(out, "endpoint_refused") {
+		t.Fatalf("want search_code classified endpoint_refused for api source, got:\n%s", out)
 	}
 	if strings.Contains(out, "classification=unauthorized") {
 		t.Fatalf("search_code misclassified as unauthorized despite api source proving auth:\n%s", out)

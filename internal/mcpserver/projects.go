@@ -85,13 +85,21 @@ func (s *Service) ListProjects(ctx context.Context, input ListProjectsInput) (Li
 		nextCursor = &encoded
 	}
 
+	indexed := s.indexTime(ctx)
+	warnings := newWarningSet()
+	if old := oldCopies(items, indexed); len(old) > 0 {
+		warnings.add(warnOldProjectCopy, fmt.Sprintf(
+			"The newest commit in the copy of %s is more than %d days older than the index. Later changes, if any, are missing from results. OpenGrok does not say whether there are any.",
+			strings.Join(old, ", "), int(oldCopyAge.Hours()/24)))
+	}
 	return ListProjectsOutput{
 		Projects:          items,
 		TotalProjects:     total,
 		NextCursor:        nextCursor,
 		CatalogSource:     projectSourceLabel(s.cfg.ProjectSource),
 		CatalogIsSnapshot: true,
-		IndexUpdatedAt:    s.indexTime(ctx),
+		IndexUpdatedAt:    indexed,
+		WarningFields:     s.warningFields(warnings),
 	}, nil
 }
 

@@ -166,6 +166,7 @@ type ListProjectsOutput struct {
 	CatalogIsSnapshot bool          `json:"catalog_is_snapshot"`
 	// IndexUpdatedAt covers the whole OpenGrok server, not single projects.
 	IndexUpdatedAt string `json:"index_updated_at,omitempty"`
+	WarningFields
 }
 
 type FileContextInput struct {

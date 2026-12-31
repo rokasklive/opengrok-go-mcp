@@ -124,7 +124,7 @@ type countedHistory struct {
 	delay time.Duration
 }
 
-func (b *countedHistory) History(ctx context.Context, project, filePath string, start, limit int) (opengrok.History, error) {
+func (b *countedHistory) History(ctx context.Context, project, filePath string, start, limit int, withFiles bool) (opengrok.History, error) {
 	select {
 	case <-ctx.Done():
 		return opengrok.History{}, ctx.Err()
@@ -136,13 +136,13 @@ func (b *countedHistory) History(ctx context.Context, project, filePath string, 
 	if b.err != nil {
 		return opengrok.History{}, b.err
 	}
-	return b.fakeBackend.History(ctx, project, filePath, start, limit)
+	return b.fakeBackend.History(ctx, project, filePath, start, limit, withFiles)
 }
 
 // slowHistory never answers.
 type slowHistory struct{ *fakeBackend }
 
-func (b slowHistory) History(ctx context.Context, _, _ string, _, _ int) (opengrok.History, error) {
+func (b slowHistory) History(ctx context.Context, _, _ string, _, _ int, _ bool) (opengrok.History, error) {
 	<-ctx.Done()
 	return opengrok.History{}, ctx.Err()
 }
@@ -251,4 +251,29 @@ func TestNewestCommitShowsAgeOfProject(t *testing.T) {
 			t.Error("asked for a history that OpenGrok does not serve")
 		}
 	})
+}
+
+func TestProjectListWarnsAboutOldCopies(t *testing.T) {
+	newest := time.Date(2026, 6, 3, 0, 0, 0, 0, time.UTC)
+	for _, test := range []struct {
+		name    string
+		indexed time.Time
+		want    bool
+	}{
+		{"recent", newest.Add(oldCopyAge), false},
+		{"old", newest.Add(oldCopyAge + time.Second), true},
+		{"unknown index time", time.Time{}, false},
+	} {
+		backend := &fakeBackend{indexTime: test.indexed, history: []opengrok.HistoryEntry{{Date: newest.UnixMilli()}}}
+		cfg := testConfig()
+		cfg.Projects = []string{"platform"}
+		cfg.Capabilities.FileHistory = true
+		list, err := NewService(cfg, backend).ListProjects(context.Background(), ListProjectsInput{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := len(list.Warnings) == 1 && list.Warnings[0].Code == warnOldProjectCopy && strings.Contains(list.Warnings[0].Message, "copy of platform is"); got != test.want {
+			t.Errorf("%s: warnings = %+v, want one: %t", test.name, list.Warnings, test.want)
+		}
+	}
 }

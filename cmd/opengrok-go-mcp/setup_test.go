@@ -257,3 +257,32 @@ func TestSetupNamesTheAddressWithALogin(t *testing.T) {
 		}
 	}
 }
+
+func TestSetupSaysWhatTheLoginMayNotDo(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/list") || strings.HasSuffix(r.URL.Path, "/projects/indexed") {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		if r.URL.Path == "/source/" || r.URL.Path == "/source" {
+			_, _ = fmt.Fprint(w, `<select id="project"><option value="platform">platform</option></select>`)
+			return
+		}
+		workingOpenGrok(w, r)
+	}))
+	defer server.Close()
+	for token, want := range map[string]bool{"Basic jane:s3cret": true, "": false} {
+		path := setupHome(t)
+		t.Setenv("OPENGROK_MCP_API_TOKEN", token)
+		var out bytes.Buffer
+		if err := setup([]string{server.URL + "/source", "--default-project", "platform"}, &out); err != nil {
+			t.Fatal(err)
+		}
+		if got := strings.Contains(out.String(), "refused this login for: the project list, file lists and project overviews."); got != want {
+			t.Errorf("login %t: refusal in output = %t:\n%s", token != "", got, out.String())
+		}
+		if _, err := os.Stat(path); err != nil {
+			t.Errorf("the connection was not saved: %v", err)
+		}
+	}
+}

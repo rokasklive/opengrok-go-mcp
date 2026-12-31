@@ -36,6 +36,9 @@ arguments and `OPENGROK_MCP_API_TOKEN`; it ignores the other `OPENGROK_MCP_*` va
 a client may not have. If the connection uses a proxy from `HTTPS_PROXY` or `HTTP_PROXY`,
 `setup` says so: set that variable in each client too, because clients may not pass it on.
 
+If OpenGrok refuses the login only for some functions, such as file lists, `setup` names them and still saves the
+connection. The login can lack a permission or be wrong: some servers allow searches without a valid login.
+
 **Logins are never saved.** If OpenGrok requires one, set `OPENGROK_MCP_API_TOKEN` in the
 environment of `setup`, and in the configuration of each client. An address that contains an
 `@` is refused, because it may contain a login.

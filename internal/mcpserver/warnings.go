@@ -50,6 +50,8 @@ const (
 	warnNoDefinitionFound    = "NO_DEFINITION_FOUND"
 	warnAmbiguousSymbol      = "AMBIGUOUS_SYMBOL"
 	warnNoHistory            = "NO_HISTORY"
+	warnCommitFilesOmitted   = "COMMIT_FILES_OMITTED"
+	warnOldProjectCopy       = "PROJECT_COPY_MAY_BE_OLD"
 	warnMessagesShortened    = "COMMIT_MESSAGES_SHORTENED"
 	warnOutlineTruncated     = "OUTLINE_TRUNCATED"
 	warnNoAnnotations        = "ANNOTATIONS_UNAVAILABLE"

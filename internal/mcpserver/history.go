@@ -3,7 +3,9 @@
 package mcpserver
 
 import (
+	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"path"
 	"regexp"
@@ -20,6 +22,8 @@ const (
 	historyPageSizeMax = 100
 	// maxCommitMessageLength caps each commit message, in characters.
 	maxCommitMessageLength = 500
+	// maxCommitFiles caps the files of each commit. A commit can change thousands.
+	maxCommitFiles = 10
 )
 
 type FileHistoryInput struct {
@@ -37,6 +41,10 @@ type HistoryItem struct {
 	// URL shows what the commit changed in the file, or for the first commit the file
 	// itself. It is empty for a directory, because OpenGrok has no page for a commit.
 	URL string `json:"url,omitempty"`
+	// Files are the first files that the commit changed, those in the directory first.
+	// FilesTotal is their number if some are left out. Both are empty for a file.
+	Files      []string `json:"files,omitempty"`
+	FilesTotal int      `json:"files_total,omitempty"`
 }
 
 type FileHistoryOutput struct {
@@ -66,7 +74,11 @@ func (s *Service) GetFileHistory(ctx context.Context, input FileHistoryInput) (F
 	}
 
 	// One more commit than the page has, for the link to the change of the last one.
-	history, err := s.backend.History(ctx, project, filePath, offset, pageSize+1)
+	history, err := s.backend.History(ctx, project, filePath, offset, pageSize+1, true)
+	withoutFiles := errors.Is(err, opengrok.ErrResponseTooLarge)
+	if withoutFiles {
+		history, err = s.backend.History(ctx, project, filePath, offset, pageSize+1, false)
+	}
 	if err != nil {
 		return FileHistoryOutput{}, mapFileContentError(err)
 	}
@@ -83,7 +95,7 @@ func (s *Service) GetFileHistory(ctx context.Context, input FileHistoryInput) (F
 	}
 
 	commits := make([]HistoryItem, 0, len(page))
-	shortened := 0
+	shortened, filesCut := 0, 0
 	for i, entry := range page {
 		message, cut := shorten(strings.TrimSpace(withoutEmails(entry.Message)), maxCommitMessageLength)
 		if cut {
@@ -97,12 +109,25 @@ func (s *Service) GetFileHistory(ctx context.Context, input FileHistoryInput) (F
 		default:
 			link = links.AtRevision(s.links.File(project, filePath, 0).DisplayURL, entry.Revision)
 		}
+		var files []string
+		filesTotal := 0
+		if !isFile {
+			files = commitFiles(project, filePath, entry.Files)
+		}
+		if len(files) > maxCommitFiles {
+			filesTotal = len(files)
+			files = files[:maxCommitFiles]
+			filesCut++
+		}
 		commits = append(commits, HistoryItem{
 			Revision: entry.Revision,
 			Date:     time.UnixMilli(entry.Date).UTC().Format(time.RFC3339),
 			Author:   authorName(entry.Author),
 			Message:  message,
 			URL:      link,
+
+			Files:      files,
+			FilesTotal: filesTotal,
 		})
 	}
 	total := max(history.Total, offset+len(entries))
@@ -121,6 +146,12 @@ func (s *Service) GetFileHistory(ctx context.Context, input FileHistoryInput) (F
 		warnings.add(warnMessagesShortened, fmt.Sprintf(
 			"%d of the commit messages on this page were cut at %d characters and end with an ellipsis. For the full text, search for words of the message with mode=history, which returns up to %d characters.", shortened, maxCommitMessageLength, maxCommitSnippetLength))
 	}
+	switch {
+	case withoutFiles && !isFile:
+		warnings.add(warnCommitFilesOmitted, "The commits have no files, because they changed too many. "+moreCommitFiles+" A smaller page_size can help too.")
+	case filesCut > 0:
+		warnings.add(warnCommitFilesOmitted, fmt.Sprintf("%d of the commits on this page changed more than %d files: files has the first ones, files_total their number. ", filesCut, maxCommitFiles)+moreCommitFiles)
+	}
 	return FileHistoryOutput{
 		Project:       project,
 		FilePath:      filePath,
@@ -128,6 +159,27 @@ func (s *Service) GetFileHistory(ctx context.Context, input FileHistoryInput) (F
 		Pagination:    newPagination(offset, pageSize, total, len(commits), nextCursor),
 		WarningFields: s.warningFields(warnings),
 	}, nil
+}
+
+const moreCommitFiles = "To find others, search for words of the message with mode=history, which can miss some."
+
+// commitFiles returns the files of a commit relative to the project, sorted, those in
+// directory first.
+func commitFiles(project, directory string, files []string) []string {
+	paths := make([]string, len(files))
+	for i, file := range files {
+		paths[i] = strings.TrimPrefix(strings.TrimPrefix(file, "/"), project+"/")
+	}
+	outside := func(file string) int {
+		if directory == "" || strings.HasPrefix(file, directory+"/") {
+			return 0
+		}
+		return 1
+	}
+	slices.SortFunc(paths, func(a, b string) int {
+		return cmp.Or(outside(a)-outside(b), strings.Compare(a, b))
+	})
+	return paths
 }
 
 // maxCommitSnippetLength caps a commit in a search result, in characters. It is

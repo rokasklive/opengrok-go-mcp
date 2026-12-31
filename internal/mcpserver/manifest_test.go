@@ -111,3 +111,14 @@ func TestGatedCapabilitiesRemediationHasNoSecrets(t *testing.T) {
 		}
 	}
 }
+
+func TestGatedCapabilitySaysThatTheLoginWasRefused(t *testing.T) {
+	cfg := testConfig()
+	cfg.Capabilities = config.Capabilities{SearchCode: true, LoginRefused: []string{"list_files", "get_file_history"}}
+	for _, gated := range BuildCapabilityReport(cfg).Gated {
+		refused := gated.Capability == "ListFiles" || gated.Capability == "FileHistory"
+		if (gated.ReasonCode == "LOGIN_REFUSED") != refused || strings.Contains(gated.Remediation, "Check the login") != refused {
+			t.Errorf("%+v, want LOGIN_REFUSED: %t", gated, refused)
+		}
+	}
+}
