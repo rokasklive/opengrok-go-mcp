@@ -367,8 +367,8 @@ Concrete error conditions that must fail with a clear message:
 - **Login page** — unless `OPENGROK_MCP_API_TOKEN` is set, `AUTH_REQUIRED` and `AUTH_REJECTED` have
   the link to the [login page](configuration.md#login-page) in `suggestion` and `details.login_url`. Pass it to the user,
   and call the tool again after the login. Clients that support elicitation with `mode: "url"` get the link as such a request
-  first: an input request with the ID `opengrok_login` for protocol 2026-07-28, and `elicitation/create` for older ones. If the user accepts, the
-  call waits up to 30 seconds for the login (5 over HTTP) and then runs. If the user declines, the error says so and has no link. Reading a
+  first: an input request with the ID `opengrok_login` for protocol 2026-07-28, and `elicitation/create` for older ones, which works only over stdio. The
+  call waits up to 30 seconds in total for the answer and the login (5 over HTTP) and then runs. If the user declines, the error says so and has no link. Reading a
   resource only returns the text. If HTTP mode has no page, `suggestion` names the command to run and there is no `login_url`.
 - **File-read failures** — HTTP 404 on raw file fetch maps to `FILE_NOT_FOUND`
   with project/path guidance; other upstream HTTP errors use

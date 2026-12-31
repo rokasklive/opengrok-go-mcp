@@ -50,6 +50,8 @@ type Login interface {
 	Offer() LoginOffer
 	// Rejection returns the reason if OpenGrok rejected the login in use.
 	Rejection() *opengrok.AuthRejectedError
+	// Changed reports whether the login was replaced since connect checked one.
+	Changed() bool
 	// Wait is how long a call may wait for the user.
 	Wait() time.Duration
 }
@@ -151,6 +153,9 @@ func (g *startupGate) start() {
 // cannot. Calls made at the same time share one attempt.
 func (g *startupGate) wait(ctx context.Context) error {
 	g.mu.Lock()
+	if g.ready && g.login != nil && g.login.Changed() {
+		g.ready = false // it can see other projects
+	}
 	if g.ready {
 		g.mu.Unlock()
 		return nil
@@ -276,18 +281,20 @@ func (g *startupGate) explain(ctx context.Context, req *mcp.CallToolRequest, pro
 	if offer == nil || offer.URL == "" {
 		return structuredToolErrorBodyResult(body)
 	}
-	ask, action := g.askUser(ctx, req, offer)
+	// One limit for the answer of the client and the login after it.
+	waiting, cancel := context.WithTimeout(ctx, g.login.Wait())
+	defer cancel()
+	ask, action := g.askUser(waiting, req, offer)
 	if ask != nil {
 		return ask, nil
 	}
 	switch action {
 	case "accept":
-		timer := time.NewTimer(g.login.Wait())
-		defer timer.Stop()
 		select {
-		case <-ctx.Done():
-			return nil, ctx.Err()
-		case <-timer.C:
+		case <-waiting.Done():
+			if ctx.Err() != nil {
+				return nil, ctx.Err()
+			}
 			// The login can take longer than the client waits for an answer.
 		case <-offer.Done:
 			result, err, problem := run()

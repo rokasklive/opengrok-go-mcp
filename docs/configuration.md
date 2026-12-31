@@ -211,8 +211,8 @@ Without verification, anyone on the network path can pose as OpenGrok and read t
 A server with both problems needs both settings. They apply to every request to OpenGrok:
 the API, raw files and project discovery.
 
-Plain `http://` addresses work too. The server logs a warning at startup if a login is
-then sent unencrypted.
+Plain `http://` addresses work too. The server logs a warning if a login is then sent
+unencrypted. If an `https://` address redirects to `http://`, the login is not sent there.
 
 ## Context Expansion
 

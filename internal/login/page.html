@@ -84,7 +84,7 @@ button:active { background: #0f2569; }
 {{with .Error}}<p class="error" role="alert">{{.}}</p>{{end}}
 {{if .Form}}
 <form method="post">
-<label>User name <input name="username" autocomplete="username" autocapitalize="none" spellcheck="false" value="{{.User}}" autofocus></label>
+<label>User name <input name="username" autocomplete="username" autocapitalize="none" spellcheck="false" value="{{.User}}"{{if not (or .Warnings .Error)}} autofocus{{end}}></label>
 <label>Password <input name="password" type="password" autocomplete="current-password"></label>
 <details>
 <summary>Use an API token instead</summary>

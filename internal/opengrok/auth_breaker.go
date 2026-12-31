@@ -45,12 +45,9 @@ func (c *Client) AuthRejection() *AuthRejectedError {
 }
 
 // SetAuthorizationHeader replaces the login for all further requests, and
-// forgets that the earlier one was rejected. The same login stays rejected.
+// forgets that the earlier one was rejected, even if it is the same.
 func (c *Client) SetAuthorizationHeader(value string) {
-	value = strings.TrimSpace(value)
-	if c.breaker.login.Load().header != value {
-		c.breaker.login.Store(&loginState{header: value})
-	}
+	c.breaker.login.Store(&loginState{header: strings.TrimSpace(value)})
 }
 
 type backgroundReadKey struct{}
@@ -75,6 +72,21 @@ func (c *Client) installAuthBreaker() {
 	c.breaker.login.Store(&loginState{})
 	httpClient := *c.httpClient
 	httpClient.Transport = c.breaker
+	checkRedirect := httpClient.CheckRedirect
+	httpClient.CheckRedirect = func(req *http.Request, via []*http.Request) error {
+		// net/http drops the login for another host, but not for the same one
+		// without encryption.
+		if via[0].URL.Scheme == "https" && req.URL.Scheme == "http" {
+			req.Header.Del("Authorization")
+		}
+		if checkRedirect != nil {
+			return checkRedirect(req, via)
+		}
+		if len(via) >= 10 { // like net/http
+			return errors.New("stopped after 10 redirects")
+		}
+		return nil
+	}
 	c.httpClient = &httpClient
 }
 
@@ -96,10 +108,14 @@ type loginState struct {
 
 func (b *authBreaker) RoundTrip(req *http.Request) (*http.Response, error) {
 	login := b.login.Load()
-	if req.Header.Get("Authorization") != login.header {
-		// The login was replaced after this request was built, so its result
-		// says nothing about the new one.
+	if sent := req.Header.Get("Authorization"); sent != login.header {
+		// The login was replaced after this request was built, or a redirect
+		// dropped it. The result says nothing about the new one, and the old one
+		// may have been rejected, so it is not sent again.
 		login = &loginState{}
+		if sent != "" {
+			login.rejected.Store(&AuthRejectedError{Method: req.Method, Path: req.URL.Path, At: time.Now()})
+		}
 	}
 	rejected, rejection := &login.rejected, login.rejected.Load()
 	if rejection == nil && req.Context().Value(backgroundReadKey{}) != nil {

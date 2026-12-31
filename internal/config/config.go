@@ -302,8 +302,13 @@ func splitBaseURL(address string) (web, api string) {
 
 // APIAddress returns the OpenGrok API address for messages, without a login or
 // query. If the path may contain a mistyped login, it returns only the host.
-func (c Config) APIAddress() string {
-	address, err := url.Parse(c.OpenGrokAPIBaseURL)
+func (c Config) APIAddress() string { return addressForMessages(c.OpenGrokAPIBaseURL) }
+
+// WebAddress is like APIAddress, for the web UI.
+func (c Config) WebAddress() string { return addressForMessages(c.OpenGrokWebBaseURL) }
+
+func addressForMessages(value string) string {
+	address, err := url.Parse(value)
 	if err != nil {
 		return ""
 	}

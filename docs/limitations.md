@@ -202,17 +202,19 @@ change before a stable release.
   `TOOL_UNAVAILABLE`. Once a check has succeeded, the list stays as it is until
   restart, even if one of the probes failed only for a moment.
 
-- **Rejected credentials stop all requests until restart.** Behind OpenGrok is
+- **Rejected credentials stop all requests until they are replaced.** Behind OpenGrok is
   usually a directory (LDAP/AD) where each rejected request is a failed login, so
   the first response that rejects the configured credentials — a 401 with a
   `WWW-Authenticate` challenge for the scheme sent, or any 401 from search — ends
-  all traffic for the life of the process. The server stays up (exiting would make
-  clients restart it and try again) and every tool returns `AUTH_REJECTED`. Fix
-  the token, or reset the password to match it, then restart the server. A bare
+  all traffic with them. The server stays up (exiting would make
+  clients restart it and try again) and every tool returns `AUTH_REJECTED`.
+  If they come from `OPENGROK_MCP_API_TOKEN`, fix the token, or reset the password
+  to match it, then restart the server. If they come from the login page or the
+  credential store, log in again; no restart is needed. A bare
   401 from another endpoint can be OpenGrok's API-token check with valid
   credentials, so it does not count. When a search reads files only to locate a
-  phrase and one of those reads is rejected, only such reads stop until restart;
-  search keeps working.
+  phrase and one of those reads is rejected, only such reads stop until
+  then; search keeps working.
 
 - **Zero discovered projects is a valid startup state.** When API and scrape
   discovery both fail and no explicit project list or default is configured, the

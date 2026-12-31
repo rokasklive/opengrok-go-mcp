@@ -91,7 +91,7 @@ func wantLoginLink(t *testing.T, session *mcp.ClientSession, code string) string
 
 func wantResult(t *testing.T, session *mcp.ClientSession) {
 	t.Helper()
-	if body, raw := searchCompact(t, session); body.ErrorCode != "" {
+	if body, raw := searchCompact(t, session); body.ErrorCode != "" || strings.Contains(raw, `"isError":true`) || !strings.Contains(raw, `"results"`) {
 		t.Fatalf("search failed: %s", raw)
 	}
 }
@@ -346,7 +346,9 @@ func TestLoginDuringCalls(t *testing.T) {
 		for range 8 {
 			group.Go(func() {
 				for range 5 {
-					searchCompact(t, session)
+					if body, raw := searchCompact(t, session); body.ErrorCode != "AUTH_REJECTED" && !strings.Contains(raw, `"results"`) {
+						t.Errorf("got %s", raw)
+					}
 				}
 			})
 		}
@@ -451,5 +453,60 @@ func TestLoginCommandProblems(t *testing.T) {
 	defer keyring.MockInit()
 	if err := runLogin([]string{"https://host/source"}, io.Discard); err == nil || !strings.Contains(err.Error(), "no credential store") {
 		t.Errorf("error = %v", err)
+	}
+}
+
+// An account can be locked for a while, so the same login can work again.
+func TestSameLoginWorksAgain(t *testing.T) {
+	grok := newLockedOpenGrok(t)
+	session := connectClient(t, grok.config())
+	postLogin(t, wantLoginLink(t, session, "AUTH_REQUIRED"), "s3cret", false)
+	wantResult(t, session)
+	grok.password.Store("locked")
+	link := wantLoginLink(t, session, "AUTH_REJECTED")
+	grok.password.Store("s3cret")
+	if page := postLogin(t, link, "s3cret", false); !strings.Contains(page, "Logged in") {
+		t.Fatalf("page after the login:\n%s", page)
+	}
+	wantResult(t, session)
+}
+
+// A link stays open while the server finds a login that the command saved. If
+// the user then logs in on it as somebody else, the server checks again.
+func TestLoginThatReplacesAWorkingOne(t *testing.T) {
+	grok := newLockedOpenGrok(t)
+	session := connectClient(t, grok.config())
+	link := wantLoginLink(t, session, "AUTH_REQUIRED")
+	if err := loginStore(validated(t, grok.config()), false).Save("Basic amFuZTpzM2NyZXQ="); err != nil {
+		t.Fatal(err)
+	}
+	wantResult(t, session)
+
+	grok.password.Store("other")
+	postLogin(t, link, "other", false)
+	var checks atomic.Int32
+	grok.hold.Store(func(r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/projects/indexed") {
+			checks.Add(1)
+		}
+	})
+	wantResult(t, session)
+	if checks.Load() == 0 {
+		t.Error("the projects of the new login were not read")
+	}
+}
+
+func TestLoginAddress(t *testing.T) {
+	cfg := config.Default()
+	cfg.OpenGrokWebBaseURL, cfg.OpenGrokAPIBaseURL = "https://a/source", "https://a/source/api/v1"
+	if got := loginAddress(cfg); got != "https://a/source" {
+		t.Errorf("got %q", got)
+	}
+	cfg.OpenGrokWebBaseURL, cfg.OpenGrokAPIBaseURL = "https://a/source?key=s3cret", "https://api.b/api/v1?key=s3cret"
+	if got := loginAddress(cfg); got != "https://a/source and https://api.b/api/v1" {
+		t.Errorf("got %q", got)
+	}
+	if got := loginCommand(cfg, false); strings.Contains(got, "s3cret") {
+		t.Errorf("command = %q", got)
 	}
 }

@@ -209,3 +209,45 @@ func TestAuthBreakerKeepsBackgroundRejectionsSeparate(t *testing.T) {
 		t.Fatal("AuthRejection() = nil, want the rejection")
 	}
 }
+
+// A request that was built before the login was replaced must not send the old
+// one again, because it may have been rejected.
+func TestAuthBreakerDoesNotSendAReplacedLogin(t *testing.T) {
+	server, requests := countingServer(t, func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(emptySearchJSON))
+	})
+	client := NewClient(server.URL+"/api/v1", server.Client(), WithBasicAuthToken("old"))
+	late, err := http.NewRequest(http.MethodGet, server.URL+"/api/v1/search", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client.addAuth(late)
+	client.SetAuthorizationHeader("Basic new")
+	if _, err := client.httpClient.Do(late); !IsAuthRejection(err) || requests.Load() != 0 {
+		t.Errorf("error = %v after %d requests, want a rejection without a request", err, requests.Load())
+	}
+	if client.AuthRejection() != nil {
+		t.Error("the new login counts as rejected")
+	}
+}
+
+func TestLoginIsNotSentAfterARedirectWithoutEncryption(t *testing.T) {
+	var got atomic.Value
+	plain := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		got.Store(r.URL.Path + " " + r.Header.Get("Authorization"))
+	}))
+	defer plain.Close()
+	for _, start := range []func(http.Handler) *httptest.Server{httptest.NewTLSServer, httptest.NewServer} {
+		first := start(http.RedirectHandler(plain.URL+"/", http.StatusFound))
+		defer first.Close()
+		client := NewClient(first.URL+"/api/v1", first.Client(), WithBasicAuthToken("secret"))
+		_, _ = client.ListProjects(t.Context())
+		want := "/ Basic secret" // without encryption from the start, the user was warned
+		if first.TLS != nil {
+			want = "/ "
+		}
+		if got.Load() != want {
+			t.Errorf("from %s: got %q, want %q", first.URL, got.Load(), want)
+		}
+	}
+}

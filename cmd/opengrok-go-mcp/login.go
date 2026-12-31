@@ -37,9 +37,10 @@ type userLogin struct {
 	page       *login.Page // nil if HTTP mode must not have one
 	clearCache func()
 
-	mu     sync.Mutex
-	header string
-	failed bool // OpenGrok did not accept header
+	mu      sync.Mutex
+	header  string
+	failed  bool // OpenGrok did not accept header
+	changed bool // connect has not checked header yet
 }
 
 func newUserLogin(cfg config.Config, httpClient *http.Client, client *opengrok.Client, clearCache func()) *userLogin {
@@ -48,7 +49,7 @@ func newUserLogin(cfg config.Config, httpClient *http.Client, client *opengrok.C
 		return u
 	}
 	u.page = &login.Page{
-		OpenGrok:  cfg.OpenGrokWebBaseURL,
+		OpenGrok:  loginAddress(cfg),
 		Warnings:  loginWarnings(cfg, cfg.Transport == config.TransportHTTP),
 		PublicURL: cfg.LoginPageURL,
 		Submit:    u.submit,
@@ -64,6 +65,14 @@ func newUserLogin(cfg config.Config, httpClient *http.Client, client *opengrok.C
 
 func loginStore(cfg config.Config, shared bool) *login.Store {
 	return login.NewStore(cfg.OpenGrokAPIBaseURL, cfg.OpenGrokWebBaseURL, shared)
+}
+
+// loginAddress names every address that gets the login.
+func loginAddress(cfg config.Config) string {
+	if cfg.OpenGrokAPIBaseURL == cfg.OpenGrokWebBaseURL+"/api/v1" {
+		return cfg.WebAddress()
+	}
+	return cfg.WebAddress() + " and " + cfg.APIAddress()
 }
 
 // isLoopback reports whether only this computer can reach address, which is a
@@ -113,7 +122,7 @@ func (u *userLogin) connect(backend mcpserver.Backend) (config.Config, error) {
 		}
 		u.mu.Lock()
 		if u.header == cfg.OpenGrokAuthHeader {
-			u.failed = needsLogin(err)
+			u.failed, u.changed = needsLogin(err), false
 			u.mu.Unlock()
 			return resolved, err
 		}
@@ -146,9 +155,10 @@ func (u *userLogin) choose() string {
 // use sends header with all further requests. The caller holds mu.
 func (u *userLogin) use(header string) {
 	if header != u.header {
-		u.header, u.failed = header, false
+		u.header, u.failed, u.changed = header, false, true
 		u.client.SetAuthorizationHeader(header)
 		u.clearCache() // another login can see other projects
+		warnUnencrypted(u.cfg)
 	}
 }
 
@@ -159,6 +169,7 @@ func (u *userLogin) submit(header string, remember bool) (string, error) {
 		return "", err
 	}
 	u.mu.Lock()
+	u.header = "" // it works now, even if it is the one that was rejected
 	u.use(header)
 	u.mu.Unlock()
 
@@ -213,6 +224,12 @@ func refusedFunctions(cfg config.Config) string {
 
 func (u *userLogin) Rejection() *opengrok.AuthRejectedError { return u.client.AuthRejection() }
 
+func (u *userLogin) Changed() bool {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	return u.changed
+}
+
 func (u *userLogin) Wait() time.Duration {
 	if u.cfg.Transport == config.TransportHTTP {
 		return 5 * time.Second // the answer must be sent before the write timeout
@@ -238,7 +255,7 @@ func (u *userLogin) Offer() mcpserver.LoginOffer {
 }
 
 func (u *userLogin) offer(link string, done <-chan struct{}, shared bool) mcpserver.LoginOffer {
-	request := fmt.Sprintf("Log in to OpenGrok at %s. The AI does not see your password.", u.cfg.OpenGrokWebBaseURL)
+	request := fmt.Sprintf("Log in to OpenGrok at %s. The AI does not see your password.", loginAddress(u.cfg))
 	place := "It works only in a browser on the computer where the OpenGrok MCP server runs."
 	if u.cfg.LoginPageURL != "" {
 		place = "It opens a page of the OpenGrok MCP server."
@@ -279,9 +296,9 @@ func loginCommand(cfg config.Config, shared bool) string {
 		command += "--insecure-skip-tls-verify "
 	}
 	if cfg.OpenGrokAPIBaseURL == cfg.OpenGrokWebBaseURL+"/api/v1" {
-		return command + cfg.OpenGrokWebBaseURL
+		return command + cfg.WebAddress()
 	}
-	return command + "--web-base-url " + cfg.OpenGrokWebBaseURL + " " + cfg.OpenGrokAPIBaseURL
+	return command + "--web-base-url " + cfg.WebAddress() + " " + cfg.APIAddress()
 }
 
 // openBrowser is a variable for tests.
@@ -392,7 +409,7 @@ func askForLogin(out io.Writer, cfg config.Config, httpClient *http.Client, stor
 
 	var saved bool // read after done, which is closed after the last Submit
 	page := &login.Page{
-		OpenGrok: cfg.OpenGrokWebBaseURL,
+		OpenGrok: loginAddress(cfg),
 		Warnings: loginWarnings(cfg, shared),
 		Remember: func() login.Remember { return login.RememberAlways },
 		Submit: func(header string, _ bool) (string, error) {

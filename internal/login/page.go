@@ -42,7 +42,7 @@ const (
 // Page is a web page that asks the user for the OpenGrok login. It exists only
 // while a link to it is open.
 type Page struct {
-	OpenGrok string   // address that gets the login
+	OpenGrok string   // address or addresses that get the login
 	Warnings []string // shown above the form
 	Remember func() Remember
 	// Submit tries the login. An error is shown with the form, and a note on

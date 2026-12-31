@@ -144,7 +144,12 @@ func TestPagePictureAndScript(t *testing.T) {
 	if art, err := pageArt.ReadDir("art"); err != nil || len(pictures) != len(art) {
 		t.Fatalf("the page has %d pictures and the program %d (%v)", len(pictures), len(art), err)
 	}
+	seen := map[string]bool{}
 	for _, picture := range pictures {
+		if seen[picture[1]] {
+			t.Errorf("%s is on the page twice", picture[1])
+		}
+		seen[picture[1]] = true
 		resp, _ := send(t, http.MethodGet, link[:strings.LastIndex(link, "/")+1]+picture[1], nil, nil)
 		if resp.StatusCode != http.StatusOK || resp.Header.Get("Content-Type") != "image/webp" {
 			t.Errorf("%s: status %d, headers %v", picture[1], resp.StatusCode, resp.Header)
@@ -166,7 +171,7 @@ func TestLastPageHasItsPictures(t *testing.T) {
 				default:
 				}
 			}
-			if strings.Contains(body, ".webp") || strings.Count(body, `<img src="data:image/webp;base64,`) != strings.Count(body, "<img ") {
+			if strings.Count(body, "<img ") == 0 || strings.Contains(body, ".webp") || strings.Count(body, `<img src="data:image/webp;base64,`) != strings.Count(body, "<img ") {
 				t.Errorf("a picture is not in the last page:\n%.4000s", body)
 			}
 		})

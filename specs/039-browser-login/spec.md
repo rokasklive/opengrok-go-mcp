@@ -30,7 +30,7 @@ The page says that everyone who can reach the MCP server uses the login. If the 
 - **FR-001** The password never reaches the MCP client, a log, a URL, a flag or a file. The page never shows a saved login.
 - **FR-002** Without `OPENGROK_MCP_LOGIN_PAGE_URL` the page has a listener of its own on `127.0.0.1`, so a proxy in front of the MCP endpoint does not publish it. It refuses other `Host` names.
 - **FR-003** A link has a random code. A form sent by another website is refused.
-- **FR-004** The page shows the OpenGrok address that gets the login, and warns if the login is shared, if OpenGrok or the page is not encrypted, and if the certificate is not checked.
+- **FR-004** The page shows every OpenGrok address that gets the login, and warns if the login is shared, if OpenGrok or the page is not encrypted, and if the certificate is not checked.
 - **FR-005** A login is tried once with OpenGrok before it is used. A failed one changes nothing.
 - **FR-006** A saved login belongs to one pair of API and web address. Logins for HTTP mode are saved apart, so a personal login is never shared without the warning.
 - **FR-007** `OPENGROK_MCP_API_TOKEN` takes precedence and turns the page off.

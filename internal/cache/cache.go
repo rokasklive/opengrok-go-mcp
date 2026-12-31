@@ -20,6 +20,7 @@ type Cache struct {
 	items      map[string]*list.Element
 	order      *list.List
 	defaultTTL time.Duration
+	cleared    int
 }
 
 // New creates a Cache with the given default TTL.
@@ -58,6 +59,11 @@ func (c *Cache) Set(key string, value any) {
 func (c *Cache) SetWithTTL(key string, value any, ttl time.Duration) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	c.set(key, value, ttl)
+}
+
+// set stores a value. The caller holds mu.
+func (c *Cache) set(key string, value any, ttl time.Duration) {
 	if el, ok := c.items[key]; ok {
 		e := el.Value.(*entry)
 		e.value = value
@@ -68,6 +74,23 @@ func (c *Cache) SetWithTTL(key string, value any, ttl time.Duration) {
 	e := &entry{key: key, value: value, expiresAt: time.Now().Add(ttl)}
 	el := c.order.PushFront(e)
 	c.items[key] = el
+}
+
+// Cleared returns how many times Clear was called, for SetSince.
+func (c *Cache) Cleared() int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.cleared
+}
+
+// SetSince is like Set, but does nothing if the cache was cleared since Cleared
+// returned that number.
+func (c *Cache) SetSince(cleared int, key string, value any) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.cleared == cleared {
+		c.set(key, value, c.defaultTTL)
+	}
 }
 
 // EvictOldest removes the least-recently-used entry.
@@ -120,6 +143,7 @@ func (c *Cache) Delete(key string) {
 func (c *Cache) Clear() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	c.cleared++
 	c.items = make(map[string]*list.Element)
 	c.order.Init()
 }

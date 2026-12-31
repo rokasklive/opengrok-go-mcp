@@ -21,11 +21,8 @@ import (
 // newHTTPClient returns the client for all requests to OpenGrok.
 func newHTTPClient(cfg config.Config) (*http.Client, error) {
 	client := &http.Client{Timeout: cfg.ReadTimeout}
-	if cfg.OpenGrokAuthHeader != "" && slices.ContainsFunc(
-		[]string{cfg.OpenGrokAPIBaseURL, cfg.OpenGrokWebBaseURL},
-		func(address string) bool { return strings.HasPrefix(strings.ToLower(address), "http://") },
-	) {
-		log.Printf("WARNING: the OpenGrok login is sent unencrypted, because the OpenGrok address starts with http://.")
+	if cfg.OpenGrokAuthHeader != "" {
+		warnUnencrypted(cfg)
 	}
 	if !cfg.InsecureSkipTLSVerify && !cfg.AllowLegacyTLS && cfg.CAFile == "" {
 		return client, nil
@@ -54,6 +51,15 @@ func newHTTPClient(cfg config.Config) (*http.Client, error) {
 	transport.TLSClientConfig = tlsConfig
 	client.Transport = transport
 	return client, nil
+}
+
+func warnUnencrypted(cfg config.Config) {
+	if slices.ContainsFunc(
+		[]string{cfg.OpenGrokAPIBaseURL, cfg.OpenGrokWebBaseURL},
+		func(address string) bool { return strings.HasPrefix(strings.ToLower(address), "http://") },
+	) {
+		log.Printf("WARNING: the OpenGrok login is sent unencrypted, because the OpenGrok address starts with http://.")
+	}
 }
 
 // loadRoots returns the system's trusted roots plus the certificates in path.
