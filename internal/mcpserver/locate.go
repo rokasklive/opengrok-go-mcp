@@ -146,7 +146,7 @@ func (s *Service) locatePhraseHits(
 		}
 		warnings.add(warnFirstMatchOnly, fmt.Sprintf(
 			"OpenGrok matched this phrase per file, not per line, so each file is listed once, at its first match. "+
-				"Later pages do not return the other matches. Files with more matches: %d (%s). Read a file to see all of its matches.%s",
+				"Later pages do not return the other matches, so the total number of matches is not known. Files with more matches: %d (%s). Read a file to see all of its matches.%s",
 			len(withMore), names, wordHint(req),
 		))
 	}

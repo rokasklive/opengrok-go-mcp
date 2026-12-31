@@ -236,7 +236,7 @@ func registerGatewayTools(server *mcp.Server, tools *toolSet, service *Service, 
 			sort.Strings(enabledOps)
 			return nil, GatewayCallOutput{}, &Error{
 				Code:    codeUnknownOperation,
-				Message: fmt.Sprintf("unknown operation %q; enabled operations: %v", input.Operation, enabledOps),
+				Message: fmt.Sprintf("unknown operation %q; enabled operations: %v. The resource opengrok://capabilities says why others are off.", input.Operation, enabledOps),
 			}
 		}
 		result, err := op.Call(ctx, input.Payload)

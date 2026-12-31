@@ -3,6 +3,7 @@
 package mcpserver
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/rokasklive/opengrok-go-mcp/internal/config"
@@ -93,6 +94,16 @@ func (w *warningSet) addOnce(code, message string) {
 		}
 	}
 	w.add(code, message)
+}
+
+// totalResults returns n, or nil if a warning says that results can be missing or that
+// one of them can stand for several.
+func (w *warningSet) totalResults(n int) *int {
+	incomplete := []string{warnCommitsLimited, warnFirstMatchOnly, warnLineNumberUnknown, warnSymbolNamesMissing, warnUncertainAttribution}
+	if slices.ContainsFunc(w.items, func(item Warning) bool { return slices.Contains(incomplete, item.Code) }) {
+		return nil
+	}
+	return &n
 }
 
 func (w *warningSet) merge(other WarningFields) {

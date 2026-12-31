@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 	"unicode/utf8"
 
 	"github.com/rokasklive/opengrok-go-mcp/internal/opengrok"
@@ -67,7 +68,7 @@ func (noSuchPath) History(context.Context, string, string, int, int, bool) (open
 
 func TestHistoryOfAnUnknownPathSaysHowToFindIt(t *testing.T) {
 	_, err := NewService(testConfig(), noSuchPath{&fakeBackend{}}).GetFileHistory(context.Background(), FileHistoryInput{FilePath: "a.go"})
-	if !IsCode(err, codeFileNotFound) || !strings.Contains(err.Error(), "older than the file") || !strings.Contains(err.Error(), "mode=path") {
+	if !IsCode(err, codeFileNotFound) || !strings.Contains(err.Error(), "no path a.go in its copy of platform") || !strings.Contains(err.Error(), "mode=path") {
 		t.Errorf("error = %v", err)
 	}
 }
@@ -311,5 +312,64 @@ func TestDescriptionsSayThatHistoryHasFiles(t *testing.T) {
 	gateway := buildGatewayRegistry(NewService(cfg, &fakeBackend{}), cfg)["file.history"].Manifest.Description
 	if !strings.Contains(gateway, "10 of the files it changed there") {
 		t.Errorf("gateway: %s", gateway)
+	}
+}
+
+func TestReadOfAnUnknownPathSaysThatItCanBeADirectory(t *testing.T) {
+	service := NewService(testConfig(), &fakeBackend{})
+	for _, path := range []string{"/raw/platform/src", "/file/content", "/file/defs"} {
+		message := service.fileError(t.Context(), "platform", "src/a.go", &opengrok.StatusError{Code: 404, Path: path}).Error()
+		if !strings.Contains(message, "directory") || !strings.Contains(message, "mode=path") || strings.Contains(message, "query") || !strings.Contains(message, "no file src/a.go in its copy of platform") {
+			t.Errorf("%s: %s", path, message)
+		}
+	}
+	// If the web address is wrong, no file can be read.
+	message := service.fileError(t.Context(), "platform", "src", &opengrok.StatusError{Code: 404, Path: "/raw/platform/src"}).Error()
+	if !strings.Contains(message, "/raw/platform/src") || !strings.Contains(message, "OPENGROK_MCP_WEB_BASE_URL") {
+		t.Errorf("raw file: %s", message)
+	}
+}
+
+// The advice for a path that was not found only names what works.
+func TestPathAdviceFollowsTheCapabilities(t *testing.T) {
+	notFound := &opengrok.StatusError{Code: 404, Path: "/raw/platform/a.go"}
+	for _, tt := range []struct {
+		search, list bool
+		want         string
+	}{
+		{true, true, "mode=path"},
+		{true, false, "mode=path"},
+		{false, true, "list the files"},
+		{false, false, ""},
+	} {
+		cfg := testConfig()
+		cfg.Capabilities.SearchCode, cfg.Capabilities.ListFiles = tt.search, tt.list
+		service := NewService(cfg, &fakeBackend{fileErr: notFound, definitions: map[string][]opengrok.Definition{"platform:src": {}}})
+		_, readErr := service.GetFileContext(context.Background(), FileContextInput{FilePath: "a.go"})
+		outline, err := service.GetFileOutline(context.Background(), FileOutlineInput{FilePath: "src"})
+		if err != nil || readErr == nil || outline.Warning == nil {
+			t.Fatalf("read error %v, outline %+v, %v", readErr, outline, err)
+		}
+		for _, text := range []string{readErr.Error(), *outline.Warning} {
+			for _, advice := range []string{"mode=path", "list the files"} {
+				if strings.Contains(text, advice) != (advice == tt.want) {
+					t.Errorf("search %t, list %t: %s", tt.search, tt.list, text)
+				}
+			}
+		}
+	}
+}
+
+// The date of the copy tells a file that is newer from a wrong path.
+func TestReadOfAnUnknownFileHasTheDateOfTheCopy(t *testing.T) {
+	cfg := testConfig()
+	cfg.Capabilities.FileHistory = true
+	service := NewService(cfg, &fakeBackend{
+		fileErr: &opengrok.StatusError{Code: 404, Path: "/raw/platform/a.go"},
+		history: []opengrok.HistoryEntry{{Revision: "1", Date: time.Date(2026, 3, 4, 0, 0, 0, 0, time.UTC).UnixMilli()}},
+	})
+	_, err := service.GetFileContext(t.Context(), FileContextInput{FilePath: "a.go"})
+	if err == nil || !strings.Contains(err.Error(), "newest commit in the copy of platform is from 2026-03-04") {
+		t.Errorf("error = %v", err)
 	}
 }

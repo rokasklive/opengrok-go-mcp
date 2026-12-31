@@ -39,7 +39,7 @@ func (s *Service) GetFileContext(ctx context.Context, input FileContextInput) (F
 	}
 	content, err := s.backend.FileContent(contentCtx, projects[0], input.FilePath)
 	if err != nil {
-		return FileContextOutput{}, mapFileContentError(err)
+		return FileContextOutput{}, s.fileError(ctx, projects[0], input.FilePath, err)
 	}
 
 	read := s.pagedFileContext

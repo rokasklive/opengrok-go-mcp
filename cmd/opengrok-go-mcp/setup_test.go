@@ -293,6 +293,9 @@ func TestSetupSaysWhatTheLoginMayNotDo(t *testing.T) {
 		if !strings.Contains(out.String(), want) || token == "" && strings.Contains(out.String(), "refused this login") {
 			t.Errorf("login %t: want %q in\n%s", token != "", want, out.String())
 		}
+		if !strings.Contains(out.String(), "opengrok://capabilities explains each") {
+			t.Errorf("login %t: nothing says where the operations are named:\n%s", token != "", out.String())
+		}
 		if _, err := os.Stat(path); err != nil {
 			t.Errorf("the connection was not saved: %v", err)
 		}

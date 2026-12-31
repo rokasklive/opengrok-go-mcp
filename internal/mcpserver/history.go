@@ -79,7 +79,7 @@ func (s *Service) GetFileHistory(ctx context.Context, input FileHistoryInput) (F
 		history, err = s.backend.History(ctx, project, filePath, offset, pageSize+1, false)
 	}
 	if err != nil {
-		return FileHistoryOutput{}, mapFileContentError(err)
+		return FileHistoryOutput{}, s.fileError(ctx, project, filePath, err)
 	}
 	entries := history.Entries
 	page := entries[:min(len(entries), pageSize)]

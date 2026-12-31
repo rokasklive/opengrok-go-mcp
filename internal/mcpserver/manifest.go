@@ -3,6 +3,7 @@
 package mcpserver
 
 import (
+	"maps"
 	"slices"
 
 	"github.com/rokasklive/opengrok-go-mcp/internal/config"
@@ -107,6 +108,11 @@ func fullToolCapabilities(cfg config.Config) []config.ToolCapability {
 		{"get_file_outline", cfg.Capabilities.FileOutline, "Names, kinds, signatures and lines of what a file defines."},
 		{"get_file_history", cfg.Capabilities.FileHistory, "Commits that changed a file or directory."},
 		{"get_file_context", cfg.Capabilities.GetFileContext, "Read a line window in a file."},
+		{"memory_set", memoryToolsEnabled(cfg), "Store a value until the server stops."},
+		{"memory_get", memoryToolsEnabled(cfg), "Read a stored value."},
+		{"memory_list", memoryToolsEnabled(cfg), "List stored values."},
+		{"memory_delete", memoryToolsEnabled(cfg), "Delete a stored value."},
+		{"memory_clear", memoryToolsEnabled(cfg), "Delete all stored values."},
 	}
 	out := make([]config.ToolCapability, 0, len(specs))
 	for _, spec := range specs {
@@ -119,14 +125,42 @@ func fullToolCapabilities(cfg config.Config) []config.ToolCapability {
 			Summary:    spec.summary,
 		})
 	}
-	if cfg.Capabilities.Memory && memoryToolsEnabled(cfg) {
-		out = append(out, config.ToolCapability{
-			Name:       "memory_set",
-			Operations: []string{"memory_set", "memory_get", "memory_list", "memory_delete", "memory_clear"},
-			Summary:    "Process-scoped ephemeral memory (stdio full surface only).",
-		})
-	}
 	return out
+}
+
+// surfaceOperations names all operations of the tool surface as a client calls them.
+func surfaceOperations(cfg config.Config) []string {
+	var names []string
+	switch cfg.ToolSurface {
+	case config.ToolSurfaceCompact:
+		for _, tool := range compactToolCapabilities(cfg) {
+			for _, operation := range tool.Operations {
+				names = append(names, tool.Name+" operation="+operation)
+			}
+		}
+	case config.ToolSurfaceGateway:
+		names = slices.Sorted(maps.Keys(buildGatewayRegistry(nil, cfg)))
+	default:
+		for _, tool := range fullToolCapabilities(cfg) {
+			names = append(names, tool.Name)
+		}
+	}
+	return names
+}
+
+// operationsWithout returns the operations that are missing if only off is turned off.
+func operationsWithout(cfg config.Config, off func(*config.Capabilities)) []string {
+	if off == nil {
+		return nil
+	}
+	cfg.Capabilities = config.Capabilities{
+		ListProjects: true, SearchCode: true, SearchSymbolDefinitions: true, SearchSymbolReferences: true, ListSymbols: true,
+		GetFileContext: true, ListFiles: true, FileOutline: true, FileHistory: true,
+	}
+	all := surfaceOperations(cfg)
+	off(&cfg.Capabilities)
+	left := surfaceOperations(cfg)
+	return slices.DeleteFunc(all, func(name string) bool { return slices.Contains(left, name) })
 }
 
 func gatedCapabilities(cfg config.Config) []config.GatedCapability {
@@ -134,6 +168,7 @@ func gatedCapabilities(cfg config.Config) []config.GatedCapability {
 		name        string
 		probe       string // its name in Refused
 		enabled     bool
+		off         func(*config.Capabilities) // turns off what needs it
 		reason      string
 		remediation string
 	}
@@ -142,6 +177,7 @@ func gatedCapabilities(cfg config.Config) []config.GatedCapability {
 			name:        "SearchCode",
 			probe:       "search_code",
 			enabled:     cfg.Capabilities.SearchCode,
+			off:         func(c *config.Capabilities) { c.SearchCode = false },
 			reason:      "PROBE_FAILED",
 			remediation: "Verify OpenGrok search access. If probes return 401/403, set OPENGROK_MCP_API_TOKEN and restart.",
 		},
@@ -149,6 +185,7 @@ func gatedCapabilities(cfg config.Config) []config.GatedCapability {
 			name:        "SearchSymbolDefinitions",
 			probe:       "search_symbol_definitions",
 			enabled:     cfg.Capabilities.SearchSymbolDefinitions,
+			off:         func(c *config.Capabilities) { c.SearchSymbolDefinitions, c.ListSymbols = false, false },
 			reason:      "PROBE_FAILED",
 			remediation: "Verify definition search is enabled on OpenGrok. Set OPENGROK_MCP_API_TOKEN if auth is required and restart.",
 		},
@@ -156,6 +193,7 @@ func gatedCapabilities(cfg config.Config) []config.GatedCapability {
 			name:        "SearchSymbolReferences",
 			probe:       "search_symbol_references",
 			enabled:     cfg.Capabilities.SearchSymbolReferences,
+			off:         func(c *config.Capabilities) { c.SearchSymbolReferences = false },
 			reason:      "PROBE_FAILED",
 			remediation: "Verify reference search is enabled on OpenGrok. Set OPENGROK_MCP_API_TOKEN if auth is required and restart.",
 		},
@@ -163,6 +201,7 @@ func gatedCapabilities(cfg config.Config) []config.GatedCapability {
 			name:        "GetFileContext",
 			probe:       "get_file_context",
 			enabled:     cfg.Capabilities.GetFileContext,
+			off:         func(c *config.Capabilities) { c.GetFileContext = false },
 			reason:      "PROBE_FAILED",
 			remediation: "Set OPENGROK_MCP_PROBE_FILE to a readable project/path and restart, or fix raw-file access.",
 		},
@@ -170,6 +209,7 @@ func gatedCapabilities(cfg config.Config) []config.GatedCapability {
 			name:        "FileOutline",
 			probe:       "get_file_outline",
 			enabled:     cfg.Capabilities.FileOutline,
+			off:         func(c *config.Capabilities) { c.FileOutline = false },
 			reason:      "PROBE_FAILED",
 			remediation: "Verify access to OpenGrok /file/defs. Set OPENGROK_MCP_API_TOKEN if auth is required, or OPENGROK_MCP_PROBE_FILE to an indexed project/path if the checked file no longer exists, and restart.",
 		},
@@ -177,6 +217,7 @@ func gatedCapabilities(cfg config.Config) []config.GatedCapability {
 			name:        "FileHistory",
 			probe:       "get_file_history",
 			enabled:     cfg.Capabilities.FileHistory,
+			off:         func(c *config.Capabilities) { c.FileHistory = false },
 			reason:      "PROBE_FAILED",
 			remediation: "Verify access to OpenGrok /history. Set OPENGROK_MCP_API_TOKEN if auth is required, or OPENGROK_MCP_PROBE_FILE to an indexed project/path if the checked file no longer exists, and restart.",
 		},
@@ -184,6 +225,7 @@ func gatedCapabilities(cfg config.Config) []config.GatedCapability {
 			name:        "ListFiles",
 			probe:       "list_files",
 			enabled:     cfg.Capabilities.ListFiles,
+			off:         func(c *config.Capabilities) { c.ListFiles = false },
 			reason:      "PROBE_FAILED",
 			remediation: "Verify OpenGrok /list access for the configured project. Set OPENGROK_MCP_API_TOKEN if auth is required and restart.",
 		},
@@ -201,7 +243,7 @@ func gatedCapabilities(cfg config.Config) []config.GatedCapability {
 		case !slices.Contains(cfg.Capabilities.Refused, g.probe):
 		case cfg.OpenGrokAuthHeader == "":
 			g.reason = "LOGIN_REQUIRED"
-			g.remediation = "OpenGrok did not allow this without a login. Set OPENGROK_MCP_API_TOKEN and restart."
+			g.remediation = "OpenGrok did not allow this without a login. Set OPENGROK_MCP_API_TOKEN to an API token or a login for OpenGrok, in the configuration of this MCP server, and restart the MCP server."
 		default:
 			g.reason = "LOGIN_REFUSED"
 			g.remediation = "OpenGrok refused the login in OPENGROK_MCP_API_TOKEN for this or an earlier check, even if other requests work. Check the login and its permissions, and restart."
@@ -211,6 +253,7 @@ func gatedCapabilities(cfg config.Config) []config.GatedCapability {
 		}
 		out = append(out, config.GatedCapability{
 			Capability:  g.name,
+			Operations:  operationsWithout(cfg, g.off),
 			ReasonCode:  g.reason,
 			Remediation: g.remediation,
 		})

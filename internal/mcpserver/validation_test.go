@@ -182,3 +182,17 @@ func mustToolErrorBody(t *testing.T, result *mcp.CallToolResult) ToolErrorBody {
 	}
 	return body
 }
+
+func TestOperationThatIsOffIsNotCalledInvalid(t *testing.T) {
+	capabilities := allCapabilities()
+	capabilities.ListFiles = false
+	session, _ := compactTestServer(t, capabilities)
+	result, err := session.CallTool(t.Context(), &mcp.CallToolParams{Name: "opengrok_projects", Arguments: map[string]any{"operation": "files"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := mustToolErrorBody(t, result)
+	if body.ErrorCode != codeUnknownOperation || !strings.Contains(body.Message, "is off") || !strings.Contains(body.Suggestion, "opengrok://capabilities") {
+		t.Errorf("body = %+v", body)
+	}
+}

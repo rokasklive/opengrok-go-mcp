@@ -5,6 +5,7 @@ package mcpserver
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -143,5 +144,97 @@ func TestFindSymbolAndReferencesReportsPaginationCounts(t *testing.T) {
 	}
 	if out.ResultsOnPage != len(out.References) || out.ResultsOnPage == 0 {
 		t.Fatalf("results_on_page = %d, len(references) = %d, want equal and non-zero", out.ResultsOnPage, len(out.References))
+	}
+}
+
+// total_hits counts files, so a page with all results says how many they are.
+func TestTotalResultsNeedsAllResultsOnThePage(t *testing.T) {
+	backend := &fakeBackend{searchResult: opengrok.SearchResult{TotalHits: 1, Hits: []opengrok.Hit{
+		{Project: "platform", FilePath: "a.go", LineNumber: 1, Snippet: strPtr("func Engine() {}")},
+		{Project: "platform", FilePath: "a.go", LineNumber: 5, Snippet: strPtr("func Engine2() {}")},
+	}}, fileContent: "func Engine() {}\n", definitions: map[string][]opengrok.Definition{
+		"platform:a.go": {{Symbol: "Engine", Type: "func", Line: 1}, {Symbol: "Engine2", Type: "func", Line: 5}},
+	}}
+	service := NewService(testConfig(), backend)
+	ctx := context.Background()
+	check := func(name string, onPage int, results *int, want int, next *string, err error) {
+		t.Helper()
+		total := 0
+		if results != nil {
+			total = *results
+		}
+		if err != nil || total != want || want > 0 && onPage != want || (want == 0) != (next != nil) || (results == nil) != (want == 0) {
+			t.Errorf("%s: total_results = %d, want %d; results_on_page = %d, next_cursor = %v, %v", name, total, want, onPage, next, err)
+		}
+	}
+	search, err := service.SearchCode(ctx, SearchCodeInput{Query: "Engine"})
+	check("search", search.ResultsOnPage, search.TotalResults, 2, search.NextCursor, err)
+	list, err := service.ListSymbols(ctx, ListSymbolsInput{})
+	check("list", list.ResultsOnPage, list.TotalResults, 2, list.NextCursor, err)
+	read, err := service.SearchAndRead(ctx, SearchAndReadInput{Query: "Engine"})
+	check("read", read.ResultsOnPage, read.TotalResults, 2, read.NextCursor, err)
+	find, err := service.FindSymbolAndReferences(ctx, FindSymbolAndReferencesInput{Symbol: "Engine"})
+	check("find", find.ResultsOnPage, find.TotalResults, find.ResultsOnPage, find.NextCursor, err)
+	cross, err := service.SearchCrossProjectReferences(ctx, CrossProjectReferencesInput{Symbol: "Engine", Projects: []string{"platform"}})
+	check("cross", cross.ResultsOnPage, cross.TotalResults, cross.ResultsOnPage, cross.NextCursor, err)
+
+	first, err := service.SearchCode(ctx, SearchCodeInput{Query: "Engine", PageSize: 1})
+	check("first page", first.ResultsOnPage, first.TotalResults, 0, first.NextCursor, err)
+	last, err := service.SearchCode(ctx, SearchCodeInput{Query: "Engine", PageSize: 1, Cursor: first.NextCursor})
+	if err != nil || last.NextCursor != nil || last.TotalResults != nil {
+		t.Errorf("last page: total_results = %d, want none, %v", *last.TotalResults, err)
+	}
+	firstList, err := service.ListSymbols(ctx, ListSymbolsInput{PageSize: 1})
+	check("first list page", firstList.ResultsOnPage, firstList.TotalResults, 0, firstList.NextCursor, err)
+}
+
+// If a warning says that matches are missing, there is no total.
+func TestTotalResultsIsLeftOutIfMatchesAreMissing(t *testing.T) {
+	commits := make([]opengrok.Hit, commitsPerFile)
+	for i := range commits {
+		commits[i] = opengrok.Hit{Project: "platform", FilePath: "a.go", Snippet: strPtr(fmt.Sprintf("r%d Wed Apr 22 17:24:39 UTC 2026 Ada fix", i))}
+	}
+	noLine := []opengrok.Hit{{Project: "platform", FilePath: "a.go", Snippet: strPtr("...")}}
+	uncertain := []opengrok.Hit{{FilePath: "other/a.go", AttributionUncertain: true, Snippet: strPtr("...")}}
+	lines := []opengrok.Hit{{Project: "platform", FilePath: "a.go", LineNumber: 1, Snippet: strPtr("fix")}}
+	for name, tt := range map[string]struct {
+		input   SearchCodeInput
+		hits    []opengrok.Hit
+		content string
+		warning string
+		want    int
+	}{
+		"commit limit":       {SearchCodeInput{Query: "fix", Mode: "history"}, commits, "", warnCommitsLimited, -1},
+		"fewer commits":      {SearchCodeInput{Query: "fix", Mode: "history"}, commits[1:], "", "", commitsPerFile - 1},
+		"first match only":   {SearchCodeInput{Query: `"a(b"`}, noLine, "a(b\na(b\n", warnFirstMatchOnly, -1},
+		"single match":       {SearchCodeInput{Query: `"a(b"`}, noLine, "a(b\n", "", 1},
+		"position not known": {SearchCodeInput{Query: `"a(b"`}, noLine, "other\n", warnLineNumberUnknown, -1},
+		"project not known":  {SearchCodeInput{Query: `"a(b"`}, uncertain, "", warnUncertainAttribution, -1},
+		"limit per file":     {SearchCodeInput{Query: "fix", MaxHitsPerFile: 1}, lines, "", "", -1},
+		"no results":         {SearchCodeInput{Query: "fix"}, nil, "", warnNoResults, 0},
+	} {
+		service := NewService(testConfig(), &fakeBackend{searchResult: opengrok.SearchResult{TotalHits: min(len(tt.hits), 1), Hits: tt.hits}, fileContent: tt.content})
+		out, err := service.SearchCode(context.Background(), tt.input)
+		got := -1 // left out
+		if out.TotalResults != nil {
+			got = *out.TotalResults
+		}
+		if err != nil || got != tt.want || tt.warning != "" && !hasWarning(out.WarningFields, tt.warning) {
+			t.Errorf("%s: total_results = %d, want %d with %q, %+v, %v", name, got, tt.want, tt.warning, out.Warnings, err)
+		}
+	}
+}
+
+// Without the definitions of a file, a kind filter can miss some of its symbols.
+func TestSymbolListHasNoTotalIfNamesAreMissing(t *testing.T) {
+	backend := &fakeBackend{searchResult: opengrok.SearchResult{TotalHits: 2, Hits: []opengrok.Hit{
+		{Project: "platform", FilePath: "a.go", LineNumber: 1, Snippet: strPtr("func Engine() {}")},
+		{Project: "platform", FilePath: "b.go", LineNumber: 1, Snippet: strPtr("func Run(steps int) {}")},
+	}}, definitions: map[string][]opengrok.Definition{"platform:a.go": {{Symbol: "Engine", Type: "func", Line: 1}}}}
+	for _, kind := range []string{"", "func"} {
+		out, err := NewService(testConfig(), backend).ListSymbols(context.Background(), ListSymbolsInput{Kind: kind})
+		if err != nil || out.TotalResults != nil || !hasWarning(out.WarningFields, warnSymbolNamesMissing) {
+			t.Errorf("kind %q: %+v, %v", kind, out, err)
+		}
 	}
 }
