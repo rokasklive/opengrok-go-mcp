@@ -24,7 +24,7 @@ func registerFullTools(server *mcp.Server, tools *toolSet, service *Service, cfg
 		addTool(server, tools, &mcp.Tool{
 			Name: "search_code",
 			Description: joinDescriptionParts(
-				"Search reference/base code in OpenGrok (Apache Lucene backend). Omit project unless the user explicitly names an OpenGrok project; do not infer project from the local repository name. Use mode full_text, path, history, definition, or reference; for file-name searches use mode=path.",
+				"Search reference/base code in OpenGrok (Apache Lucene backend). Omit project unless the user explicitly names an OpenGrok project; do not infer project from the local repository name. Use mode full_text, path, history, definition, or reference; for file-name searches use mode=path (whole names, so cache* for cache_x.go).",
 				compactClaimSlot("Nature", natureClaimID),
 				`QUERY SYNTAX — wrap multi-word queries in quotes for exact-phrase matching. Unquoted extends PaymentProcessor tokenises into independent terms and returns 1000+ noisy hits; quoted "extends PaymentProcessor" returns ~7 exact hits. This server AUTO-QUOTES bare multi-word queries and text copied from code, such as fmt.Errorf(, by default and notes it in the response warning; pass tokenized:true to search the words as independent terms instead. Use path_exclude to drop matches under a path (e.g. path_exclude=test) and path_prefix to restrict to a path.`,
 				compactClaimSlot("Unsupported and pitfalls", "bare-regex", "wildcard-in-phrase", "inheritance", "call-graph"),

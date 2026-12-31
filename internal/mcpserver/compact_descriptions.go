@@ -30,8 +30,8 @@ var compactOperationBlurbs = map[string]map[string]string{
 		"overview": "operation=overview returns language breakdown, file/directory counts, and top-level entries — use for \"what languages does project X use?\", and newest_commit_at",
 	},
 	"opengrok_search": {
-		"code": "operation=code searches text, file paths (mode=path; a directory finds its files), or commit messages (mode=history, one result per commit). " +
-			"Fields such as defs:, path: or date:[20260101 TO 20261231] (file time on the server, not the commit date) work only without mode, or with mode=full_text",
+		"code": "operation=code searches text, file paths (mode=path: whole names, so cache* for cache_x.go; a directory finds its files), or commit messages (mode=history, one result per commit). " +
+			"Fields such as defs:, path: or date:[20260101 TO 20261231] (file time, not commit date) need mode=full_text or none",
 		"read": "operation=read searches and returns the numbered lines around matches in one call. Lines that matches share come once: same_content_as_line names the result that has them. " +
 			staleCitationHint,
 	},

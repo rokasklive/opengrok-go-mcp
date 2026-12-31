@@ -246,7 +246,7 @@ func gatedCapabilities(cfg config.Config) []config.GatedCapability {
 			g.remediation = "OpenGrok did not allow this without a login. The user can run \"opengrok-go-mcp login <address>\" (with --http for a server in HTTP mode), or set OPENGROK_MCP_API_TOKEN in the configuration of this MCP server. Then restart the MCP server."
 		default:
 			g.reason = "LOGIN_REFUSED"
-			g.remediation = "OpenGrok refused the login of this MCP server for this or an earlier check, even if other requests work. Check the login and its permissions, and restart."
+			g.remediation = "OpenGrok refused the current login for this check, or for one before it. The login probably lacks a permission if other requests work. Restart the MCP server after the login or its permissions have changed."
 		}
 		if g.name == "ListFiles" && cfg.Capabilities.SearchCode {
 			g.remediation += " Until then there is no file list or project overview, but a search with mode=path finds files."

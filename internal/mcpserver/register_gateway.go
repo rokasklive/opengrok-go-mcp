@@ -35,7 +35,7 @@ func buildGatewayRegistry(service *Service, cfg config.Config) map[string]gatewa
 		registry["search.code"] = gatewayOperation{
 			Manifest: GatewayOperation{
 				Name:        "search.code",
-				Description: joinDescriptionParts("Search code in OpenGrok (full-text, path, history, definition, or reference).", "Inline fields such as -path:legacy, defs:ClassName or date:[20260101 TO 20261231] (file time on the server, not the commit date) work in full_text mode only.", "A commit found with mode=history links to its file; for a link to the change, use file.history on that file if available.", compactClaimSlot("Nature", natureClaimID), compactClaimSlot("Unsupported and pitfalls", "bare-regex", "wildcard-in-phrase", "inheritance", "call-graph")),
+				Description: joinDescriptionParts("Search code in OpenGrok (full-text, path, history, definition, or reference). mode=path matches whole names, so cache* for cache_x.go.", "Inline fields such as -path:legacy, defs:ClassName or date:[20260101 TO 20261231] (file time on the server, not the commit date) work in full_text mode only.", "A commit found with mode=history links to its file; for a link to the change, use file.history on that file if available.", compactClaimSlot("Nature", natureClaimID), compactClaimSlot("Unsupported and pitfalls", "bare-regex", "wildcard-in-phrase", "inheritance", "call-graph")),
 			},
 			Call: gatewayCall(service.SearchCode),
 		}
