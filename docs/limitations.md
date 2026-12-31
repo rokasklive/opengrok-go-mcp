@@ -49,6 +49,10 @@ change before a stable release.
   their files to tell them apart, for at most 100 files and 5 seconds per page. Lines that it
   cannot check are returned with a warning.
 
+- **Reference searches can miss uses.** OpenGrok 1.14.14 leaves out some references. This was seen in a Go file
+  below a raw string with a quotation mark, which may be the cause. To be sure, search for the name as a single word in `full_text` mode. It
+  ignores case, so it can return more.
+
 - **`defs:`, `refs:` and reference searches do not separate definitions from uses.** They return
   every line that contains the name in the files that OpenGrok picks, also comments. A search with
   `defs:`, `refs:` or plain text also returns the fields of a struct with that name, on lines that do

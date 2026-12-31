@@ -5,7 +5,7 @@ package mcpserver
 import "encoding/json"
 
 type SearchCodeInput struct {
-	Project          string   `json:"project,omitempty" jsonschema:"OpenGrok project; omit unless the user explicitly names one"`
+	Project          string   `json:"project,omitempty" jsonschema:"OpenGrok project; omit to use the default, if one is configured"`
 	Projects         []string `json:"projects,omitempty" jsonschema:"several OpenGrok projects; omit unless the user explicitly names them"`
 	Query            string   `json:"query" jsonschema:"REQUIRED. Several words, or text copied from code such as fmt.Errorf(, match as an exact phrase unless tokenized=true. In full_text mode, Lucene fields such as -path:legacy or defs:ClassName work. Case only matters in mode=definition and reference."`
 	Mode             string   `json:"mode,omitempty" jsonschema:"full_text (default), path (file names), history (commit messages), definition, or reference"`
@@ -26,7 +26,7 @@ type SearchCodeInput struct {
 }
 
 type SymbolSearchInput struct {
-	Project          string   `json:"project,omitempty" jsonschema:"OpenGrok project; omit unless the user explicitly names one"`
+	Project          string   `json:"project,omitempty" jsonschema:"OpenGrok project; omit to use the default, if one is configured"`
 	Projects         []string `json:"projects,omitempty" jsonschema:"several OpenGrok projects; omit unless the user explicitly names them"`
 	Symbol           string   `json:"symbol" jsonschema:"REQUIRED. Symbol name, case-sensitive, without quotes, such as PaymentProcessor or New*"`
 	PathPrefix       string   `json:"path_prefix,omitempty" jsonschema:"only results under this path: whole directory or file names, such as \"src/\" or \"api/client_test.go\", not part of a name"`
@@ -165,7 +165,7 @@ type ListProjectsOutput struct {
 }
 
 type FileContextInput struct {
-	Project            string  `json:"project,omitempty" jsonschema:"OpenGrok project; omit unless the user explicitly names one"`
+	Project            string  `json:"project,omitempty" jsonschema:"OpenGrok project; omit to use the default, if one is configured"`
 	FilePath           string  `json:"file_path" jsonschema:"REQUIRED. Project-relative path, such as the file_path of a search result"`
 	LineNumber         int     `json:"line_number,omitempty" jsonschema:"line to center the window on, such as a line_number of a search result; omit to read the whole file"`
 	Before             int     `json:"before,omitempty" jsonschema:"lines before line_number; 0 uses the default of context_budget"`
@@ -181,7 +181,7 @@ type FileContextInput struct {
 
 // ReadFileInput is the compact opengrok_read operation=file branch (whole-file read).
 type ReadFileInput struct {
-	Project            string  `json:"project,omitempty" jsonschema:"OpenGrok project; omit unless the user explicitly names one"`
+	Project            string  `json:"project,omitempty" jsonschema:"OpenGrok project; omit to use the default, if one is configured"`
 	FilePath           string  `json:"file_path" jsonschema:"REQUIRED. Project-relative path, such as the file_path of a search result"`
 	StartLine          int     `json:"start_line,omitempty" jsonschema:"first line to read, instead of the whole file"`
 	EndLine            int     `json:"end_line,omitempty" jsonschema:"last line to read; default is the end of the file"`
@@ -194,7 +194,7 @@ type ReadFileInput struct {
 
 // ReadContextInput is the compact opengrok_read operation=context branch.
 type ReadContextInput struct {
-	Project            string `json:"project,omitempty" jsonschema:"OpenGrok project; omit unless the user explicitly names one"`
+	Project            string `json:"project,omitempty" jsonschema:"OpenGrok project; omit to use the default, if one is configured"`
 	FilePath           string `json:"file_path" jsonschema:"REQUIRED. Project-relative path, such as the file_path of a search result"`
 	LineNumber         int    `json:"line_number" jsonschema:"REQUIRED. Line from a search or symbol result"`
 	Before             int    `json:"before,omitempty" jsonschema:"lines before line_number; 0 uses the default of context_budget"`
@@ -236,7 +236,7 @@ type LineAnnotation struct {
 }
 
 type ListSymbolsInput struct {
-	Project         string   `json:"project,omitempty" jsonschema:"OpenGrok project; omit unless the user explicitly names one"`
+	Project         string   `json:"project,omitempty" jsonschema:"OpenGrok project; omit to use the default, if one is configured"`
 	Projects        []string `json:"projects,omitempty" jsonschema:"several OpenGrok projects; omit unless the user explicitly names them"`
 	PathPrefix      string   `json:"path_prefix,omitempty" jsonschema:"only results under this path: whole directory or file names, such as \"src/\" or \"api/client_test.go\", not part of a name"`
 	PathExclude     string   `json:"path_exclude,omitempty" jsonschema:"paths to leave OUT, separated by spaces: test drops every name that contains it; vendor/ and server.go match whole names; *_test.go and *.{js,ts} are wildcards"`
@@ -270,7 +270,7 @@ type SymbolItem struct {
 }
 
 type ListFilesInput struct {
-	Project      string  `json:"project,omitempty" jsonschema:"OpenGrok project; omit unless the user explicitly names one"`
+	Project      string  `json:"project,omitempty" jsonschema:"OpenGrok project; omit to use the default, if one is configured"`
 	Path         string  `json:"path,omitempty" jsonschema:"project-relative directory, such as \"src/api\"; omit for the project root"`
 	Kind         *string `json:"kind,omitempty" jsonschema:"file, directory, or both (default)"`
 	PageSize     int     `json:"page_size,omitempty" jsonschema:"maximum entries per page; {file_page_size}. Follow next_cursor for the rest"`
@@ -301,7 +301,7 @@ type ListFilesOutput struct {
 }
 
 type ProjectOverviewInput struct {
-	Project string `json:"project,omitempty" jsonschema:"OpenGrok project; omit unless the user explicitly names one"`
+	Project string `json:"project,omitempty" jsonschema:"OpenGrok project; omit to use the default, if one is configured"`
 }
 
 type LanguageStat struct {
@@ -328,7 +328,7 @@ type ProjectOverviewOutput struct {
 }
 
 type ImplementationSearchInput struct {
-	Project          string   `json:"project,omitempty" jsonschema:"OpenGrok project; omit unless the user explicitly names one"`
+	Project          string   `json:"project,omitempty" jsonschema:"OpenGrok project; omit to use the default, if one is configured"`
 	Projects         []string `json:"projects,omitempty" jsonschema:"several OpenGrok projects; omit unless the user explicitly names them"`
 	Symbol           string   `json:"symbol" jsonschema:"REQUIRED. Symbol name, case-sensitive, without quotes, such as PaymentProcessor or New*"`
 	PathPrefix       string   `json:"path_prefix,omitempty" jsonschema:"only results under this path: whole directory or file names, such as \"src/\" or \"api/client_test.go\", not part of a name"`
@@ -445,7 +445,7 @@ type CompactMemoryInput struct {
 }
 
 type SearchAndReadInput struct {
-	Project          string   `json:"project,omitempty" jsonschema:"OpenGrok project; omit unless the user explicitly names one"`
+	Project          string   `json:"project,omitempty" jsonschema:"OpenGrok project; omit to use the default, if one is configured"`
 	Projects         []string `json:"projects,omitempty" jsonschema:"several OpenGrok projects; omit unless the user explicitly names them"`
 	Query            string   `json:"query" jsonschema:"REQUIRED. Several words, or text copied from code such as fmt.Errorf(, match as an exact phrase unless tokenized=true. In full_text mode, Lucene fields such as -path:legacy or defs:ClassName work. Case only matters in mode=definition and reference."`
 	Mode             string   `json:"mode,omitempty" jsonschema:"full_text (default), path (file names), history (commit messages), definition, or reference"`
@@ -504,7 +504,7 @@ type SearchAndReadResult struct {
 }
 
 type FindSymbolAndReferencesInput struct {
-	Project          string   `json:"project,omitempty" jsonschema:"OpenGrok project; omit unless the user explicitly names one"`
+	Project          string   `json:"project,omitempty" jsonschema:"OpenGrok project; omit to use the default, if one is configured"`
 	Projects         []string `json:"projects,omitempty" jsonschema:"several OpenGrok projects; omit unless the user explicitly names them"`
 	Symbol           string   `json:"symbol" jsonschema:"REQUIRED. Symbol name, case-sensitive, without quotes, such as PaymentProcessor or New*"`
 	PathPrefix       string   `json:"path_prefix,omitempty" jsonschema:"only results under this path: whole directory or file names, such as \"src/\" or \"api/client_test.go\", not part of a name"`

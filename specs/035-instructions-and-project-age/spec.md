@@ -39,8 +39,8 @@ No response says that it is the last page while more follow.
 - **FR-001** Instructions name only tools that are enabled, are under 1,000 characters and are counted in the token
   benchmark. They follow the capabilities that OpenGrok turned out to have.
 - **FR-002** `page` and `total_pages` never contradict `has_more`.
-- **FR-003** `FIRST_MATCH_ONLY` names a symbol only if the query is one phrase that calls exactly one, and only
-  if reference searches work.
+- **FR-003** `FIRST_MATCH_ONLY` names a word only if the query is one phrase with exactly one name before a
+  parenthesis. It does not suggest a reference search, because OpenGrok misses some references.
 - **FR-004** `signature` and `receiver` come from the source line that OpenGrok sends. No file is read for them. A
   last line is not returned, because OpenGrok does not have it.
 - **FR-005** A commit search does not link to the change. That would take at least one request per commit. The

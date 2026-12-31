@@ -13,7 +13,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `newest_commit_at` is the date of the newest commit in the indexed copy of a project, in the overview and in lists of up to 10
   projects. An empty search in one project says it too (#121).
 - Outlines have the parameters of Go methods, and their type in `receiver` (#146).
-- `FIRST_MATCH_ONLY` suggests a reference search if the phrase calls one symbol, such as `client.Do(` (#145).
+- `FIRST_MATCH_ONLY` suggests a search for one word, which returns every line, if the phrase has one name
+  before a parenthesis, such as `client.Do(` (#145).
 - `start_line` and `end_line` read a part of a file, with `operation=file` and the file tools of the
   other surfaces. A range that cannot be read returns `INVALID_LINE_RANGE` (#86).
 - `path_exclude` and `path_prefix` work in every symbol operation, on all surfaces (#136).

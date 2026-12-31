@@ -132,7 +132,7 @@ func registerFullTools(server *mcp.Server, tools *toolSet, service *Service, cfg
 	if cfg.Capabilities.FileOutline {
 		addTool(server, tools, &mcp.Tool{
 			Name:        "get_file_outline",
-			Description: "List what one file defines: the name, kind, signature, receiver and line of each class, function, field and so on, in source order. Use it before reading a long file, then read the lines you need. Kinds come from ctags and differ by language: a Go method is a func. Function parameters are left out unless kind=argument.",
+			Description: "List what one file defines: the name, kind, signature, receiver and line of each class, function, field and so on, in source order. A signature has no return type, and ends with … if it goes on in the next line. Use it before reading a long file, then read the lines you need. Kinds come from ctags and differ by language: a Go method is a func. Function parameters are left out unless kind=argument.",
 			Annotations: readOnlyToolAnnotations,
 		}, func(ctx context.Context, req *mcp.CallToolRequest, input FileOutlineInput) (*mcp.CallToolResult, FileOutlineOutput, error) {
 			output, err := service.GetFileOutline(ctx, input)

@@ -158,7 +158,7 @@ has no history for the project or does not answer in time. `NO_RESULTS` has it t
 
 **`get_file_outline`** (`opengrok_read` with `operation=outline`, `file.outline` in the
 gateway) lists what one file defines, in source order: `name`, `kind`, `signature`, `receiver` and
-`line_number`. `receiver` is the type of a Go method, such as `*Service`. `signature` has the parameters. For Go
+`line_number`. `receiver` is the type of a Go method, such as `*Service`. `signature` has the parameters, not the return type. For Go
 methods, which OpenGrok 1.14.14 sends without them, they come from the source line, and end with `…` if they
 go on in the next line or are very long. There is no last line, because OpenGrok does not have it.
 `kind` filters as in `list_symbols`; without it, function parameters
@@ -423,7 +423,7 @@ should be interpreted.
 | `STALE_SEARCH_HIT` | One or more indexed lines are past EOF in fetched source. Those hits have no source window and link to the file. |
 | `ATTRIBUTION_UNCERTAIN` | One or more hits have uncertain project attribution. Those hits have no source window or links. |
 | `CONTEXT_WINDOW_CAPPED` | Search-and-read context windows were capped at 500 lines |
-| `FIRST_MATCH_ONLY` | OpenGrok matched a phrase per file, not per line. Each file is listed once, at its first match, and at least one file contains more. If the phrase calls one symbol, as in `client.Do(`, it suggests a reference search for it, unless the matched lines spell the name differently. |
+| `FIRST_MATCH_ONLY` | OpenGrok matched a phrase per file, not per line. Each file is listed once, at its first match, and at least one file contains more. If the phrase has one name before a parenthesis, as in `client.Do(`, it suggests a search for that word alone, which returns every line. |
 | `LINE_NUMBER_UNKNOWN` | One or more hits have no `line_number` and no snippet. The file matches, but the position is unknown, or the query has only filters such as `date:` and there is no line to find. Their citations link to the file. |
 | `EXPANSION_BUDGET_HIGH` | Context that was added without `expand_context=true` is at least 4 KB and ~50% of the snippet and context text on the page; use economy profile or `expand_context=false` |
 | `NO_DEFINITION_FOUND` | The definition search returned no hits. |

@@ -15,46 +15,32 @@ import (
 	"github.com/rokasklive/opengrok-go-mcp/internal/opengrok"
 )
 
-func TestFirstMatchSuggestsReferences(t *testing.T) {
+func TestFirstMatchSuggestsWord(t *testing.T) {
 	for query, want := range map[string]string{
 		"client.Do(":             "Do",
 		`"client.Do("`:           "Do",
 		"return client.Do(":      "Do",
 		"Do(Do(":                 "Do",
+		"func Run(":              "Run",
 		"if (x":                  "",
 		"if(x":                   "",
 		"foo(bar(":               "",
 		"err != nil {":           "",
 		"http.Client":            "",
-		"func Do(":               "",
-		"def Do(":                "",
 		`"client.Do(" -path:a`:   "",
 		`"client.Do(" OR "f(x"`:  "",
 		`client AND (Do OR Run)`: "",
 	} {
-		cfg := testConfig()
-		cfg.Capabilities.SearchSymbolReferences = true
 		_, autoQuoted, _ := normalizeCodeQuery(query, defaultSearchMode, false)
-		req := searchRequest{userQuery: query, autoQuoted: autoQuoted}
-		got := NewService(cfg, nil).referencesHint(req, []string{"x := client.Do(a)"})
-		if (got != "") != (want != "") || !strings.Contains(got, "symbol "+want) && want != "" {
-			t.Errorf("%s: hint = %q, want symbol %q", query, got, want)
+		got := wordHint(searchRequest{userQuery: query, autoQuoted: autoQuoted})
+		if (got != "") != (want != "") || want != "" && !strings.Contains(got, "single word "+want+" ") {
+			t.Errorf("%s: hint = %q, want word %q", query, got, want)
 		}
-		cfg.Capabilities.SearchSymbolReferences = false
-		if got := NewService(cfg, nil).referencesHint(req, nil); got != "" {
-			t.Errorf("%s: hint = %q without reference searches", query, got)
-		}
-	}
-
-	cfg := testConfig()
-	cfg.Capabilities.SearchSymbolReferences = true
-	if got := NewService(cfg, nil).referencesHint(searchRequest{userQuery: "client.do(", autoQuoted: true}, []string{"x := client.Do(a)"}); got != "" {
-		t.Errorf("hint = %q for a name in the wrong case, which a symbol search does not find", got)
 	}
 
 	backend := placeholderBackend(1, "x := client.Do(a)\ny := client.Do(b)\n")
 	out, err := NewService(testConfig(), backend).SearchCode(context.Background(), SearchCodeInput{Query: "client.Do(", PathExclude: "test"})
-	if err != nil || out.Warning == nil || !strings.Contains(*out.Warning, "references to the symbol Do ") {
+	if err != nil || out.Warning == nil || !strings.Contains(*out.Warning, "single word Do ") {
 		t.Errorf("warnings = %+v, err = %v, want the hint with path filters too", out.Warnings, err)
 	}
 }

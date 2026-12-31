@@ -129,7 +129,7 @@ func buildGatewayRegistry(service *Service, cfg config.Config) map[string]gatewa
 		registry["file.outline"] = gatewayOperation{
 			Manifest: GatewayOperation{
 				Name:        "file.outline",
-				Description: "List what one file defines: the name, kind, signature, receiver and line of each class, function, field and so on, in source order. Use it before reading a long file, then read the lines you need. Kinds come from ctags and differ by language: a Go method is a func. Function parameters are left out unless kind=argument.",
+				Description: "List what one file defines: the name, kind, signature, receiver and line of each class, function, field and so on, in source order. A signature has no return type, and ends with … if it goes on in the next line. Use it before reading a long file, then read the lines you need. Kinds come from ctags and differ by language: a Go method is a func. Function parameters are left out unless kind=argument.",
 			},
 			Call: gatewayCall(service.GetFileOutline),
 		}

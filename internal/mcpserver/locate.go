@@ -120,7 +120,7 @@ func (s *Service) locatePhraseHits(
 
 	hits = slices.Clone(hits)
 	unknown := 0
-	var withMore, firstMatches []string
+	var withMore []string
 	for i := range hits {
 		hit := &hits[i]
 		if !unplaced(*hit) {
@@ -136,7 +136,6 @@ func (s *Service) locatePhraseHits(
 		hit.LineNumber, hit.Snippet = line, &text
 		if more {
 			withMore = append(withMore, hit.FilePath)
-			firstMatches = append(firstMatches, text)
 		}
 	}
 
@@ -148,7 +147,7 @@ func (s *Service) locatePhraseHits(
 		warnings.add(warnFirstMatchOnly, fmt.Sprintf(
 			"OpenGrok matched this phrase per file, not per line, so each file is listed once, at its first match. "+
 				"Later pages do not return the other matches. Files with more matches: %d (%s). Read a file to see all of its matches.%s",
-			len(withMore), names, s.referencesHint(req, firstMatches),
+			len(withMore), names, wordHint(req),
 		))
 	}
 	if failed > 0 {
@@ -186,18 +185,14 @@ func (s *Service) locatePhraseHits(
 var calledName = regexp.MustCompile(`([\p{L}_][\p{L}\p{N}_]*)\(`)
 
 // notCalled are keywords that some code style writes directly before a parenthesis.
-var notCalled = strings.Fields("if for foreach while switch catch return sizeof")
+var notCalled = strings.Fields("if for foreach while switch catch func function fn return sizeof")
 
-// declares finds the start of a declaration, which looks like a call.
-var declares = regexp.MustCompile(`\b(?:func|function|fn|def)\b`)
-
-// referencesHint suggests a reference search, which finds every line, if the query of
-// the user is one phrase that calls a single symbol. Phrases ignore case and symbols do
-// not, so the lines that matched must have the name as it is in the query.
-func (s *Service) referencesHint(req searchRequest, lines []string) string {
+// wordHint suggests a search for one name, which finds every line, if the query of the
+// user is one phrase that has a single name before a parenthesis. A reference search
+// would be more exact, but OpenGrok misses some references.
+func wordHint(req searchRequest) string {
 	query := strings.TrimSpace(req.userQuery)
-	isPhrase := req.autoQuoted || queryPhrase.FindString(query) == query
-	if !s.cfg.Capabilities.SearchSymbolReferences || !isPhrase || declares.MatchString(query) {
+	if !req.autoQuoted && queryPhrase.FindString(query) != query {
 		return ""
 	}
 	name := ""
@@ -210,10 +205,10 @@ func (s *Service) referencesHint(req searchRequest, lines []string) string {
 			name = match[1]
 		}
 	}
-	if name == "" || slices.ContainsFunc(lines, func(line string) bool { return !strings.Contains(line, name) }) {
+	if name == "" {
 		return ""
 	}
-	return fmt.Sprintf(" To get every line, search for references to the symbol %s instead, which also finds other symbols with that name.", name)
+	return fmt.Sprintf(" To get every line, search for the single word %s instead, which also finds its other uses, in any case.", name)
 }
 
 // phrasePattern builds a pattern that finds the quoted phrases of a Lucene
