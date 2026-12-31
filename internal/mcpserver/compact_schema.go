@@ -8,7 +8,6 @@ import (
 	"strings"
 
 	"github.com/google/jsonschema-go/jsonschema"
-	"github.com/rokasklive/opengrok-go-mcp/internal/config"
 )
 
 // compactOperationSchema pairs an operation name with its typed input schema branch.
@@ -178,9 +177,9 @@ func schemaForType[T any]() (*jsonschema.Schema, error) {
 	return jsonschema.For[T](nil)
 }
 
-func expandContextDescription(profile string) string {
-	if config.IsEconomyProfile(profile) {
-		return "true includes lines of file context around each match; off by default in the economy profile"
+func expandContextDescription(onByDefault bool) string {
+	if onByDefault {
+		return "false leaves out the lines of file context around each match; on by default"
 	}
-	return "false leaves out the lines of file context around each match; on by default in the rich profile"
+	return "true includes lines of file context around each match; off by default"
 }

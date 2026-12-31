@@ -61,7 +61,7 @@ func registerFullTools(server *mcp.Server, coercer *scalarCoercer, service *Serv
 		addTool(server, coercer, &mcp.Tool{
 			Name: "search_symbol_definitions",
 			Description: joinDescriptionParts(
-				"Search symbol definitions in reference/base OpenGrok code. Pass a bare symbol name (e.g. PaymentProcessor), not quoted. Wildcards work: New*. Omit project unless the user explicitly names an OpenGrok project; do not infer project from the local repository name. Use returned file_path/project with read_file to read the matched file; do not use WebFetch for display_url/raw_url because browser URLs may require auth. When answering about a class/interface, surface citation.markdown (a ready [path:line](url) link) for the definition.",
+				"Search symbol definitions in reference/base OpenGrok code. Pass a bare symbol name (e.g. PaymentProcessor), not quoted. Wildcards work: New*. Omit project unless the user explicitly names an OpenGrok project; do not infer project from the local repository name. Use returned file_path/project with read_file to read the matched file; do not use WebFetch for display_url/raw_url because browser URLs may require auth. When answering about a class/interface, cite the definition as [path:line](citation.url).",
 				compactClaimSlot("Nature", natureClaimID),
 				compactEconomyHint,
 			),
@@ -76,7 +76,7 @@ func registerFullTools(server *mcp.Server, coercer *scalarCoercer, service *Serv
 		addTool(server, coercer, &mcp.Tool{
 			Name: "search_symbol_references",
 			Description: joinDescriptionParts(
-				"Search symbol references in reference/base OpenGrok code. Pass a bare symbol name (e.g. PaymentProcessor), not quoted. Wildcards work: New*. Omit project unless the user explicitly names an OpenGrok project; do not infer project from the local repository name. Use returned file_path/project with read_file to read the matched file; avoid calling this for broad symbols unless you need many references. If discussing a specific reference, surface citation.markdown (a ready [path:line](url) link).",
+				"Search symbol references in reference/base OpenGrok code. Pass a bare symbol name (e.g. PaymentProcessor), not quoted. Wildcards work: New*. Omit project unless the user explicitly names an OpenGrok project; do not infer project from the local repository name. Use returned file_path/project with read_file to read the matched file; avoid calling this for broad symbols unless you need many references. If discussing a specific reference, cite it as [path:line](citation.url).",
 				compactClaimSlot("Nature", natureClaimID),
 				compactEconomyHint,
 			),
@@ -112,7 +112,7 @@ func registerFullTools(server *mcp.Server, coercer *scalarCoercer, service *Serv
 		addTool(server, coercer, &mcp.Tool{
 			Name: "get_file_context",
 			Description: joinDescriptionParts(
-				"Read a line window around a specific line in an OpenGrok file. Pass line_number (e.g. from a search result) to center the window and before/after to size it; if you omit line_number the whole file is returned, but prefer read_file for that. Omit project unless the user explicitly names an OpenGrok project; do not infer project from the local repository name. When answering the user about this file, surface citation.markdown (a ready [path:line](url) link).",
+				"Read a line window around a specific line in an OpenGrok file. Pass line_number (e.g. from a search result) to center the window and before/after to size it; if you omit line_number the whole file is returned, but prefer read_file for that. Omit project unless the user explicitly names an OpenGrok project; do not infer project from the local repository name. When answering the user about this file, cite it as [path:line](citation.url).",
 				compactEconomyHint,
 			),
 			Annotations: readOnlyToolAnnotations,
@@ -120,7 +120,7 @@ func registerFullTools(server *mcp.Server, coercer *scalarCoercer, service *Serv
 		addTool(server, coercer, &mcp.Tool{
 			Name: "read_file",
 			Description: joinDescriptionParts(
-				"Read full file content from OpenGrok. Returns up to 500 lines per call; if truncated is true, pass next_cursor to read the next section. total_lines is always returned. Use project and file_path from search results; omit project otherwise unless the user explicitly names one. Do not use WebFetch on display_url/raw_url; this tool sends configured auth and falls back to /raw. For a targeted line window use get_file_context with line_number. When summarizing a class or file, surface citation.markdown (a ready [path:line](url) link) in the final answer.",
+				"Read full file content from OpenGrok. Returns up to 500 lines per call; if truncated is true, pass next_cursor to read the next section. total_lines is always returned. Use project and file_path from search results; omit project otherwise unless the user explicitly names one. Do not use WebFetch on display_url/raw_url; this tool sends configured auth and falls back to /raw. For a targeted line window use get_file_context with line_number. When summarizing a class or file, cite it as [path:line](citation.url) in the final answer.",
 				compactEconomyHint,
 			),
 			Annotations: readOnlyToolAnnotations,

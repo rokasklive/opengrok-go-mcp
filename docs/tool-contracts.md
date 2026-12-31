@@ -239,7 +239,8 @@ payloads.
 **Commit searches** (`mode=history`, or `hist:` in a `full_text` query) return one result per commit
 and page. `snippet` has the revision, date, author and message, `line_number` is 0, `file_path` is
 the first file and `other_files` has the rest. OpenGrok pages by file, so a commit that changed many files can
-be on the next page again. The email addresses of authors are removed as in `get_file_history`, and
+be on the next page again. The email addresses of authors are removed as in `get_file_history`. If an
+author has none, an address in the first words of the message can be removed instead. Long
 commits are cut at 2000 characters with `COMMIT_MESSAGES_SHORTENED`. Addresses in source code stay.
 
 **Diagnostics:** internal search counters are omitted by default. When

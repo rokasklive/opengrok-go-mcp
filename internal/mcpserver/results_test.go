@@ -111,6 +111,14 @@ func TestCompactCompoundResponses(t *testing.T) {
 	if find.Project != "platform" || cross.Projects[0].Project != "platform" {
 		t.Errorf("projects = %q, %q", find.Project, cross.Projects[0].Project)
 	}
+	links := true
+	linked, err := service.SearchAndRead(ctx, SearchAndReadInput{Query: "Engine", ResponseMode: "compact", IncludeLinks: &links})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if linked.Results[0].DisplayURL == "" || linked.Results[0].RawURL == nil || read.Results[0].DisplayURL != "" {
+		t.Errorf("links = %+v, want them only on request", linked.Results[0])
+	}
 	for name, hits := range map[string]any{"read": read.Results, "definition": find.Definition, "references": find.References, "cross": cross.Projects[0].Results} {
 		got := toJSON(t, hits)
 		for _, field := range []string{"result_id", "resource_uri", "markdown", `"project"`, `"symbol"`, "attribution_source", "null"} {

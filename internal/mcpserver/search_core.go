@@ -314,8 +314,8 @@ func (s *Service) search(ctx context.Context, req searchRequest) (SearchOutput, 
 	}
 	hits = s.locatePhraseHits(ctx, hits, project, req, budget, expanding, fetched, warnings)
 	results := s.results(hits, project, req.symbol, s.includeLinks(req.includeLinks), warnings)
-	results, shortened := groupCommits(results, req.mode)
-	if shortened > 0 {
+	results, shortened := groupCommits(results, req)
+	if shortened > 0 && (req.includeSnippets == nil || *req.includeSnippets) {
 		warnings.add(warnMessagesShortened, fmt.Sprintf(
 			"%d of the commits on this page were cut at %d characters and end with an ellipsis. The words that matched can be in the part left out.", shortened, maxCommitSnippetLength))
 	}

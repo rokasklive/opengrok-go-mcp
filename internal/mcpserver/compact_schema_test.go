@@ -262,18 +262,27 @@ func TestExpandContextDescriptionReflectsEconomyProfile(t *testing.T) {
 		t.Fatalf("compactSearchSchema: %v", err)
 	}
 	prop := schema.Properties["expand_context"]
-	if prop == nil || !strings.Contains(prop.Description, "economy profile") {
+	if prop == nil || !strings.Contains(prop.Description, "off by default") {
 		t.Fatalf("expand_context description = %#v, want economy profile wording", prop)
 	}
 
 	cfg.AgentProfile = config.AgentProfileRich
+	cfg.AutoExpandContext = true
 	schema, err = compactSearchSchema(cfg)
 	if err != nil {
 		t.Fatalf("compactSearchSchema rich: %v", err)
 	}
 	prop = schema.Properties["expand_context"]
-	if prop == nil || !strings.Contains(prop.Description, "rich profile") {
+	if prop == nil || !strings.Contains(prop.Description, "on by default") {
 		t.Fatalf("expand_context description = %#v, want rich profile wording", prop)
+	}
+
+	cfg.AutoExpandContext = false
+	if schema, err = compactSearchSchema(cfg); err != nil {
+		t.Fatal(err)
+	}
+	if got := schema.Properties["expand_context"].Description; !strings.Contains(got, "off by default") {
+		t.Fatalf("expand_context = %q, want the configured default", got)
 	}
 }
 

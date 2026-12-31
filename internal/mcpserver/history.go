@@ -112,38 +112,48 @@ var (
 	// commitHead starts a commit in a search result, as in
 	// "a95706f Wed Apr 22 17:24:39 UTC 2026 Ada <ada@example.com> message".
 	commitHead = regexp.MustCompile(`^\S+ [A-Z][a-z]{2} [A-Z][a-z]{2} \d{2} \d{2}:\d{2}:\d{2} \S+ \d{4} `)
-	// authorAddress is the address in an author such as "Ada (ada@example.com)". An
-	// address in the first words of the message goes too if the author has none.
-	authorAddress = regexp.MustCompile(`^((?:[^\s@<>()]+ ){1,5}?)[(<]?[^\s()<>]+@[^\s()<>]+[)>]? ?`)
-	// bareAuthor is an author that is only an address.
-	bareAuthor = regexp.MustCompile(`^<?([^\s@<>]+)@[^\s@<>]+>?`)
+	histField  = regexp.MustCompile(`(?:^|[\s(])[+\-!(]*hist:`)
+	// bareAuthor is an author that is only an address, sometimes twice.
+	bareAuthor = regexp.MustCompile(`^<?([^\s@<>]+)@[^\s@<>]+>?(?: <[^\s<>]+@[^\s<>]+>)?`)
+	// authorAddress is the address after the name of the author. OpenGrok does not
+	// say where the name ends, so without an address there, this can take one from the
+	// first words of the message. No name has a colon, as in "fix: a@example.com".
+	authorAddress = regexp.MustCompile(`^([^@:]{1,100}?)\s+[(<]?[^\s()<>]+@[^\s()<>]+[)>]?`)
 	// OpenGrok sends these commits as one line, so a trailer can be in the middle.
 	inlineTrailer = regexp.MustCompile(`(?i)(\b[a-z-]+-by:(?: [^\s@<>()]+){0,5}?) [(<]?([^\s()<>@]+)@[^\s()<>]+[)>]?`)
 )
 
 // isCommit tells whether the snippet of a hit without a line is a commit. OpenGrok
-// returns one for mode=history, and for hist: in other searches.
-func isCommit(mode string, snippet *string) bool {
-	return snippet != nil && (mode == string(opengrok.ModeHistory) || commitHead.MatchString(*snippet))
+// returns one for mode=history, and for hist: in a full_text query. In other searches
+// the same text is a line of a file, such as a log.
+func isCommit(req searchRequest, snippet *string) bool {
+	if snippet == nil || req.mode == string(opengrok.ModeHistory) {
+		return snippet != nil
+	}
+	return histField.MatchString(req.query) && commitHead.MatchString(*snippet)
 }
 
 // commitSnippet removes the email addresses of authors and shortens the message.
 func commitSnippet(text string) (string, bool) {
 	head := commitHead.FindString(text)
-	rest := bareAuthor.ReplaceAllString(text[len(head):], "$1")
-	rest = authorAddress.ReplaceAllString(rest, "$1")
+	rest := text[len(head):]
+	if bareAuthor.MatchString(rest) {
+		rest = bareAuthor.ReplaceAllString(rest, "$1")
+	} else {
+		rest = authorAddress.ReplaceAllString(rest, "$1")
+	}
 	rest = inlineTrailer.ReplaceAllString(withoutEmails(rest), "$1")
 	return shorten(strings.TrimSpace(head+rest), maxCommitSnippetLength)
 }
 
 // groupCommits returns one result for each commit on the page. OpenGrok returns one
 // for each file that it changed, all with the full message.
-func groupCommits(results []Result, mode string) (grouped []Result, shortened int) {
+func groupCommits(results []Result, req searchRequest) (grouped []Result, shortened int) {
 	type commit struct{ project, text string }
 	index := map[commit]int{}
 	grouped = make([]Result, 0, len(results))
 	for _, result := range results {
-		if result.LineNumber > 0 || !isCommit(mode, result.Snippet) {
+		if result.LineNumber > 0 || !isCommit(req, result.Snippet) {
 			grouped = append(grouped, result)
 			continue
 		}

@@ -38,7 +38,7 @@ func configuredSchema[T any](cfg config.Config) (*jsonschema.Schema, error) {
 		prop.Description = fill.Replace(prop.Description)
 	}
 	if prop := schema.Properties["expand_context"]; prop != nil {
-		prop.Description = expandContextDescription(cfg.AgentProfile)
+		prop.Description = expandContextDescription(s.shouldExpandContext(nil) && mode != "compact")
 	}
 	return schema, nil
 }

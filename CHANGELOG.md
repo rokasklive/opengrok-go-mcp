@@ -45,7 +45,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   the top level if all hits share it. A search with 20 hits is 60% smaller. Use
   `response_mode=full` for all fields. Fields that were `null` (`symbol`, `raw_url`) are left out in
   both modes (#87).
-- `include_links=true` now also works with `response_mode=compact` (#87).
+- `include_links=true` now also works with `response_mode=compact`, in `operation=read` and for the
+  definition of `find` (#87).
 - The compact tool definitions are half the size. Each field is described once instead of once per
   operation, in shorter text (#75).
 - `page_size` states its configured default and maximum in every tool that has it (#134).

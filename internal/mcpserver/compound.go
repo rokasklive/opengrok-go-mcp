@@ -155,6 +155,8 @@ func compoundSearchHit(result Result, window ResultContext) SearchAndReadResult 
 		StartLine:            window.StartLine,
 		EndLine:              window.EndLine,
 		Citation:             result.Citation,
+		DisplayURL:           result.DisplayURL,
+		RawURL:               result.RawURL,
 		ResourceURI:          result.ResourceURI,
 		OtherFiles:           result.OtherFiles,
 	}

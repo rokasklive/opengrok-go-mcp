@@ -131,9 +131,36 @@ func TestCommitSearchShortensLongMessages(t *testing.T) {
 	if got := warningCodes(output.WarningFields); !slices.Equal(got, []string{warnMessagesShortened}) {
 		t.Errorf("warnings = %v", got)
 	}
+
+	hide := false
+	output, err = NewService(testConfig(), backend).SearchCode(context.Background(), SearchCodeInput{Query: "word", Mode: "history", IncludeSnippets: &hide})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(output.Warnings) != 0 {
+		t.Errorf("warnings = %+v, want none without snippets", output.Warnings)
+	}
 }
 
-// An address in source code, or in a phrase match without a line, is not an author.
+// The same text in a file that OpenGrok returns without a line is not a commit.
+func TestCodeSearchKeepsLinesLikeCommits(t *testing.T) {
+	backend := &fakeBackend{searchResult: opengrok.SearchResult{TotalHits: 2, Hits: []opengrok.Hit{
+		{Project: "platform", FilePath: "a.log", Snippet: strPtr(fixCommit)},
+		{Project: "platform", FilePath: "b.log", Snippet: strPtr(fixCommit)},
+	}}, fileContent: "x\n"}
+	output, err := NewService(testConfig(), backend).SearchCode(context.Background(), SearchCodeInput{Query: "example"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(output.Results) != 2 || output.Results[0].Snippet != nil && *output.Results[0].Snippet != fixCommit {
+		t.Errorf("results = %+v, want both files unchanged", output.Results)
+	}
+	if got := warningCodes(output.WarningFields); !slices.Contains(got, warnLineNumberUnknown) {
+		t.Errorf("warnings = %v, want the unknown lines reported", got)
+	}
+}
+
+// An address in source code is not an author.
 func TestCodeSearchKeepsAddresses(t *testing.T) {
 	backend := &fakeBackend{searchResult: opengrok.SearchResult{TotalHits: 1, Hits: []opengrok.Hit{
 		{Project: "platform", FilePath: "a.go", LineNumber: 3, Snippet: strPtr(fixCommit)},
@@ -155,6 +182,11 @@ func TestCommitSnippetAuthors(t *testing.T) {
 		"Ada B. van Lovelace <ada@example.com> fix":                     "Ada B. van Lovelace fix",
 		"Ada (ada@example.com) fix":                                     "Ada fix",
 		"Ada ada@example.com fix":                                       "Ada fix",
+		"Ada (Core Team) ada@example.com fix":                           "Ada (Core Team) fix",
+		"Ada B. C. D. E. F. Lovelace ada@example.com fix":               "Ada B. C. D. E. F. Lovelace fix",
+		"ada@example.com fix: git@example.com:org/repo.git":             "ada fix: git@example.com:org/repo.git",
+		"ada@example.com mail help@example.com":                         "ada mail help@example.com",
+		"ada fix: mail help@example.com":                                "ada fix: mail help@example.com",
 		"ada@example.com fix":                                           "ada fix",
 		"ada@example.com <ada@example.com> fix":                         "ada fix",
 		"bot[bot] <1+bot[bot]@example.com> fix":                         "bot[bot] fix",

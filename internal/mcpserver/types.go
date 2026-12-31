@@ -476,6 +476,8 @@ type SearchAndReadResult struct {
 	StartLine            int      `json:"start_line"`
 	EndLine              int      `json:"end_line"`
 	Citation             Citation `json:"citation"`
+	DisplayURL           string   `json:"display_url,omitempty"`
+	RawURL               *string  `json:"raw_url,omitempty"`
 	ResourceURI          string   `json:"resource_uri,omitempty"`
 	OtherFiles           []string `json:"other_files,omitempty"`
 }

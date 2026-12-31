@@ -74,7 +74,7 @@ func (s *Service) locatePhraseHits(
 		return fileKey{project: hit.Project, filePath: hit.FilePath}
 	}
 	unplaced := func(hit opengrok.Hit) bool {
-		return hit.LineNumber <= 0 && !hit.AttributionUncertain && !isCommit(req.mode, hit.Snippet)
+		return hit.LineNumber <= 0 && !hit.AttributionUncertain && !isCommit(req, hit.Snippet)
 	}
 
 	maxFiles := budget.MaxExpandedFiles
