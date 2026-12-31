@@ -19,7 +19,7 @@ body { margin: 0; min-height: 100vh; min-height: 100svh; display: flex; align-it
 #world > :not([hidden]) { position: absolute; max-width: none; left: calc(var(--x) * var(--u)); top: calc(var(--y) * var(--u)); width: calc(var(--w) * var(--u));
   transform-origin: calc(var(--x) * -1 * var(--u)) calc(var(--y) * -1 * var(--u)); transform: translateZ(calc(var(--z) * var(--u))) scale(calc(1 - var(--z) / 100)); }
 
-main { position: relative; width: 25rem; margin: 2rem 0 2rem clamp(1.5rem, 6vw, 8rem); padding: 1.75rem; background: var(--paper); border-radius: 6px; box-shadow: 0 0 0 2px var(--ink), 0 0 0 9px var(--paper), 5px 8px 22px 9px rgb(26 18 51 / .45); }
+main { position: relative; width: 25rem; margin: 2rem 0 2rem clamp(1.5rem, 6vw, 8rem); padding: 1.75rem; background: var(--paper); border-radius: 6px; box-shadow: 0 0 0 2px var(--ink), 0 0 0 9px var(--paper), 1px 2px 4px 9px rgb(26 18 51 / .12), 4px 8px 16px 9px rgb(26 18 51 / .1), 10px 22px 48px 9px rgb(26 18 51 / .1); }
 h1 { margin: 0 0 1rem; font-size: 1.75rem; line-height: 1.15; font-weight: 900; color: var(--blue); }
 h1 svg { display: block; width: 100%; height: auto; }
 p { margin: .75rem 0; }
@@ -47,7 +47,7 @@ button:active { background: #0f2569; }
 </head>
 <body>
 <div id="scene" aria-hidden="true"><div id="world">
-<img src="{{.Picture "sun"}}" id="sun" alt="" style="--x:-18.5;--y:-19;--w:37;--z:-160">
+<img src="{{.Picture "sun"}}" id="sun" alt="" style="--x:-19.3;--y:-19.6;--w:38.8;--z:-160">
 <img src="{{.Picture "far1"}}" id="far1" alt="" style="--x:-78;--y:7;--w:136;--z:-115">
 <img src="{{.Picture "far2"}}" id="far2" alt="" style="--x:-78;--y:11;--w:136;--z:-80">
 <img src="{{.Picture "near1"}}" id="near1" alt="" style="--x:-78;--y:17;--w:136;--z:-48">
