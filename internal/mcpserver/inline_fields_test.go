@@ -61,7 +61,7 @@ func TestInlineFieldWarnings(t *testing.T) {
 	}{
 		{SearchCodeInput{Query: "date:[20260101 TO 20261231]", PathExclude: "main_test.go"}, 0, warnLineNumberUnknown, "no line to find"},
 		{SearchCodeInput{Query: "date:[20260101 TO 20261231] AND Foo"}, 0, warnLineNumberUnknown, "position is unknown"},
-		{SearchCodeInput{Query: "hist:bugfix"}, 0, warnLineNumberUnknown, "snippet is the commit"},
+		{SearchCodeInput{Query: "hist:bugfix"}, 0, warnLineNumberUnknown, "no line to find"},
 		{SearchCodeInput{Query: "if err != nil {"}, 0, warnLineNumberUnknown, "position is unknown"},
 		{SearchCodeInput{Query: "defs:/New.*/"}, 1, warnFieldsPickFiles, "mode=definition"},
 		{SearchCodeInput{Query: "refs:New"}, 1, warnFieldsPickFiles, "its definition and comments"},

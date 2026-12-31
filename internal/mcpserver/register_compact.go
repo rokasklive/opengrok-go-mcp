@@ -155,19 +155,19 @@ func addCompactTool[Out any](server *mcp.Server, tool *mcp.Tool, handler func(co
 func compactProjectsSchema(cfg config.Config) (*jsonschema.Schema, error) {
 	ops := []compactOperationSchema{}
 	if cfg.Capabilities.ListProjects {
-		s, err := schemaForType[ListProjectsInput]()
+		s, err := configuredSchema[ListProjectsInput](cfg)
 		if err != nil {
 			return nil, err
 		}
 		ops = append(ops, compactOperationSchema{Name: "list", Schema: s})
 	}
 	if cfg.Capabilities.ListFiles {
-		filesSchema, err := schemaForType[ListFilesInput]()
+		filesSchema, err := configuredSchema[ListFilesInput](cfg)
 		if err != nil {
 			return nil, err
 		}
 		ops = append(ops, compactOperationSchema{Name: "files", Schema: filesSchema})
-		overviewSchema, err := schemaForType[ProjectOverviewInput]()
+		overviewSchema, err := configuredSchema[ProjectOverviewInput](cfg)
 		if err != nil {
 			return nil, err
 		}
@@ -179,19 +179,17 @@ func compactProjectsSchema(cfg config.Config) (*jsonschema.Schema, error) {
 func compactSearchSchema(cfg config.Config) (*jsonschema.Schema, error) {
 	ops := []compactOperationSchema{}
 	if cfg.Capabilities.SearchCode {
-		codeSchema, err := schemaForType[SearchCodeInput]()
+		codeSchema, err := configuredSchema[SearchCodeInput](cfg)
 		if err != nil {
 			return nil, err
 		}
-		patchExpandContextDescription(codeSchema, cfg.AgentProfile)
 		ops = append(ops, compactOperationSchema{Name: "code", Schema: codeSchema})
 	}
 	if cfg.Capabilities.SearchCode && cfg.Capabilities.GetFileContext {
-		readSchema, err := schemaForType[SearchAndReadInput]()
+		readSchema, err := configuredSchema[SearchAndReadInput](cfg)
 		if err != nil {
 			return nil, err
 		}
-		patchExpandContextDescription(readSchema, cfg.AgentProfile)
 		ops = append(ops, compactOperationSchema{Name: "read", Schema: readSchema})
 	}
 	return composeDiscriminatedSchema(ops)
@@ -200,40 +198,38 @@ func compactSearchSchema(cfg config.Config) (*jsonschema.Schema, error) {
 func compactSymbolsSchema(cfg config.Config) (*jsonschema.Schema, error) {
 	ops := []compactOperationSchema{}
 	if cfg.Capabilities.SearchSymbolDefinitions {
-		s, err := schemaForType[SymbolSearchInput]()
+		s, err := configuredSchema[SymbolSearchInput](cfg)
 		if err != nil {
 			return nil, err
 		}
-		patchExpandContextDescription(s, cfg.AgentProfile)
 		ops = append(ops, compactOperationSchema{Name: "definitions", Schema: s})
 	}
 	if cfg.Capabilities.SearchSymbolReferences {
-		refSchema, err := schemaForType[SymbolSearchInput]()
+		refSchema, err := configuredSchema[SymbolSearchInput](cfg)
 		if err != nil {
 			return nil, err
 		}
-		patchExpandContextDescription(refSchema, cfg.AgentProfile)
 		ops = append(ops, compactOperationSchema{Name: "references", Schema: refSchema})
-		implSchema, err := schemaForType[ImplementationSearchInput]()
+		implSchema, err := configuredSchema[ImplementationSearchInput](cfg)
 		if err != nil {
 			return nil, err
 		}
 		ops = append(ops, compactOperationSchema{Name: "implementations", Schema: implSchema})
-		crossSchema, err := schemaForType[CrossProjectReferencesInput]()
+		crossSchema, err := configuredSchema[CrossProjectReferencesInput](cfg)
 		if err != nil {
 			return nil, err
 		}
 		ops = append(ops, compactOperationSchema{Name: "cross_project", Schema: crossSchema})
 	}
 	if cfg.Capabilities.SearchSymbolDefinitions && cfg.Capabilities.SearchSymbolReferences && cfg.Capabilities.GetFileContext {
-		findSchema, err := schemaForType[FindSymbolAndReferencesInput]()
+		findSchema, err := configuredSchema[FindSymbolAndReferencesInput](cfg)
 		if err != nil {
 			return nil, err
 		}
 		ops = append(ops, compactOperationSchema{Name: "find", Schema: findSchema})
 	}
 	if cfg.Capabilities.ListSymbols {
-		listSchema, err := schemaForType[ListSymbolsInput]()
+		listSchema, err := configuredSchema[ListSymbolsInput](cfg)
 		if err != nil {
 			return nil, err
 		}
@@ -245,25 +241,25 @@ func compactSymbolsSchema(cfg config.Config) (*jsonschema.Schema, error) {
 func compactReadSchema(cfg config.Config) (*jsonschema.Schema, error) {
 	ops := []compactOperationSchema{}
 	if cfg.Capabilities.GetFileContext {
-		fileSchema, err := schemaForType[ReadFileInput]()
+		fileSchema, err := configuredSchema[ReadFileInput](cfg)
 		if err != nil {
 			return nil, err
 		}
-		contextSchema, err := schemaForType[ReadContextInput]()
+		contextSchema, err := configuredSchema[ReadContextInput](cfg)
 		if err != nil {
 			return nil, err
 		}
 		ops = append(ops, compactOperationSchema{Name: "file", Schema: fileSchema}, compactOperationSchema{Name: "context", Schema: contextSchema})
 	}
 	if cfg.Capabilities.FileOutline {
-		s, err := schemaForType[FileOutlineInput]()
+		s, err := configuredSchema[FileOutlineInput](cfg)
 		if err != nil {
 			return nil, err
 		}
 		ops = append(ops, compactOperationSchema{Name: "outline", Schema: s})
 	}
 	if cfg.Capabilities.FileHistory {
-		s, err := schemaForType[FileHistoryInput]()
+		s, err := configuredSchema[FileHistoryInput](cfg)
 		if err != nil {
 			return nil, err
 		}

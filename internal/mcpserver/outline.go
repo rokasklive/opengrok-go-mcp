@@ -20,11 +20,11 @@ const (
 )
 
 type FileOutlineInput struct {
-	Project  string  `json:"project,omitempty" jsonschema:"optional OpenGrok project override; omit unless the user explicitly names an OpenGrok project"`
-	FilePath string  `json:"file_path" jsonschema:"REQUIRED. Project-relative file path, e.g. a search result's file_path"`
+	Project  string  `json:"project,omitempty" jsonschema:"OpenGrok project; omit unless the user explicitly names one"`
+	FilePath string  `json:"file_path" jsonschema:"REQUIRED. Project-relative path, such as the file_path of a search result"`
 	Kind     string  `json:"kind,omitempty" jsonschema:"optional ctags kind filter, e.g. class, func, method; differs by language: a Go method is a func; func and function match each other"`
-	PageSize int     `json:"page_size,omitempty" jsonschema:"optional maximum entries per page, up to 500; default 100"`
-	Cursor   *string `json:"cursor,omitempty" jsonschema:"optional pagination cursor from a previous response's next_cursor; repeat file_path and kind"`
+	PageSize int     `json:"page_size,omitempty" jsonschema:"maximum definitions per page; default 100, maximum 500"`
+	Cursor   *string `json:"cursor,omitempty" jsonschema:"next_cursor from the previous response; repeat the other arguments"`
 }
 
 type OutlineItem struct {

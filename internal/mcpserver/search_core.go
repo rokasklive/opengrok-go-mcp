@@ -314,6 +314,11 @@ func (s *Service) search(ctx context.Context, req searchRequest) (SearchOutput, 
 	}
 	hits = s.locatePhraseHits(ctx, hits, project, req, budget, expanding, fetched, warnings)
 	results := s.results(hits, project, req.symbol, s.includeLinks(req.includeLinks), warnings)
+	results, shortened := groupCommits(results, req.mode)
+	if shortened > 0 {
+		warnings.add(warnMessagesShortened, fmt.Sprintf(
+			"%d of the commits on this page were cut at %d characters and end with an ellipsis. The words that matched can be in the part left out.", shortened, maxCommitSnippetLength))
+	}
 
 	totalHits := result.TotalHits
 
@@ -332,7 +337,11 @@ func (s *Service) search(ctx context.Context, req searchRequest) (SearchOutput, 
 	}
 
 	if req.responseMode == "compact" {
-		results = compactResults(results)
+		if req.includeLinks == nil || !*req.includeLinks {
+			for i := range results {
+				results[i].DisplayURL, results[i].RawURL = "", nil
+			}
+		}
 		if !req.expandContextSet {
 			expansion = nil
 		}
@@ -353,6 +362,7 @@ func (s *Service) search(ctx context.Context, req searchRequest) (SearchOutput, 
 		WarningFields: warnings.fields(),
 		Diagnostics:   s.searchDiagnostics(offset, result.Start, pageSize),
 		Expansion:     expansion,
+		compact:       req.responseMode == "compact",
 	}, nil
 }
 

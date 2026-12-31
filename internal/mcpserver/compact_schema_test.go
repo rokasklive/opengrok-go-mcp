@@ -142,62 +142,74 @@ func TestCompactSymbolsSchemaDeclaresSymbolRequired(t *testing.T) {
 	}
 }
 
-func TestCompactReadSchemaPreservesFieldDescriptions(t *testing.T) {
+// Types and descriptions are sent once, at the top level.
+func TestCompactSchemasDescribeEachFieldOnce(t *testing.T) {
 	cfg := testConfig()
 	cfg.Capabilities = allCapabilities()
-	schema, err := compactReadSchema(cfg)
+	cfg.PageSizeDefault, cfg.PageSizeMax = 25, 80
+	cfg.AgentProfile = config.AgentProfileEconomy
+	for name, build := range map[string]func(config.Config) (*jsonschema.Schema, error){
+		"search": compactSearchSchema, "symbols": compactSymbolsSchema, "read": compactReadSchema, "projects": compactProjectsSchema,
+	} {
+		schema, err := build(cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for field, prop := range schema.Properties {
+			if prop.Type == "" && len(prop.Types) == 0 {
+				t.Errorf("%s: %s has no type", name, field)
+			}
+			if prop.Description == "" && name != "projects" || strings.Contains(prop.Description, "{page") || strings.Contains(prop.Description, "{response") {
+				t.Errorf("%s: %s description = %q", name, field, prop.Description)
+			}
+			if field == "page_size" && !strings.Contains(prop.Description, "maximum") {
+				t.Errorf("%s: page_size does not state its maximum: %q", name, prop.Description)
+			}
+			for _, branch := range schema.OneOf {
+				if b := branch.Properties[field]; b != nil && field != "operation" && (b.Type != "" || b.Description != "") {
+					t.Errorf("%s: %s is described again in a branch", name, field)
+				}
+			}
+		}
+	}
+
+	symbols, err := compactSymbolsSchema(cfg)
 	if err != nil {
-		t.Fatalf("compactReadSchema: %v", err)
+		t.Fatal(err)
 	}
-	contextBranch := findOneOfBranch(schema, "context")
-	if contextBranch == nil {
-		t.Fatal("context branch not found")
+	if got := symbols.Properties["page_size"].Description; !strings.Contains(got, "default 25, maximum 80") {
+		t.Errorf("page_size = %q, want the configured limits", got)
 	}
-	lineProp := contextBranch.Properties["line_number"]
-	if lineProp == nil || lineProp.Description == "" || !strings.HasPrefix(lineProp.Description, "REQUIRED") {
-		t.Fatalf("line_number should keep REQUIRED description in slim schema: %#v", lineProp)
+	if got := symbols.Properties["symbol"].Description; !strings.Contains(got, "definitions, references, implementations, cross_project, find: REQUIRED") || !strings.Contains(got, "list: ") {
+		t.Errorf("symbol = %q, want what differs by operation", got)
 	}
-	fileBranch := findOneOfBranch(schema, "file")
-	if fileBranch == nil {
-		t.Fatal("file branch not found")
-	}
-	pathProp := fileBranch.Properties["file_path"]
-	if pathProp == nil || pathProp.Description == "" {
-		t.Fatalf("file_path should keep REQUIRED description: %#v", pathProp)
+	if got := symbols.Properties["response_mode"].Description; !strings.Contains(got, "default compact") {
+		t.Errorf("response_mode = %q, want the default of the economy profile", got)
 	}
 }
 
-func TestCompactSearchSchemaPreservesFullFieldDescriptions(t *testing.T) {
-	cfg := testConfig()
-	cfg.Capabilities = config.Capabilities{SearchCode: true}
-	schema, err := compactSearchSchema(cfg)
-	if err != nil {
-		t.Fatalf("compactSearchSchema: %v", err)
+// One type per field at the top level is only right if all operations agree.
+func TestCompactOperationsAgreeOnFieldTypes(t *testing.T) {
+	groups := map[string][]func() (*jsonschema.Schema, error){
+		"search":   {schemaForType[SearchCodeInput], schemaForType[SearchAndReadInput]},
+		"symbols":  {schemaForType[SymbolSearchInput], schemaForType[ImplementationSearchInput], schemaForType[CrossProjectReferencesInput], schemaForType[FindSymbolAndReferencesInput], schemaForType[ListSymbolsInput]},
+		"read":     {schemaForType[ReadFileInput], schemaForType[ReadContextInput], schemaForType[FileOutlineInput], schemaForType[FileHistoryInput]},
+		"projects": {schemaForType[ListProjectsInput], schemaForType[ListFilesInput], schemaForType[ProjectOverviewInput]},
 	}
-	branch := findOneOfBranch(schema, "code")
-	if branch == nil {
-		t.Fatal("code branch not found")
-	}
-	query := branch.Properties["query"]
-	if query == nil || !strings.HasPrefix(query.Description, "REQUIRED") {
-		t.Fatalf("query should keep REQUIRED description: %#v", query)
-	}
-
-	full, err := schemaForType[SearchCodeInput]()
-	if err != nil {
-		t.Fatalf("schemaForType SearchCodeInput: %v", err)
-	}
-	for _, field := range []string{"mode", "sort", "context_budget"} {
-		compactProp := branch.Properties[field]
-		fullProp := full.Properties[field]
-		if compactProp == nil || fullProp == nil {
-			t.Fatalf("field %q missing from compact=%#v full=%#v", field, compactProp, fullProp)
-		}
-		if compactProp.Description == "" {
-			t.Fatalf("compact field %q description is empty", field)
-		}
-		if compactProp.Description != fullProp.Description {
-			t.Fatalf("field %q description = %q, want full-surface %q", field, compactProp.Description, fullProp.Description)
+	for name, group := range groups {
+		types := map[string]string{}
+		for _, build := range group {
+			schema, err := build()
+			if err != nil {
+				t.Fatal(err)
+			}
+			for field, prop := range schema.Properties {
+				got := prop.Type + strings.Join(prop.Types, ",")
+				if want, ok := types[field]; ok && got != want {
+					t.Errorf("%s: %s is %s and %s", name, field, want, got)
+				}
+				types[field] = got
+			}
 		}
 	}
 }
@@ -249,11 +261,7 @@ func TestExpandContextDescriptionReflectsEconomyProfile(t *testing.T) {
 	if err != nil {
 		t.Fatalf("compactSearchSchema: %v", err)
 	}
-	branch := findOneOfBranch(schema, "code")
-	if branch == nil {
-		t.Fatal("code branch not found")
-	}
-	prop := branch.Properties["expand_context"]
+	prop := schema.Properties["expand_context"]
 	if prop == nil || !strings.Contains(prop.Description, "economy profile") {
 		t.Fatalf("expand_context description = %#v, want economy profile wording", prop)
 	}
@@ -263,8 +271,7 @@ func TestExpandContextDescriptionReflectsEconomyProfile(t *testing.T) {
 	if err != nil {
 		t.Fatalf("compactSearchSchema rich: %v", err)
 	}
-	branch = findOneOfBranch(schema, "code")
-	prop = branch.Properties["expand_context"]
+	prop = schema.Properties["expand_context"]
 	if prop == nil || !strings.Contains(prop.Description, "rich profile") {
 		t.Fatalf("expand_context description = %#v, want rich profile wording", prop)
 	}

@@ -4,6 +4,7 @@ package mcpserver
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"testing"
 	"unicode/utf8"
@@ -70,5 +71,79 @@ func TestAuthorName(t *testing.T) {
 		if got := authorName(author); got != want {
 			t.Errorf("authorName(%q) = %q, want %q", author, got, want)
 		}
+	}
+}
+
+const fixCommit = "a95706f6 Wed Apr 22 17:24:39 UTC 2026 Ada Lovelace <1+ada@example.com> fix: guard cursor  Mail help@example.com for details.  Signed-off-by: Bob Smith bob@example.com  Co-Authored-By: Eve <eve@example.com>"
+
+func TestCommitSearchGroupsFilesByCommit(t *testing.T) {
+	other := "3d63cc7a Wed Apr 22 13:16:37 UTC 2026 ada@example.com feat: add cursor"
+	hit := func(file, text string) opengrok.Hit {
+		return opengrok.Hit{Project: "platform", FilePath: file, Snippet: &text}
+	}
+	backend := &fakeBackend{searchResult: opengrok.SearchResult{TotalHits: 3, Hits: []opengrok.Hit{
+		hit("a.go", fixCommit), hit("a.go", other), hit("b.go", fixCommit), hit("c.go", fixCommit), hit("b.go", fixCommit),
+	}}}
+	service := NewService(testConfig(), backend)
+	for _, input := range []SearchCodeInput{{Query: "cursor", Mode: "history"}, {Query: "hist:cursor"}} {
+		output, err := service.SearchCode(context.Background(), input)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(output.Results) != 2 || output.ResultsOnPage != 2 {
+			t.Fatalf("%+v: results = %+v, want one per commit", input, output.Results)
+		}
+		first, second := output.Results[0], output.Results[1]
+		if first.FilePath != "a.go" || !slices.Equal(first.OtherFiles, []string{"b.go", "c.go"}) || second.OtherFiles != nil {
+			t.Errorf("files = %s %v, %v", first.FilePath, first.OtherFiles, second.OtherFiles)
+		}
+		want := "a95706f6 Wed Apr 22 17:24:39 UTC 2026 Ada Lovelace fix: guard cursor  Mail help@example.com for details.  Signed-off-by: Bob Smith  Co-Authored-By: Eve"
+		if *first.Snippet != want {
+			t.Errorf("snippet = %q\nwant %q", *first.Snippet, want)
+		}
+		if want := "3d63cc7a Wed Apr 22 13:16:37 UTC 2026 ada feat: add cursor"; *second.Snippet != want {
+			t.Errorf("snippet = %q, want %q", *second.Snippet, want)
+		}
+		if len(output.Warnings) != 0 {
+			t.Errorf("warnings = %+v, want none", output.Warnings)
+		}
+	}
+
+	read, err := service.SearchAndRead(context.Background(), SearchAndReadInput{Query: "cursor", Mode: "history"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(read.Results) != 2 || len(read.Results[0].OtherFiles) != 2 || strings.Contains(*read.Results[0].Snippet, "ada@") {
+		t.Errorf("read results = %+v", read.Results)
+	}
+}
+
+func TestCommitSearchShortensLongMessages(t *testing.T) {
+	text := fixCommit + strings.Repeat(" word", maxCommitSnippetLength)
+	backend := &fakeBackend{searchResult: opengrok.SearchResult{TotalHits: 1, Hits: []opengrok.Hit{{Project: "platform", FilePath: "a.go", Snippet: &text}}}}
+	output, err := NewService(testConfig(), backend).SearchCode(context.Background(), SearchCodeInput{Query: "word", Mode: "history"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := len([]rune(*output.Results[0].Snippet)); n > maxCommitSnippetLength+1 {
+		t.Errorf("snippet has %d characters", n)
+	}
+	if got := warningCodes(output.WarningFields); !slices.Equal(got, []string{warnMessagesShortened}) {
+		t.Errorf("warnings = %v", got)
+	}
+}
+
+// An address in source code, or in a phrase match without a line, is not an author.
+func TestCodeSearchKeepsAddresses(t *testing.T) {
+	backend := &fakeBackend{searchResult: opengrok.SearchResult{TotalHits: 1, Hits: []opengrok.Hit{
+		{Project: "platform", FilePath: "a.go", LineNumber: 3, Snippet: strPtr(fixCommit)},
+		{Project: "platform", FilePath: "b.go", LineNumber: 4, Snippet: strPtr("// Ada <ada@example.com>")},
+	}}}
+	output, err := NewService(testConfig(), backend).SearchCode(context.Background(), SearchCodeInput{Query: "example"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if *output.Results[0].Snippet != fixCommit || *output.Results[1].Snippet != "// Ada <ada@example.com>" {
+		t.Errorf("results = %+v, want the source unchanged", output.Results)
 	}
 }

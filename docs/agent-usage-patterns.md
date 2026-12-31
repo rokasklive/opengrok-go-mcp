@@ -171,8 +171,8 @@ to retrieve subsequent pages.
 ## 3. Broad Search → Narrow Query
 
 When a query returns too many results, the server returns structured warnings
-(`warnings[]` with codes such as `HIGH_HIT_COUNT`, plus a legacy `warning`
-string) at `total_hits > 500` for search tools.
+(`warnings[]` with codes such as `HIGH_HIT_COUNT`, and in full responses a legacy
+`warning` string) at `total_hits > 500` for search tools.
 
 **Example warning message:**
 

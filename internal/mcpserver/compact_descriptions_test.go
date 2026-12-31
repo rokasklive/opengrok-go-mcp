@@ -4,14 +4,11 @@ package mcpserver
 
 import (
 	"context"
-	"regexp"
 	"strings"
 	"testing"
 
 	"github.com/rokasklive/opengrok-go-mcp/internal/config"
 )
-
-var claimIDPattern = regexp.MustCompile(`claim_id=([a-z0-9-]+)`)
 
 func TestCompactToolDescriptionsAreRegistryGrounded(t *testing.T) {
 	cfg := testConfig()
@@ -59,15 +56,17 @@ func assertDescriptionHasCommonGrounding(t *testing.T, toolName string, desc str
 	if !strings.Contains(desc, `Default project: omitting project uses "`+defaultProject+`"`) {
 		t.Fatalf("%s description missing named default project %q: %s", toolName, defaultProject, desc)
 	}
-	assertDescriptionReferencesClaims(t, toolName, desc, natureClaimID, defaultProjectClaimID)
-	assertOnlyRegisteredClaimIDs(t, toolName, desc)
+	assertDescriptionReferencesClaims(t, toolName, desc, natureClaimID)
+	if strings.Contains(desc, "claim_id") {
+		t.Fatalf("%s description has internal claim IDs: %s", toolName, desc)
+	}
 }
 
 func assertDescriptionReferencesClaims(t *testing.T, toolName string, desc string, claimIDs ...string) {
 	t.Helper()
 	for _, claimID := range claimIDs {
-		if !strings.Contains(desc, "claim_id="+claimID) {
-			t.Fatalf("%s description missing claim_id=%s: %s", toolName, claimID, desc)
+		if !strings.Contains(desc, mustClaim(claimID).AgentClaimText) {
+			t.Fatalf("%s description is missing claim %s: %s", toolName, claimID, desc)
 		}
 	}
 }
@@ -83,20 +82,7 @@ func TestCompactReadDescriptionPaginationGuidance(t *testing.T) {
 			t.Fatalf("opengrok_read description missing pagination guidance %q: %s", want, desc)
 		}
 	}
-	if !strings.Contains(desc, "citation.markdown") {
-		t.Fatalf("opengrok_read description should nudge surfacing citation.markdown: %s", desc)
-	}
-}
-
-func assertOnlyRegisteredClaimIDs(t *testing.T, toolName string, desc string) {
-	t.Helper()
-	matches := claimIDPattern.FindAllStringSubmatch(desc, -1)
-	if len(matches) == 0 {
-		t.Fatalf("%s description has no claim_id references: %s", toolName, desc)
-	}
-	for _, match := range matches {
-		if _, ok := ClaimByID(match[1]); !ok {
-			t.Fatalf("%s description references unknown claim_id=%s: %s", toolName, match[1], desc)
-		}
+	if !strings.Contains(desc, "citation.url") {
+		t.Fatalf("opengrok_read description should ask for citations: %s", desc)
 	}
 }
