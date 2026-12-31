@@ -233,7 +233,19 @@ func (g *startupGate) middleware(next mcp.MethodHandler) mcp.MethodHandler {
 			body, _ := g.problemBody(problem)
 			return nil, errors.New(body.ErrorCode + ": " + toolErrorText(body))
 		}
+		g.refresh() // a list
 		return next(ctx, method, req)
+	}
+}
+
+// refresh checks again if the login was replaced, since the lists depend on it.
+// Clients are told when they change.
+func (g *startupGate) refresh() {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.ready && g.login != nil && g.login.Changed() {
+		g.ready = false
+		g.start()
 	}
 }
 
@@ -342,8 +354,9 @@ func (g *startupGate) askUser(ctx context.Context, req *mcp.CallToolRequest, off
 	if outer, ok := ctx.Value(clientSessionKey{}).(*mcp.ServerSession); ok {
 		session = outer
 	}
-	client := session.InitializeParams()
-	if client == nil || client.Capabilities == nil || client.Capabilities.Elicitation == nil || client.Capabilities.Elicitation.URL == nil {
+	// Newer clients send them with each request.
+	client := (&mcp.CallToolRequest{Session: session, Params: req.Params}).ClientCapabilities()
+	if client == nil || client.Elicitation == nil || client.Elicitation.URL == nil {
 		return nil, ""
 	}
 	request := &mcp.ElicitParams{Mode: "url", Message: offer.Request, URL: offer.URL, ElicitationID: rand.Text()}

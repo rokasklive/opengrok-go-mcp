@@ -116,10 +116,13 @@ To use several OpenGrok servers, give each one a name:
 			fmt.Fprintf(out, "The login could not be saved (%v), so each MCP client asks for it again.\n", err)
 		}
 	}
-	saved, dropped, path, err := config.PutServer(server)
+	saved, dropped, path, err := config.PutServer(server, &old)
 	if err != nil {
 		if server.Login != "" {
 			deleteLogin(server.Login, cfg, false)
+		}
+		if errors.Is(err, config.ErrChanged) {
+			return errors.New("nothing was saved: the settings of this server were changed since setup started. Run it again")
 		}
 		return fmt.Errorf("the connection works, but it could not be saved: %w", err)
 	}
@@ -201,7 +204,7 @@ func testConnection(out io.Writer, server, old config.SavedServer) (cfg config.C
 			fmt.Fprintf(out, "OpenGrok at %s requires a login.\n", cfg.APIAddress())
 		}
 		cfg.OpenGrokAuthHeader = ""
-		err = askForLogin(out, cfg, httpClient, false, func(entered string, working config.Config) error {
+		err = askForLogin(out, cfg, httpClient, false, nil, func(entered string, working config.Config) error {
 			header, resolved = entered, working
 			return nil
 		})

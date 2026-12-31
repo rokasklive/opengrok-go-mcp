@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -102,7 +103,7 @@ func (r *router) sync() error {
 			continue
 		}
 		runtime.saved.Update(entry.Name, r.several)
-		if runtime.Update != nil && (runtime.entry.Login != entry.Login || runtime.entry.HTTPLogin != entry.HTTPLogin) {
+		if runtime.Update != nil { // each time, because its login page changes the login too
 			runtime.Update(entry)
 		}
 		runtime.entry = entry
@@ -110,7 +111,11 @@ func (r *router) sync() error {
 	}
 	for id, runtime := range r.runtimes {
 		if kept[id] == nil {
-			runtime.close()
+			var now config.SavedServer
+			if i := slices.IndexFunc(servers, func(s config.SavedServer) bool { return s.ID == id }); i >= 0 {
+				now = servers[i]
+			}
+			runtime.close(now)
 		}
 	}
 	r.runtimes = kept
@@ -199,8 +204,9 @@ func (r *router) pick(name string, named bool) (runtime *savedRuntime, several b
 			Message: fmt.Sprintf("Each call needs the field server, because this MCP server has several OpenGrok servers, or had until now. Servers: %s.", names),
 		}
 	}
-	i, _ := config.FindServer(r.servers, strings.ToLower(strings.TrimSpace(name)))
-	if name == "" || i < 0 {
+	asked := strings.ToLower(strings.TrimSpace(name))
+	i, err := config.FindServer(r.servers, asked)
+	if asked == "" || err != nil || i < 0 { // FindServer takes no name for the only server
 		return nil, r.several, &ToolErrorBody{
 			ErrorCode: codeUnknownServer, Details: details,
 			Message:    fmt.Sprintf("No OpenGrok server with the name %s is saved. Servers: %s.", strconv.Quote(name), names),
@@ -311,7 +317,7 @@ func takeServer(arguments json.RawMessage) (name string, named bool, rest json.R
 		return "", false, arguments
 	}
 	if json.Unmarshal(value, &name) != nil {
-		name = string(value) // no text, so it is no name either
+		name = string(value) + " (not a text)" // no name has a space
 	}
 	delete(fields, serverField)
 	rest, err := json.Marshal(fields)

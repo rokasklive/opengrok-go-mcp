@@ -274,7 +274,8 @@ func TestLoginStaysBelowTheAddress(t *testing.T) {
 		}
 	}
 	encrypted, _ := url.Parse("https://grok.example/source/x")
-	if !below(encrypted, "http://grok.example/source") || below(encrypted, "http://grok.example:8080/source") {
+	if !below(encrypted, "http://grok.example/source") || below(encrypted, "http://grok.example:8080/source") ||
+		!below(&url.URL{Scheme: "https", Host: "grok.example:8080", Path: "/source/x"}, "http://grok.example:8080/source") {
 		t.Error("only the usual ports may change with https")
 	}
 }

@@ -28,7 +28,7 @@ No address is configured. The first tool call offers a link to add a server, and
 
 ### Choosing a server
 
-- **FR-001** Each saved server has an alias: 1 to 32 characters of `a-z`, `0-9` and `-`, unique. At most 10 servers.
+- **FR-001** Each saved server has an alias: 1 to 32 characters of `a-z`, `0-9` and `-`, not `-` first, unique. At most 10 servers.
 - **FR-002** With several servers, every OpenGrok operation needs the field `server`. It is plain text; its description and the server instructions list the aliases. The user knows what an alias stands for. The agent uses the one the user names, and asks if it is unclear. The memory tools have no `server`.
 - **FR-003** There is no default server. A call without `server` returns `SERVER_REQUIRED`, one with another alias `UNKNOWN_SERVER`. Both list the aliases. An answer from the wrong server looks right, so a guess is worse than a question.
 - **FR-004** With one server, or an address in a variable or flag, tools, schemas and results are the same as now, byte for byte, except for the content of cursors, which clients cannot read. If a call still names a `server`, it must be the right one. A process that has had several servers keeps asking for `server` until it ends, also if only one is left. Otherwise a client with an old tool list could reach the wrong server without noticing.
@@ -47,13 +47,13 @@ No address is configured. The first tool call offers a link to add a server, and
 
 - **FR-012** Servers are in the `servers` list of `~/.config/opengrok-go-mcp/config.json`, as now, each with a random `id` that never changes. No login is ever in it.
 - **FR-013** `OPENGROK_MCP_BASE_URL` or `--base-url` means one server, and the file is not read, as now.
-- **FR-014** Variables and flags that belong to one address (login, web address, projects, default project, probe file, TLS) count only together with an address in a variable or flag. They never apply to a saved server, also if only one is saved. If one is set, the log and the error for a missing login say so. A login in a variable therefore cannot reach a server it was not meant for. This changes the unreleased `setup`, which accepts such a login today.
+- **FR-014** Variables and flags that belong to one address (login, web address, projects, default project, probe file, TLS) count only together with an address in a variable or flag. They never apply to a saved server, also if only one is saved. If one is set, the log says so, and for a login the error for a missing login too. A login in a variable therefore cannot reach a server it was not meant for. This changes the unreleased `setup`, which accepts such a login today.
 - **FR-015** `setup <address> --name work` adds or replaces one server. Without `--name` it does what it does now, and asks for a name if several are saved.
 - **FR-016** A running MCP server uses a changed file with the next call. Servers that did not change keep their state. A missing file means no servers. An invalid file makes calls fail with the reason, instead of using old settings.
 
 ### Logins
 
-- **FR-017** A login belongs to one entry and its exact address. A rename keeps it. A new address needs a new login, also if the old address comes back later. So does a new OAuth provider or client ID. Two entries can have the same address and different logins.
+- **FR-017** A login belongs to one entry and its exact address. A rename keeps it. A new address needs a new login, also if the old address comes back later. The exception is a file edited by hand: if the entry still names the login, it counts again for its own address, never for another one. So does a new OAuth provider or client ID. Two entries can have the same address and different logins.
 - **FR-018** Logging out, a new login and removing a server count in all running MCP servers with their next call. Removing a server deletes its login; if that fails, the page says so and offers to try again.
 - **FR-019** OAuth uses the authorization code flow with PKCE, in the browser of the user. It needs the address of the provider and a client ID. OpenGrok has no login of its own, so the proxy in front of it must accept the token as `Authorization: Bearer`. Each server needs its own client ID; two servers with the same provider and client ID are refused. The details get their own spec before that part is built.
 - **FR-020** For OAuth only the refresh token is saved, in the credential store. Without one, the login lasts until the MCP server ends or the token expires. Then the login is offered again.

@@ -216,7 +216,7 @@ func TestRejectsLoginInURL(t *testing.T) {
 			assertRejected(t, web.Validate(), "OPENGROK_MCP_WEB_BASE_URL", "OPENGROK_MCP_API_TOKEN", "both the API and the web address", "without percent-encoding")
 
 			tempHome(t)
-			if _, _, _, err := PutServer(SavedServer{Name: "work", Address: clean, WebAddress: value}); err == nil {
+			if _, _, _, err := PutServer(SavedServer{Name: "work", Address: clean, WebAddress: value}, nil); err == nil {
 				t.Error("the login was saved in the settings file")
 			}
 			assertRejected(t, checkServers([]SavedServer{{Name: "work", Address: value}}), `the address of the server "work"`, "login page")

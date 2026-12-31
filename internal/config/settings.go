@@ -87,12 +87,12 @@ func SettingsPath() (string, error) {
 	return filepath.Join(home, ".config", "opengrok-go-mcp", "config.json"), nil
 }
 
-var serverName = regexp.MustCompile(`^[a-z0-9-]{1,32}$`)
+var serverName = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,31}$`)
 
 // CheckServerName returns an error if name cannot be the name of a saved server.
 func CheckServerName(name string) error {
 	if !serverName.MatchString(name) {
-		return fmt.Errorf("the name of a server has 1 to 32 characters of a-z, 0-9 and -, so not %q", name)
+		return fmt.Errorf("the name of a server has 1 to 32 characters of a-z, 0-9 and -, and does not start with -, so not %q", name)
 	}
 	return nil
 }
@@ -101,7 +101,7 @@ func checkServers(servers []SavedServer) error {
 	if len(servers) > MaxServers {
 		return fmt.Errorf("it has %d servers, and the limit is %d", len(servers), MaxServers)
 	}
-	names, ids := map[string]bool{}, map[string]bool{}
+	names, ids, logins := map[string]bool{}, map[string]bool{}, map[string]bool{}
 	for _, server := range servers {
 		if err := CheckServerName(server.Name); err != nil {
 			return err
@@ -110,6 +110,12 @@ func checkServers(servers []SavedServer) error {
 			return fmt.Errorf("two servers have the name %q or the same id", server.Name)
 		}
 		names[server.Name], ids[server.ID] = true, true
+		for _, login := range []string{server.Login, server.HTTPLogin} { // a login belongs to one server
+			if login != "" && logins[login] {
+				return fmt.Errorf("the server %q has the login of another one. Remove the field login or http_login from it, and log in again", server.Name)
+			}
+			logins[login] = true
+		}
 		if strings.TrimSpace(server.Address) == "" {
 			return fmt.Errorf("the server %q has no address", server.Name)
 		}
@@ -234,11 +240,21 @@ func replaceFile(path string, data []byte) error {
 // PutServer adds a server, or replaces the one with the same name. Without a
 // name it replaces the only one. It keeps the logins if the address is the same
 // and server has no other. dropped has the names of logins that are not used any more.
-func PutServer(server SavedServer) (saved SavedServer, dropped []string, path string, err error) {
+// If expected is not nil, the server must still be like that, and an empty one
+// means that there is none.
+func PutServer(server SavedServer, expected *SavedServer) (saved SavedServer, dropped []string, path string, err error) {
 	path, err = UpdateServers(func(servers []SavedServer) ([]SavedServer, error) {
 		i, err := FindServer(servers, server.Name)
 		if err != nil {
 			return nil, err
+		}
+		if old := (SavedServer{}); expected != nil {
+			if i >= 0 {
+				old = servers[i]
+			}
+			if old != *expected {
+				return nil, ErrChanged
+			}
 		}
 		if i < 0 {
 			server.ID = ""

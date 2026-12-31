@@ -58,7 +58,7 @@ func registerResources(server *mcp.Server, service *Service, cfg config.Config) 
 
 func (s *Service) capabilitiesResource(ctx context.Context, req *mcp.ReadResourceRequest) (*mcp.ReadResourceResult, error) {
 	report := s.cfg.CapabilityReport
-	if report.ToolSurface == "" {
+	if report.ToolSurface == "" || s.cfg.Saved != nil { // it has the name of the server, which can change
 		report = BuildCapabilityReport(s.cfg)
 	}
 	report.IndexUpdatedAt = s.indexTime(ctx)

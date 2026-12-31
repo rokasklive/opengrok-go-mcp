@@ -23,7 +23,7 @@ func tempHome(t *testing.T) string {
 
 func put(t *testing.T, server SavedServer) SavedServer {
 	t.Helper()
-	saved, _, _, err := PutServer(server)
+	saved, _, _, err := PutServer(server, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -53,7 +53,7 @@ func TestPutServer(t *testing.T) {
 	if same.ID != first.ID || same.Login != "login-a" || same.HTTPLogin != "shared-a" || same.DefaultProject != "tools" {
 		t.Errorf("same address: %+v", same)
 	}
-	moved, dropped, path, err := PutServer(SavedServer{Address: "https://b.example/source"})
+	moved, dropped, path, err := PutServer(SavedServer{Address: "https://b.example/source"}, nil)
 	if err != nil || moved.Login != "" || moved.HTTPLogin != "" || fmt.Sprint(dropped) != "[login-a shared-a]" {
 		t.Errorf("new address: %+v, dropped %v, %v", moved, dropped, err)
 	}
@@ -68,7 +68,7 @@ func TestPutServer(t *testing.T) {
 	if got := servers(t); len(got) != 2 || got[1] != work || work.ID == first.ID {
 		t.Errorf("servers = %+v", got)
 	}
-	if _, _, _, err := PutServer(SavedServer{Address: "https://c.example"}); err == nil || !strings.Contains(err.Error(), "default, work") {
+	if _, _, _, err := PutServer(SavedServer{Address: "https://c.example"}, nil); err == nil || !strings.Contains(err.Error(), "default, work") {
 		t.Errorf("no name with two servers: %v", err)
 	}
 	if info, err := os.Stat(path); err != nil || info.Mode().Perm()&0o077 != 0 && os.PathSeparator == '/' {
@@ -79,14 +79,14 @@ func TestPutServer(t *testing.T) {
 func TestServerNamesAndLimit(t *testing.T) {
 	tempHome(t)
 	for _, name := range []string{"Work", "a b", "ü", strings.Repeat("a", 33), "a/b"} {
-		if _, _, _, err := PutServer(SavedServer{Name: name, Address: "https://a.example"}); err == nil {
+		if _, _, _, err := PutServer(SavedServer{Name: name, Address: "https://a.example"}, nil); err == nil {
 			t.Errorf("%q was accepted", name)
 		}
 	}
 	for i := range MaxServers {
 		put(t, SavedServer{Name: fmt.Sprintf("s%d", i), Address: "https://a.example"})
 	}
-	if _, _, _, err := PutServer(SavedServer{Name: "more", Address: "https://a.example"}); err == nil {
+	if _, _, _, err := PutServer(SavedServer{Name: "more", Address: "https://a.example"}, nil); err == nil {
 		t.Error("the limit was passed")
 	}
 	put(t, SavedServer{Name: "s3", Address: "https://b.example"}) // replacing one still works
@@ -108,7 +108,7 @@ func TestUnusableSettingsFile(t *testing.T) {
 		if _, err := LoadServers(); err == nil || !strings.Contains(err.Error(), path) || strings.Contains(err.Error(), "hunter2") {
 			t.Errorf("%s: error = %v, want one that names the file", content, err)
 		}
-		if _, _, _, err := PutServer(SavedServer{Address: "https://b.example"}); err == nil {
+		if _, _, _, err := PutServer(SavedServer{Address: "https://b.example"}, nil); err == nil {
 			t.Errorf("%s was replaced", content)
 		}
 	}
@@ -154,7 +154,7 @@ func TestForServerUsesOnlySharedVariables(t *testing.T) {
 func TestProcessesDoNotLoseChanges(t *testing.T) {
 	if name := os.Getenv("SETTINGS_TEST_WRITER"); name != "" {
 		for i := range 25 {
-			if _, _, _, err := PutServer(SavedServer{Name: name, Address: fmt.Sprintf("https://%s.example/%d", name, i)}); err != nil {
+			if _, _, _, err := PutServer(SavedServer{Name: name, Address: fmt.Sprintf("https://%s.example/%d", name, i)}, nil); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -199,5 +199,20 @@ func TestProcessesDoNotLoseChanges(t *testing.T) {
 	data, _ := json.Marshal(got)
 	if strings.Contains(string(data), "token") {
 		t.Error("unexpected field")
+	}
+}
+
+func TestServerNamesAndLoginsAreSafe(t *testing.T) {
+	const address = "https://a.example"
+	for name, servers := range map[string][]SavedServer{
+		"a name that looks like a flag": {{ID: "1", Name: "--http", Address: address}},
+		"a copied login":                {{ID: "1", Name: "a", Address: address, Login: "L"}, {ID: "2", Name: "b", Address: address, Login: "L"}},
+	} {
+		if checkServers(servers) == nil {
+			t.Errorf("%s is allowed", name)
+		}
+	}
+	if err := checkServers([]SavedServer{{ID: "1", Name: "a", Address: address}, {ID: "2", Name: "b-2", Address: address}}); err != nil {
+		t.Errorf("two servers without a login: %v", err)
 	}
 }

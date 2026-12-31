@@ -32,6 +32,12 @@ func (s *Service) GetFileContext(ctx context.Context, input FileContextInput) (F
 		input.After = budget.ContextAfter
 	}
 
+	if value := cursorValue(input.Cursor); value != "" { // before anything is read from the wrong server
+		if _, err := cursor.DecodeFile(s.cursorScope, value); err != nil {
+			return FileContextOutput{}, invalidCursorError()
+		}
+	}
+
 	contentCtx := ctx
 	if input.IncludeAnnotations {
 		// Blame is matched by line number, so older content would get wrong authors.

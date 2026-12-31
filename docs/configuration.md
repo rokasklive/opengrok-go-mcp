@@ -25,7 +25,7 @@ opengrok-go-mcp setup https://opengrok.example.com/source --default-project plat
 
 | Flag | Saves |
 |---|---|
-| `--name` | Short name of the server, such as `work`: 1 to 32 characters of `a-z`, `0-9` and `-`. Needed for [several servers](#several-servers) |
+| `--name` | Short name of the server, such as `work`: 1 to 32 characters of `a-z`, `0-9` and `-`, not `-` first. Needed for [several servers](#several-servers) |
 | `--default-project` | Project used when tool calls omit `project`. It must exist in OpenGrok |
 | `--web-base-url` | Address of the web UI, only if it differs from the API's. `<address>` must then be the full API address |
 | `--ca-file` | PEM file as in `OPENGROK_MCP_CA_FILE` |
@@ -169,7 +169,7 @@ server stops; it is never written to a file. Other programs that run as the same
 
 **Where a login is sent.** Only to the API and web address of the server it was entered for, and what is below them. If OpenGrok
 redirects to another host, port or path, the request goes there without the login. The same address with `https://` instead of `http://` is allowed.
-A login belongs to one saved server and its address: a new name keeps it, a new address needs a new login.
+A login belongs to one saved server and its address: a new name keeps it, a new address needs a new login. In a copy of an entry, remove `id`, `login` and `http_login`.
 
 The command `login` does the same without a tool call, and always saves:
 
@@ -190,7 +190,7 @@ With one saved server, the name can be left out.
 server runs elsewhere, set `OPENGROK_MCP_BASE_URL` and `OPENGROK_MCP_API_TOKEN`.
 
 **Servers that allow searches without a login.** Tool calls do not offer the page there. If a login shows more
-projects or functions, use the command `login` and restart the MCP server. `opengrok://capabilities` says what OpenGrok refused.
+projects or functions, use the command `login`. MCP servers with `OPENGROK_MCP_BASE_URL` must then be restarted. `opengrok://capabilities` says what OpenGrok refused.
 
 **Without an installed binary**, put `go run github.com/rokasklive/opengrok-go-mcp/cmd/opengrok-go-mcp@<version>` in place of `opengrok-go-mcp`.
 

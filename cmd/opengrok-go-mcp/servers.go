@@ -20,14 +20,14 @@ import (
 type savedServers struct {
 	shared config.Config
 
-	mu    sync.Mutex
-	pages map[string]*login.Page // by ID, for HTTP mode
+	mu     sync.Mutex
+	logins map[string]*userLogin // by ID
 }
 
 // newSavedServers returns a server for the settings file, and the handler of the
 // login pages.
 func newSavedServers(cfg config.Config) (*mcp.Server, http.Handler) {
-	s := &savedServers{shared: cfg, pages: map[string]*login.Page{}}
+	s := &savedServers{shared: cfg, logins: map[string]*userLogin{}}
 	return mcpserver.NewRouter(cfg, version, s.open), s
 }
 
@@ -49,21 +49,24 @@ func (s *savedServers) open(entry config.SavedServer, saved *config.Saved, chang
 	parts := newServerParts(cfg, httpClient)
 	parts.login.entry = entry
 	parts.login.useStore(entry.LoginName(parts.login.shared()))
-	runtime := mcpserver.NewRuntime(cfg, parts.backend, version, parts.connect, parts.login, changed)
-	runtime.Update = parts.login.update
-	if parts.login.page != nil {
-		s.mu.Lock()
-		s.pages[entry.ID] = parts.login.page
-		s.mu.Unlock()
+	s.mu.Lock()
+	if old := s.logins[entry.ID]; old != nil {
+		parts.login.takeOver(old)
 	}
+	s.logins[entry.ID] = parts.login
+	s.mu.Unlock()
+	runtime := mcpserver.NewRuntime(cfg, parts.backend, version, parts.connect, parts.login, changed)
+	runtime.Update, runtime.Close = parts.login.update, parts.login.retire
 	return runtime
 }
 
 func (s *savedServers) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
-	pages := make([]*login.Page, 0, len(s.pages))
-	for _, page := range s.pages {
-		pages = append(pages, page)
+	pages := make([]*login.Page, 0, len(s.logins))
+	for _, user := range s.logins {
+		if user.page != nil {
+			pages = append(pages, user.page)
+		}
 	}
 	s.mu.Unlock()
 	login.ServePages(w, r, pages)

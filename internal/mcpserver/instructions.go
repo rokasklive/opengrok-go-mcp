@@ -104,7 +104,7 @@ func serverInstructions(cfg config.Config) string {
 
 // severalInstructions are the instructions for a process with several servers.
 func severalInstructions(cfg config.Config, servers []config.SavedServer) string {
-	return fmt.Sprintf("Saved OpenGrok servers: %s. Every call needs server. Use the one that the user names, and ask if that is unclear. "+
+	return fmt.Sprintf("Saved OpenGrok servers: %s. Every call to OpenGrok needs server. Use the one that the user names, and ask if that is unclear. "+
 		"Do not try one after the other.\n%s", cmp.Or(config.ServerNames(servers), "none"), serverInstructions(cfg))
 }
 

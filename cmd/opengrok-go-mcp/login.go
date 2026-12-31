@@ -46,6 +46,8 @@ type userLogin struct {
 	header  string
 	failed  bool // OpenGrok did not accept header
 	changed bool // connect has not checked header yet
+	version int  // counts the changes of header and store
+	gone    bool // the server was removed, or has another address or login
 }
 
 func newUserLogin(cfg config.Config, httpClient *http.Client, client *opengrok.Client, clearCache func()) *userLogin {
@@ -94,9 +96,43 @@ func (u *userLogin) update(entry config.SavedServer) {
 	u.entry = entry
 	if replaced {
 		u.useStore(entry.LoginName(u.shared()))
-		u.header, u.failed, u.changed = "", false, true
-		u.client.SetAuthorizationHeader("")
+		u.forget()
 		u.clearCache()
+		u.page.Expire() // it was opened before the change, which must win
+	}
+}
+
+// forget stops using the login. The caller holds mu.
+func (u *userLogin) forget() {
+	u.header, u.failed, u.changed = "", false, true
+	u.version++
+	u.client.SetAuthorizationHeader("")
+}
+
+// retire is called when another userLogin takes over. now is the entry as it
+// is in the settings file, or empty if it was removed.
+func (u *userLogin) retire(now config.SavedServer) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	if now.ID == "" || !u.sameLogin(now) {
+		u.gone = true
+		u.forget() // a check that still runs must not send it
+	}
+	u.page.Expire()
+}
+
+func (u *userLogin) sameLogin(entry config.SavedServer) bool {
+	return u.entry.SameAddress(entry) && u.entry.LoginName(u.shared()) == entry.LoginName(u.shared())
+}
+
+// takeOver keeps the login after an edit such as another default project. So
+// one that is only in memory is not lost, and a rejected one is not sent again.
+func (u *userLogin) takeOver(old *userLogin) {
+	old.mu.Lock()
+	defer old.mu.Unlock()
+	if !old.gone && old.sameLogin(u.entry) {
+		u.header, u.failed = old.header, old.failed
+		u.client.CopyLogin(old.client)
 	}
 }
 
@@ -148,14 +184,14 @@ func loginWarnings(cfg config.Config, shared bool) []string {
 func (u *userLogin) connect(backend mcpserver.Backend) (config.Config, error) {
 	for {
 		cfg := u.cfg
-		store := u.currentStore()
-		cfg.OpenGrokAuthHeader = u.choose()
+		var version int
+		cfg.OpenGrokAuthHeader, version = u.choose()
 		resolved, err := connect(cfg, u.client, backend)
 		if rejection := u.client.AuthRejection(); rejection != nil {
 			err = rejection
 		}
 		u.mu.Lock()
-		if u.header == cfg.OpenGrokAuthHeader && u.store == store {
+		if u.version == version || u.gone {
 			u.failed, u.changed = needsLogin(err), false
 			u.mu.Unlock()
 			return resolved, err
@@ -170,26 +206,31 @@ func needsLogin(err error) bool {
 }
 
 // choose returns the login to use. It reads the credential store if there is
-// none that works, because the login command can have saved another one.
-func (u *userLogin) choose() string {
+// none that works, because the login command can have saved another one. version
+// tells if the login changed since.
+func (u *userLogin) choose() (header string, version int) {
 	u.mu.Lock()
 	defer u.mu.Unlock()
-	if u.header == "" || u.failed || u.client.AuthRejection() != nil {
-		saved, err := u.store.Load()
+	if !u.gone && (u.header == "" || u.failed || u.client.AuthRejection() != nil) {
+		store, before := u.store, u.version
+		u.mu.Unlock() // the store can be slow, and calls to other servers would wait too
+		saved, err := store.Load()
+		u.mu.Lock()
 		if err != nil && u.cfg.Debug {
 			log.Printf("saved login not read: %v", err)
 		}
-		if saved != "" {
+		if saved != "" && u.version == before {
 			u.use(saved)
 		}
 	}
-	return u.header
+	return u.header, u.version
 }
 
 // use sends header with all further requests. The caller holds mu.
 func (u *userLogin) use(header string) {
 	if header != u.header {
 		u.header, u.failed, u.changed = header, false, true
+		u.version++
 		u.client.SetAuthorizationHeader(header)
 		u.clearCache() // another login can see other projects
 		warnUnencrypted(u.cfg)
@@ -534,6 +575,21 @@ func (l savedLogin) name() string {
 	return l.cfg.OpenGrokWebBaseURL
 }
 
+// check returns an error if the login would go to a server that was edited since.
+func (l savedLogin) check() error {
+	if l.entry == nil {
+		return nil
+	}
+	servers, err := config.LoadServers()
+	if err == nil {
+		_, err = config.Unchanged(servers, *l.entry, l.shared)
+	}
+	if err != nil {
+		return errors.New("The settings of this server changed. Nothing was sent. Stop the command and run it again.")
+	}
+	return nil
+}
+
 func (l savedLogin) save(header string) error {
 	if l.entry != nil {
 		if _, err := saveLogin(*l.entry, l.cfg, l.shared, header); err != nil {
@@ -622,11 +678,18 @@ OPENGROK_MCP_API_TOKEN. With one saved server, the name can be left out.
 	if err != nil {
 		return err
 	}
-	err = askForLogin(out, found.cfg, httpClient, *shared, func(header string, _ config.Config) error { return found.save(header) })
+	err = askForLogin(out, found.cfg, httpClient, *shared, found.check, func(header string, _ config.Config) error { return found.save(header) })
 	if err != nil {
 		return err
 	}
-	fmt.Fprintf(out, "The login for %s is saved. MCP servers that wait for it use it with the next tool call; restart others.\n", found.name())
+	fmt.Fprintf(out, "The login for %s is saved.", found.name())
+	if found.entry != nil {
+		fmt.Fprint(out, " MCP servers that use this saved server take it with the next tool call.")
+	}
+	if found.address != nil {
+		fmt.Fprint(out, " MCP servers with this address in OPENGROK_MCP_BASE_URL use it with the next tool call if they wait for a login; restart others.")
+	}
+	fmt.Fprintln(out)
 	if fromVariable {
 		fmt.Fprintln(out, "OPENGROK_MCP_API_TOKEN is set here. Servers that have it too use it instead of the saved login.")
 	}
@@ -660,7 +723,8 @@ func removeLogin(out io.Writer, found savedLogin) error {
 }
 
 // askForLogin shows the login page until a login works and save has accepted it.
-func askForLogin(out io.Writer, cfg config.Config, httpClient *http.Client, shared bool, save func(header string, resolved config.Config) error) error {
+// check, if any, runs before a login is sent.
+func askForLogin(out io.Writer, cfg config.Config, httpClient *http.Client, shared bool, check func() error, save func(header string, resolved config.Config) error) error {
 	// The log of each test would bury the link.
 	logOutput := log.Writer()
 	log.SetOutput(io.Discard)
@@ -672,6 +736,11 @@ func askForLogin(out io.Writer, cfg config.Config, httpClient *http.Client, shar
 		Warnings: loginWarnings(cfg, shared),
 		Remember: func() login.Remember { return login.RememberAlways },
 		Submit: func(header string, _ bool) (string, error) {
+			if check != nil {
+				if err := check(); err != nil {
+					return "", err
+				}
+			}
 			resolved, err := tryLogin(cfg, httpClient, header)
 			if err != nil {
 				return "", err

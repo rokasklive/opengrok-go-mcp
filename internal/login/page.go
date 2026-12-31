@@ -100,6 +100,19 @@ func (p *Page) Open() (address string, done <-chan struct{}, err error) {
 	return opened.url, opened.done, nil
 }
 
+// Expire ends the link, because the login would be for something that changed.
+func (p *Page) Expire() {
+	if p == nil {
+		return
+	}
+	p.mu.Lock()
+	open := p.link
+	p.mu.Unlock()
+	if open != nil {
+		p.close(open)
+	}
+}
+
 // close ends the link, if it is still the open one.
 func (p *Page) close(closing *link) {
 	p.mu.Lock()

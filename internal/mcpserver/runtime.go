@@ -17,9 +17,12 @@ import (
 // passes requests to it, and no client is connected to it. So two OpenGrok
 // servers share no state, and the tools do not know that there are several.
 type Runtime struct {
-	// Update is called when the entry has another name for its login. It must
-	// not wait for OpenGrok.
+	// Update is called with the entry in the settings file before each request.
+	// It must not wait for OpenGrok or the credential store.
 	Update func(config.SavedServer)
+	// Close is called when the runtime is replaced, with the entry as it is now,
+	// or an empty one if the server was removed.
+	Close func(now config.SavedServer)
 	// Retry makes the next call open the server again, because a setting such
 	// as a missing file can be corrected without a change of the entry.
 	Retry bool
@@ -50,8 +53,14 @@ func (r *Runtime) serve(server *mcp.Server, tools *toolSet) {
 	r.session = session
 }
 
-// close ends the session. Calls that run now can still finish.
-func (r *Runtime) close() { _ = r.session.Close() }
+// close ends the session. Calls that run now can still finish, but Close can
+// take their login.
+func (r *Runtime) close(now config.SavedServer) {
+	if r.Close != nil {
+		r.Close(now)
+	}
+	_ = r.session.Close()
+}
 
 type clientSessionKey struct{}
 

@@ -53,6 +53,10 @@ func (c *Client) SetAuthorizationHeader(value string) {
 	c.breaker.login.Store(&loginState{header: strings.TrimSpace(value)})
 }
 
+// CopyLogin takes the login of a client for the same address, and whether it
+// was rejected, so that a rejected one is not sent again.
+func (c *Client) CopyLogin(other *Client) { c.breaker.login.Store(other.breaker.login.Load()) }
+
 type backgroundReadKey struct{}
 
 // BackgroundRead marks the requests made with ctx as reads the caller did not
@@ -104,7 +108,8 @@ func below(target *url.URL, base string) bool {
 		return cmp.Or(u.Port(), map[string]string{"http": "80", "https": "443"}[strings.ToLower(u.Scheme)])
 	}
 	same := strings.EqualFold(parsed.Scheme, target.Scheme) && port(parsed) == port(target)
-	encrypted := strings.EqualFold(parsed.Scheme, "http") && port(parsed) == "80" && strings.EqualFold(target.Scheme, "https") && port(target) == "443"
+	encrypted := strings.EqualFold(parsed.Scheme, "http") && strings.EqualFold(target.Scheme, "https") &&
+		(port(parsed) == port(target) || port(parsed) == "80" && port(target) == "443")
 	root := strings.TrimRight(path.Clean("/"+parsed.Path), "/")
 	where := path.Clean("/" + target.Path)
 	return (same || encrypted) && (where == root || strings.HasPrefix(where, root+"/"))

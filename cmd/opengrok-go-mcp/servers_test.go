@@ -75,6 +75,10 @@ func (g *recordingOpenGrok) serve(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(http.StatusForbidden)
 			return
 		}
+		if g.partly && strings.HasSuffix(r.URL.Path, "/history") {
+			_, _ = w.Write([]byte(`{"entries":[{"revision":"a1","date":1700000000000,"author":"jane","message":"x"}],"start":0,"count":1,"total":1}`))
+			return
+		}
 		workingOpenGrok(w, r)
 	case "/source/raw/platform/" + g.name + ".go", "/source/api/v1/file/content":
 		_, _ = fmt.Fprintf(w, "only %s\n", g.name)
@@ -105,6 +109,12 @@ func (g *recordingOpenGrok) wantRequest(t *testing.T) {
 	t.Fatal("no request")
 }
 
+func (g *recordingOpenGrok) forgetLogins() {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	clear(g.seen)
+}
+
 func (g *recordingOpenGrok) logins() string {
 	g.mu.Lock()
 	defer g.mu.Unlock()
@@ -126,7 +136,7 @@ func useBrowser(t *testing.T, open func(link string)) {
 
 func saveServer(t *testing.T, server config.SavedServer) config.SavedServer {
 	t.Helper()
-	saved, _, _, err := config.PutServer(server)
+	saved, _, _, err := config.PutServer(server, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -984,5 +994,248 @@ func TestLoginForAnAddressOfTwoServersCanBeDeleted(t *testing.T) {
 	}
 	if left, _ := store.Load(); left != "" || servers(t)[0].Login == "" {
 		t.Errorf("address login %q, login of work %q", left, servers(t)[0].Login)
+	}
+}
+
+// workAndOSS saves two servers that each need a login of their own.
+func workAndOSS(t *testing.T) (work, oss *recordingOpenGrok) {
+	t.Helper()
+	setupHome(t)
+	keyring.MockInit()
+	work, oss = newRecordingOpenGrok(t, "work"), newRecordingOpenGrok(t, "oss")
+	for _, grok := range []*recordingOpenGrok{work, oss} {
+		grok.require("Bearer for-" + grok.name)
+		saveServer(t, config.SavedServer{Name: grok.name, Address: grok.URL + "/source"})
+	}
+	return work, oss
+}
+
+func searchOn(t *testing.T, session *mcp.ClientSession, server any) (code, raw string) {
+	t.Helper()
+	args := map[string]any{"operation": "code", "query": "x", "allow_all_projects": true}
+	if server != nil {
+		args["server"] = server
+	}
+	body, raw := call(t, session, "opengrok_search", args)
+	return body.ErrorCode, raw
+}
+
+func submitToken(t *testing.T, link, token string, remember bool) (status int) {
+	t.Helper()
+	form := map[string][]string{"token": {token}}
+	if remember {
+		form["remember"] = []string{"on"}
+	}
+	resp, err := http.PostForm(link, form)
+	if err != nil {
+		return 0 // the page is closed
+	}
+	resp.Body.Close()
+	return resp.StatusCode
+}
+
+func loginURL(t *testing.T, raw string) string {
+	t.Helper()
+	link := regexp.MustCompile(`http://127\.0\.0\.1:\d+/login/\w+`).FindString(raw)
+	if link == "" {
+		t.Fatalf("no link in %s", raw)
+	}
+	return link
+}
+
+func TestAServerIsNeverGuessed(t *testing.T) {
+	setupHome(t)
+	saveServer(t, config.SavedServer{Name: "123", Address: newRecordingOpenGrok(t, "123").URL + "/source"})
+	session := savedSession(t, nil)
+	for range 2 { // with one server, then with two
+		for _, server := range []any{"   ", "", 123, true, []string{"123"}, map[string]any{}} {
+			if code, raw := searchOn(t, session, server); code != "UNKNOWN_SERVER" {
+				t.Errorf("server %#v: %s", server, raw)
+			}
+		}
+		saveServer(t, config.SavedServer{Name: "oss", Address: newRecordingOpenGrok(t, "oss").URL + "/source"})
+	}
+}
+
+// No call runs between the login on the page and the logout elsewhere.
+func TestLogoutRightAfterALoginOnThePage(t *testing.T) {
+	workAndOSS(t)
+	session := savedSession(t, nil)
+	_, raw := searchOn(t, session, "work")
+	if status := submitToken(t, loginURL(t, raw), "for-work", true); status != http.StatusOK {
+		t.Fatalf("login: %d", status)
+	}
+	if err := runLogin([]string{"work", "--remove"}, &bytes.Buffer{}); err != nil {
+		t.Fatal(err)
+	}
+	if code, raw := searchOn(t, session, "work"); code != "AUTH_REQUIRED" {
+		t.Errorf("after the logout: %s", raw)
+	}
+}
+
+func TestOldLinkDoesNotReplaceANewerLogin(t *testing.T) {
+	workAndOSS(t)
+	session := savedSession(t, nil)
+	_, raw := searchOn(t, session, "work")
+	link := loginURL(t, raw)
+	saveServerLogin(t, servers(t)[0], "Bearer for-work") // another process
+	if code, raw := searchOn(t, session, "work"); code != "" {
+		t.Fatal(raw)
+	}
+	newer := servers(t)[0].Login
+	if status := submitToken(t, link, "for-work", true); status == http.StatusOK {
+		t.Error("the old link still works")
+	}
+	if servers(t)[0].Login != newer {
+		t.Error("the newer login was replaced")
+	}
+}
+
+// Another default project opens a new connection to the same server.
+func TestEditKeepsTheLoginAndItsRejection(t *testing.T) {
+	work, _ := workAndOSS(t)
+	session := savedSession(t, nil)
+	edit := func(project string) {
+		editServers(t, func(servers []config.SavedServer) []config.SavedServer {
+			servers[0].DefaultProject = project
+			return servers
+		})
+	}
+	_, raw := searchOn(t, session, "work")
+	if status := submitToken(t, loginURL(t, raw), "for-work", false); status != http.StatusOK {
+		t.Fatalf("login: %d", status)
+	}
+	edit("platform")
+	if code, raw := searchOn(t, session, "work"); code != "" {
+		t.Errorf("a login that is only in memory was lost: %s", raw)
+	}
+
+	work.require("Bearer changed")
+	if code, raw := searchOn(t, session, "work"); code != "AUTH_REJECTED" {
+		t.Fatalf("got %s", raw)
+	}
+	work.forgetLogins()
+	edit("")
+	if code, raw := searchOn(t, session, "work"); code != "AUTH_REJECTED" {
+		t.Errorf("after the edit: %s", raw)
+	}
+	if got := work.logins(); got != "" {
+		t.Errorf("the rejected login was sent again: %q", got)
+	}
+}
+
+func TestCheckOfARemovedServerStopsSendingTheLogin(t *testing.T) {
+	work, _ := workAndOSS(t)
+	saveServerLogin(t, servers(t)[0], "Bearer for-work")
+	hold := make(chan struct{})
+	work.mu.Lock()
+	work.hold = hold
+	work.mu.Unlock()
+	session := savedSession(t, nil)
+	done := make(chan struct{})
+	go func() { defer close(done); searchOn(t, session, "work") }()
+	work.wantRequest(t)
+	editServers(t, func(servers []config.SavedServer) []config.SavedServer { return servers[1:] })
+	listed(t, session) // reads the file
+	work.forgetLogins()
+	close(hold)
+	<-done
+	time.Sleep(100 * time.Millisecond)
+	if got := work.logins(); got != "" {
+		t.Errorf("received %q after it was removed", got)
+	}
+}
+
+func TestSetupDoesNotOverwriteAnEditDuringTheLogin(t *testing.T) {
+	work, oss := workAndOSS(t)
+	useBrowser(t, func(link string) {
+		editServers(t, func(servers []config.SavedServer) []config.SavedServer {
+			servers[0].Address = oss.URL + "/source"
+			return servers
+		})
+		submitToken(t, link, "for-work", false)
+	})
+	err := setup([]string{work.URL + "/source", "--name", "work"}, &bytes.Buffer{})
+	if err == nil || !strings.Contains(err.Error(), "changed since setup started") {
+		t.Errorf("error = %v", err)
+	}
+	if got := servers(t)[0]; got.Address != oss.URL+"/source" || got.Login != "" {
+		t.Errorf("the edit was overwritten: %+v", got)
+	}
+}
+
+func TestLoginCommandSendsNothingAfterAnEdit(t *testing.T) {
+	work, oss := workAndOSS(t)
+	useBrowser(t, func(link string) {
+		editServers(t, func(servers []config.SavedServer) []config.SavedServer {
+			servers[0].Address = oss.URL + "/source"
+			return servers
+		})
+		for range 5 { // then the page closes
+			submitToken(t, link, "for-work", false)
+		}
+	})
+	if err := runLogin([]string{"work"}, &bytes.Buffer{}); err == nil {
+		t.Error("no error")
+	}
+	if got := work.logins() + oss.logins(); got != "" {
+		t.Errorf("sent %q", got)
+	}
+}
+
+func TestCapabilitiesNameTheServerAsItIsNow(t *testing.T) {
+	setupHome(t)
+	keyring.MockInit()
+	grok := newRecordingOpenGrok(t, "work")
+	grok.partly = true
+	saveServer(t, config.SavedServer{Name: "work", Address: grok.URL + "/source"})
+	saveServer(t, config.SavedServer{Name: "oss", Address: newRecordingOpenGrok(t, "oss").URL + "/source"})
+	session := savedSession(t, nil)
+	if code, raw := searchOn(t, session, "work"); code != "" {
+		t.Fatal(raw)
+	}
+	editServers(t, func(servers []config.SavedServer) []config.SavedServer {
+		servers[0].Name, servers[1].Name = "archive", "work"
+		return servers
+	})
+	read, err := session.ReadResource(t.Context(), &mcp.ReadResourceParams{URI: "opengrok://server/archive/capabilities"})
+	if err != nil || !strings.Contains(read.Contents[0].Text, "login archive") || strings.Contains(read.Contents[0].Text, "login work") {
+		t.Errorf("%v: %+v", err, read)
+	}
+}
+
+// Only lists are read after the login, and no tool is called.
+func TestListOfToolsFollowsALoginElsewhere(t *testing.T) {
+	setupHome(t)
+	keyring.MockInit()
+	grok := newRecordingOpenGrok(t, "work")
+	grok.partly = true
+	saved := saveServer(t, config.SavedServer{Name: "work", Address: grok.URL + "/source"})
+	session := savedSession(t, func(cfg *config.Config) { cfg.ToolSurface = config.ToolSurfaceFull })
+	wantListed := func(when string, name string, want bool) {
+		t.Helper()
+		for range 200 {
+			if _, tools := listed(t, session); (tools[name] != nil) == want {
+				return
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+		t.Errorf("%s: %s in the list is not %t", when, name, want)
+	}
+	call(t, session, "search_code", map[string]any{"query": "x", "allow_all_projects": true})
+	wantListed("without a login", "get_file_history", false)
+	saveServerLogin(t, saved, "Bearer mine")
+	wantListed("after the login", "get_file_history", true)
+}
+
+func TestForeignFileCursorReadsNothing(t *testing.T) {
+	setupHome(t)
+	saveServer(t, config.SavedServer{Name: "work", Address: newRecordingOpenGrok(t, "work").URL + "/source"})
+	session := savedSession(t, func(cfg *config.Config) { cfg.ToolSurface = config.ToolSurfaceFull })
+	for _, args := range []map[string]any{{"line_number": 1}, {}} {
+		args["project"], args["file_path"], args["cursor"] = "platform", "missing.go", "eyJ4IjoxfQ"
+		if body, raw := call(t, session, "get_file_context", args); body.ErrorCode != "INVALID_CURSOR" {
+			t.Errorf("got %s", raw)
+		}
 	}
 }
