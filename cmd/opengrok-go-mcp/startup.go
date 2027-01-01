@@ -121,6 +121,8 @@ func configProblem(err error) *mcpserver.Error {
 	}
 }
 
+const noLoginConfigured = ", and none is configured."
+
 const retryWithoutRestart = " Then call the tool again; a restart is needed only after changing a setting."
 
 // connectionProblem tells the agent why OpenGrok cannot be used. It builds the
@@ -134,7 +136,7 @@ func connectionProblem(cfg config.Config, err error) error {
 	case errors.As(err, &status) && (status.Code == http.StatusUnauthorized || status.Code == http.StatusForbidden):
 		problem := &mcpserver.Error{
 			Code:    mcpserver.CodeAuthRequired,
-			Message: fmt.Sprintf("%s requires a login (HTTP %d), and none is configured.", server, status.Code),
+			Message: fmt.Sprintf("%s requires a login (HTTP %d)", server, status.Code) + noLoginConfigured,
 			Suggestion: "Ask the user to set OPENGROK_MCP_API_TOKEN to \"Bearer <token>\" or \"Basic <user>:<password>\" " +
 				"in the MCP client's configuration and restart the OpenGrok MCP server.",
 		}

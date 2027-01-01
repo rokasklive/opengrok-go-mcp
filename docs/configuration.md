@@ -181,7 +181,8 @@ ones, or 15 minutes after a tool call last gave it out. If OpenGrok later reject
 
 **Saved logins.** With "Remember", the login is saved in the credential store of the system: Keychain on macOS,
 Credential Manager on Windows, and Secret Service (such as GNOME Keyring) on Linux. Without one, the login works until the
-server stops; it is never written to a file. Other programs that run as the same user may be able to read it.
+server stops; it is never written to a file. If the store cannot be read later, for example because it is locked, the error says so:
+unlock it and restart the MCP server. Other programs that run as the same user may be able to read it.
 
 **Where a login is sent.** Only to the API and web address of the server it was entered for, and what is below them. If OpenGrok
 redirects to another host, port or path, the request goes there without the login. The same address with `https://` instead of `http://` is allowed.

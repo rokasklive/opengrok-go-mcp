@@ -146,6 +146,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- If the credential store cannot be read, `AUTH_REQUIRED` says that a login is saved and how to use it again, and the log has the reason. Before, it said that none is configured.
 - The page for servers offers to connect anyway, after a warning, if the certificate of OpenGrok cannot be verified or it only supports outdated TLS. Before, that needed a setting in a closed part of the form. Errors for a saved server name this page instead of a command, if the page can be opened.
 - The release archives contain `THIRD_PARTY_NOTICES`, with the licenses of Go and of the libraries in the program. Before, they only had the license of this project.
 - A file that is not found no longer suggests checking the web address once a file has been read from that server (#180).
