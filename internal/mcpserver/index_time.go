@@ -136,7 +136,7 @@ func (s *Service) warnNoDates(warnings *warningSet, items []ProjectItem) {
 		return
 	}
 	warnings.add(warnNoCommitDate, fmt.Sprintf(
-		"The age of the copy of %s is unknown: OpenGrok returned no date of a newest commit, because it has no history for it or did not answer in time.",
+		"The age of the copy of %s is unknown: OpenGrok returned no date of a newest commit. It may have no history there, or the request failed or took too long.",
 		strings.Join(undated, ", ")))
 }
 

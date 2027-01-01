@@ -38,17 +38,6 @@ func (s *Service) GetFileContext(ctx context.Context, input FileContextInput) (F
 		}
 	}
 
-	// Looked up during the read, so that it costs no extra time if OpenGrok is quick.
-	age, aged := newWarningSet(), make(chan struct{})
-	if cursorValue(input.Cursor) == "" {
-		go func() {
-			defer close(aged)
-			s.warnOldCopy(ctx, age, projects)
-		}()
-	} else {
-		close(aged)
-	}
-
 	contentCtx := ctx
 	if input.IncludeAnnotations {
 		// Blame is matched by line number, so older content would get wrong authors.
@@ -79,14 +68,12 @@ func (s *Service) GetFileContext(ctx context.Context, input FileContextInput) (F
 	if err != nil {
 		return output, err
 	}
-	select {
-	case <-aged:
-	case <-ctx.Done():
-		return FileContextOutput{}, fmt.Errorf("file context: %w", ctx.Err())
-	}
-	if len(age.items) > 0 {
-		age.merge(output.WarningFields)
-		output.WarningFields = s.warningFields(age)
+	if cursorValue(input.Cursor) == "" {
+		// Only after a read that worked, so that an expired login is not sent three times.
+		warnings := newWarningSet()
+		s.warnOldCopy(ctx, warnings, projects)
+		warnings.merge(output.WarningFields)
+		output.WarningFields = s.warningFields(warnings)
 	}
 	return output, nil
 }

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -415,5 +416,40 @@ func TestProjectsWithoutADateAreNamed(t *testing.T) {
 		if len(list.Warnings) != 1 || list.Warnings[0].Code != warnNoCommitDate || !strings.Contains(list.Warnings[0].Message, test.want) {
 			t.Errorf("%s: %+v, want %q", name, list.Warnings, test.want)
 		}
+	}
+}
+
+// expiredLogin refuses everything, and counts the requests.
+type expiredLogin struct {
+	*fakeBackend
+	requests atomic.Int32
+}
+
+func (b *expiredLogin) refuse() error {
+	b.requests.Add(1)
+	return &opengrok.AuthRejectedError{Method: "GET", Path: "/raw"}
+}
+
+func (b *expiredLogin) FileContent(context.Context, string, string) (string, error) {
+	return "", b.refuse()
+}
+
+func (b *expiredLogin) IndexTime(context.Context) (time.Time, error) {
+	return time.Time{}, b.refuse()
+}
+
+func (b *expiredLogin) History(context.Context, string, string, int, int, bool) (opengrok.History, error) {
+	return opengrok.History{}, b.refuse()
+}
+
+// Each request with a refused login can count towards locking the account.
+func TestAReadSendsARefusedLoginOnce(t *testing.T) {
+	cfg := testConfig()
+	cfg.Capabilities.FileHistory = true
+	backend := &expiredLogin{fakeBackend: &fakeBackend{}}
+	_, err := NewService(cfg, backend).GetFileContext(t.Context(), FileContextInput{Project: "platform", FilePath: "a.go"})
+	time.Sleep(20 * time.Millisecond) // for a request in the background
+	if got := backend.requests.Load(); err == nil || got != 1 {
+		t.Errorf("%d requests, want 1; error = %v", got, err)
 	}
 }

@@ -184,7 +184,7 @@ simultaneous calls share. A response waits at most 2 seconds for them, and dates
 has no history for the project or does not answer in time, and `NEWEST_COMMIT_UNKNOWN` names the projects without it, unless the server offers no history at all. `NO_RESULTS` has it too if one project was searched.
 If the newest commit is more than 30 days older than the index, the list warns with `PROJECT_COPY_MAY_BE_OLD`: later changes, if any, are missing. The project
 may also just have no newer commits, which OpenGrok does not tell. The first page of a search or symbol list has the same warning
-if all its results are from one such project, and so has the first page of a file read. For that, they look up both dates at most once a minute, and wait at most 2 seconds.
+if all its results are from one such project, and so has the first page of a file read. For that, they look up both dates after the results or the file, at most once a minute, and wait at most 2 seconds.
 
 **`get_file_outline`** (`opengrok_read` with `operation=outline`, `file.outline` in the
 gateway) lists what one file defines, in source order: `name`, `kind`, `signature`, `receiver` and
