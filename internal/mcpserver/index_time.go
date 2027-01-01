@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -120,6 +121,23 @@ func oldCopies(items []ProjectItem, indexed string) []string {
 		}
 	}
 	return old
+}
+
+// warnNoDates names the projects that OpenGrok gave no date for. Without any history
+// on the server, no project has one.
+func (s *Service) warnNoDates(warnings *warningSet, items []ProjectItem) {
+	var undated []string
+	for _, item := range items {
+		if item.NewestCommitAt == "" {
+			undated = append(undated, item.Project)
+		}
+	}
+	if len(undated) == 0 || !s.cfg.Capabilities.FileHistory {
+		return
+	}
+	warnings.add(warnNoCommitDate, fmt.Sprintf(
+		"The age of the copy of %s is unknown: OpenGrok returned no date of a newest commit, because it has no history for it or did not answer in time.",
+		strings.Join(undated, ", ")))
 }
 
 // warnOldCopy says that the results can lack newer changes, if they are all from one

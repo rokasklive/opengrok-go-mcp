@@ -53,6 +53,7 @@ const (
 	warnNoHistory            = "NO_HISTORY"
 	warnCommitFilesOmitted   = "COMMIT_FILES_OMITTED"
 	warnOldProjectCopy       = "PROJECT_COPY_MAY_BE_OLD"
+	warnNoCommitDate         = "NEWEST_COMMIT_UNKNOWN"
 	warnMessagesShortened    = "COMMIT_MESSAGES_SHORTENED"
 	warnOutlineTruncated     = "OUTLINE_TRUNCATED"
 	warnNoAnnotations        = "ANNOTATIONS_UNAVAILABLE"

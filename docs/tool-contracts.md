@@ -181,10 +181,10 @@ change. A project can be older than that. `newest_commit_at` is the date of the 
 indexed copy. It is in `get_project_overview`, and for each project in a list of at most 10
 projects. Each date takes one lookup in the history, with the usual [retries](configuration.md#retry), which
 simultaneous calls share. A response waits at most 2 seconds for them, and dates and failures are kept for a minute. It is left out if OpenGrok
-has no history for the project or does not answer in time. `NO_RESULTS` has it too if one project was searched.
+has no history for the project or does not answer in time, and `NEWEST_COMMIT_UNKNOWN` names the projects without it, unless the server offers no history at all. `NO_RESULTS` has it too if one project was searched.
 If the newest commit is more than 30 days older than the index, the list warns with `PROJECT_COPY_MAY_BE_OLD`: later changes, if any, are missing. The project
 may also just have no newer commits, which OpenGrok does not tell. The first page of a search or symbol list has the same warning
-if all its results are from one such project. For that, it looks up both dates at most once a minute, and waits at most 2 seconds.
+if all its results are from one such project, and so has the first page of a file read. For that, they look up both dates at most once a minute, and wait at most 2 seconds.
 
 **`get_file_outline`** (`opengrok_read` with `operation=outline`, `file.outline` in the
 gateway) lists what one file defines, in source order: `name`, `kind`, `signature`, `receiver` and
@@ -464,7 +464,8 @@ should be interpreted.
 | `KIND_FILTER_PAGE_LOCAL` | `list_symbols` kind filter applied page-locally |
 | `NO_HISTORY` | OpenGrok has no history for the path of a history request |
 | `COMMIT_FILES_OMITTED` | Commits in the history of a directory or project changed more than 10 files, or their lists of files were too large to load |
-| `PROJECT_COPY_MAY_BE_OLD` | In the project list, or on the first page of a search or symbol list whose results are all from one project: the newest commit of a project is more than 30 days older than the index |
+| `PROJECT_COPY_MAY_BE_OLD` | In the project list, or on the first page of a file read, or of a search or symbol list whose results are all from one project: the newest commit of a project is more than 30 days older than the index |
+| `NEWEST_COMMIT_UNKNOWN` | In a project overview, or a list of up to 10 projects: OpenGrok returned no date of a newest commit for the named projects, so the age of their copies is unknown |
 | `COMMIT_MESSAGES_SHORTENED` | Commit messages were cut: at 500 characters in the history of a file, at 2000 in a commit search |
 | `OUTLINE_TRUNCATED` | A file outline has more definitions than the page; the rest follow via `next_cursor` |
 | `ANNOTATIONS_UNAVAILABLE` | A file read has no blame data, or only for some lines, because OpenGrok has no more, failed, or took longer than 5 seconds. The content is complete. |

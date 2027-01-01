@@ -5,6 +5,7 @@ package mcpserver
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"strings"
 	"sync"
 	"testing"
@@ -309,6 +310,18 @@ func TestResultsWarnAboutAnOldCopy(t *testing.T) {
 			out, err := s.FindSymbolAndReferences(ctx, FindSymbolAndReferencesInput{Project: "platform", Symbol: "Client"})
 			return out.WarningFields, err
 		}, 1},
+		"read": {one, oldCopyAge + time.Second, func(s *Service) (WarningFields, error) {
+			out, err := s.GetFileContext(ctx, FileContextInput{Project: "platform", FilePath: "a.go"})
+			return out.WarningFields, err
+		}, 1},
+		"read around a line": {one, oldCopyAge + time.Second, func(s *Service) (WarningFields, error) {
+			out, err := s.GetFileContext(ctx, FileContextInput{Project: "platform", FilePath: "a.go", LineNumber: 1})
+			return out.WarningFields, err
+		}, 1},
+		"read of a recent copy": {one, oldCopyAge, func(s *Service) (WarningFields, error) {
+			out, err := s.GetFileContext(ctx, FileContextInput{Project: "platform", FilePath: "a.go"})
+			return out.WarningFields, err
+		}, 0},
 		"list symbols": {one, oldCopyAge + time.Second, func(s *Service) (WarningFields, error) {
 			out, err := s.ListSymbols(ctx, ListSymbolsInput{Project: "platform"})
 			return out.WarningFields, err
@@ -335,6 +348,72 @@ func TestResultsWarnAboutAnOldCopy(t *testing.T) {
 		}
 		if got != test.want {
 			t.Errorf("%s: %d warnings about the copy, want %d: %+v", name, got, test.want, fields.Warnings)
+		}
+	}
+}
+
+func TestOnlyTheFirstPageOfAReadWarnsAboutAnOldCopy(t *testing.T) {
+	newest := time.Date(2026, 6, 3, 9, 0, 0, 0, time.UTC)
+	backend := &fakeBackend{indexTime: newest.Add(2 * oldCopyAge), history: []opengrok.HistoryEntry{{Date: newest.UnixMilli()}},
+		fileContent: strings.Repeat("a line of code that is long enough\n", 5000)}
+	cfg := testConfig()
+	cfg.Capabilities.FileHistory = true
+	service := NewService(cfg, backend)
+	first, err := service.GetFileContext(t.Context(), FileContextInput{Project: "platform", FilePath: "a.go"})
+	if err != nil || first.NextCursor == nil || len(first.Warnings) != 1 {
+		t.Fatalf("first page: %v, %+v", err, first.Warnings)
+	}
+	second, err := service.GetFileContext(t.Context(), FileContextInput{Project: "platform", FilePath: "a.go", Cursor: first.NextCursor})
+	if err != nil || second.StartLine != first.EndLine+1 || len(second.Warnings) != 0 {
+		t.Errorf("second page: %v, %+v", err, second.Warnings)
+	}
+}
+
+// datedBackend has the history of one project only.
+type datedBackend struct{ *fakeBackend }
+
+func (b datedBackend) History(ctx context.Context, project, path string, start, limit int, files bool) (opengrok.History, error) {
+	if project != "platform" {
+		return opengrok.History{}, &opengrok.StatusError{Code: 404, Path: "/history"}
+	}
+	return b.fakeBackend.History(ctx, project, path, start, limit, files)
+}
+
+func TestProjectsWithoutADateAreNamed(t *testing.T) {
+	many := make([]string, maxDatedProjects+1)
+	for i := range many {
+		many[i] = fmt.Sprintf("project%d", i)
+	}
+	for name, test := range map[string]struct {
+		projects []string
+		history  bool
+		want     string
+	}{
+		"one of two":         {[]string{"platform", "infra"}, true, "copy of infra is unknown"},
+		"all dated":          {[]string{"platform"}, true, ""},
+		"too many for dates": {many, true, ""},
+		"server has none":    {[]string{"platform", "infra"}, false, ""},
+	} {
+		cfg := testConfig()
+		cfg.Projects, cfg.DefaultProject = test.projects, ""
+		cfg.Capabilities.FileHistory = test.history
+		service := NewService(cfg, datedBackend{&fakeBackend{history: []opengrok.HistoryEntry{{Date: time.Now().UnixMilli()}}}})
+		list, err := service.ListProjects(t.Context(), ListProjectsInput{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		last := test.projects[len(test.projects)-1]
+		if name != "too many for dates" { // the overview of one project always has a date
+			overview, err := service.GetProjectOverview(t.Context(), ProjectOverviewInput{Project: last})
+			if err != nil || overview.Truncated || (len(overview.Warnings) == 1 && overview.Warnings[0].Code == warnNoCommitDate) != (test.want != "") {
+				t.Errorf("%s: overview = %v, truncated %v, %+v", name, err, overview.Truncated, overview.Warnings)
+			}
+		}
+		if test.want == "" && len(list.Warnings) == 0 {
+			continue
+		}
+		if len(list.Warnings) != 1 || list.Warnings[0].Code != warnNoCommitDate || !strings.Contains(list.Warnings[0].Message, test.want) {
+			t.Errorf("%s: %+v, want %q", name, list.Warnings, test.want)
 		}
 	}
 }
