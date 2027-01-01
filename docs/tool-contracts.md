@@ -398,7 +398,7 @@ Concrete error conditions that must fail with a clear message:
   | `CONFIG_INVALID` | A setting is missing or wrong, or no server is configured | Correct it and restart; for saved servers no restart |
   | `OPENGROK_UNREACHABLE` | No connection, no answer yet, an untrusted certificate, or HTTP 5xx | Fix the network or VPN and call again; no restart |
   | `OPENGROK_API_NOT_FOUND` | The address answers, but not as the OpenGrok API | Correct `OPENGROK_MCP_BASE_URL` and restart; for a saved server run `setup` again, no restart |
-  | `AUTH_REQUIRED` | OpenGrok wants a login and none is set, or the login may not search | Log in on the page, no restart; or set `OPENGROK_MCP_API_TOKEN` and restart |
+  | `AUTH_REQUIRED` | OpenGrok wants a login and none is set, the credential store with the saved one cannot be read, or the login may not search | If the message names the credential store, unlock it first. Otherwise log in on the page, no restart; or set `OPENGROK_MCP_API_TOKEN` and restart |
 
   A call waits at most 5 seconds for the check. After a failed check the next call
   starts another; calls made at the same time share one. No message contains the token

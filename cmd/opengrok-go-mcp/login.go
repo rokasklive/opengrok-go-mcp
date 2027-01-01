@@ -41,10 +41,11 @@ type userLogin struct {
 	// it last. It has no ID if the address is from a variable.
 	entry   config.SavedServer
 	header  string
-	failed  bool // OpenGrok did not accept header
-	changed bool // connect has not checked header yet
-	version int  // counts the changes of header and store
-	gone    bool // the server was removed, or has another address or login
+	failed  bool  // OpenGrok did not accept header
+	changed bool  // connect has not checked header yet
+	unread  error // why the login that the settings file names could not be read
+	version int   // counts the changes of header and store
+	gone    bool  // the server was removed, or has another address or login
 }
 
 func newUserLogin(cfg config.Config, httpClient *http.Client, client *opengrok.Client, clearCache func()) *userLogin {
@@ -190,11 +191,34 @@ func (u *userLogin) connect(backend mcpserver.Backend) (config.Config, error) {
 		u.mu.Lock()
 		if u.version == version || u.gone {
 			u.failed, u.changed = needsLogin(err), false
+			unread := u.unread
 			u.mu.Unlock()
-			return resolved, err
+			return resolved, explainUnread(err, unread)
 		}
 		u.mu.Unlock()
 	}
+}
+
+// explainUnread says that a login is saved, if it is missing only because the
+// credential store could not be read.
+func explainUnread(err, unread error) error {
+	var problem *mcpserver.Error
+	if unread == nil || !errors.As(err, &problem) {
+		return err
+	}
+	before, found := strings.CutSuffix(problem.Message, noLoginConfigured)
+	if !found {
+		return err
+	}
+	explained := *problem
+	cause, remedy := "could not be read", "unlock it and restart the OpenGrok MCP server"
+	if errors.Is(unread, login.ErrStoreSlow) {
+		cause, remedy = "did not answer, maybe because it waits for its own password", "unlock it, and then call the tool again"
+	}
+	explained.Message = fmt.Sprintf("%s. A login is saved, but the credential store of the computer (such as Keychain, GNOME Keyring or KWallet) %s. "+
+		"First ask the user to %s: the saved login then works again. "+
+		"A new login replaces the saved one and lasts only until the server stops, so offer it only if that does not help.", before, cause, remedy)
+	return &explained
 }
 
 func needsLogin(err error) bool {
@@ -213,7 +237,11 @@ func (u *userLogin) choose() (header string, version int) {
 		u.mu.Unlock() // the store can be slow, and calls to other servers would wait too
 		saved, err := store.Load()
 		u.mu.Lock()
-		if err != nil && u.cfg.Debug {
+		u.unread = nil
+		if err != nil && u.entry.LoginName(u.shared()) != "" {
+			u.unread = err
+		}
+		if err != nil && (u.cfg.Debug || u.unread != nil) {
 			log.Printf("saved login not read: %v", err)
 		}
 		if saved != "" && u.version == before {

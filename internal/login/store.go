@@ -23,7 +23,8 @@ const (
 	storeTimeout = 3 * time.Second
 )
 
-var errStoreSlow = errors.New("the credential store of this computer did not answer; it may be waiting for its own password")
+// ErrStoreSlow is the only error of Load after which it asks the store again.
+var ErrStoreSlow = errors.New("the credential store of this computer did not answer; it may be waiting for its own password")
 
 // Store keeps the login for one OpenGrok in the credential store of the system:
 // Keychain, Windows Credential Manager or Secret Service. There is no fallback
@@ -98,7 +99,7 @@ func (s *Store) Load() (string, error) {
 		s.failed = result.err
 		return result.header, result.err
 	case <-time.After(storeTimeout):
-		return "", errStoreSlow
+		return "", ErrStoreSlow
 	}
 }
 

@@ -23,6 +23,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/rokasklive/opengrok-go-mcp/internal/config"
 	"github.com/rokasklive/opengrok-go-mcp/internal/login"
+	"github.com/rokasklive/opengrok-go-mcp/internal/mcpserver"
 	"github.com/zalando/go-keyring"
 )
 
@@ -1356,5 +1357,37 @@ func TestTextsForSeveralServers(t *testing.T) {
 	}
 	if work.logins() == "" {
 		t.Error("the login was not used")
+	}
+}
+
+func TestUnreadableCredentialStoreIsNotAMissingLogin(t *testing.T) {
+	grok := newLockedOpenGrok(t)
+	logs := captureLog(t)
+	entry := saveServer(t, config.SavedServer{Name: "work", Address: grok.URL + "/source"})
+	saveServerLogin(t, entry, "Basic amFuZTpzM2NyZXQ=")
+	keyring.MockInitWithError(errors.New("locked"))
+	t.Cleanup(keyring.MockInit)
+
+	_, raw := searchCompact(t, savedSession(t, nil))
+	if !strings.Contains(raw, "A login is saved, but the credential store") || strings.Contains(raw, "none is configured") {
+		t.Errorf("saved login that cannot be read: %s", raw)
+	}
+	if !strings.Contains(raw, "login_url") {
+		t.Errorf("no link to log in: %s", raw)
+	}
+	if !strings.Contains(logs.String(), "saved login not read: locked") {
+		t.Errorf("the log does not say why: %s", logs)
+	}
+
+	editServers(t, func(servers []config.SavedServer) []config.SavedServer { servers[0].Login = ""; return servers })
+	if _, raw := searchCompact(t, savedSession(t, nil)); !strings.Contains(raw, "none is configured") {
+		t.Errorf("no saved login: %s", raw)
+	}
+}
+
+func TestSlowCredentialStoreNeedsNoRestart(t *testing.T) {
+	err := explainUnread(&mcpserver.Error{Message: "OpenGrok requires a login" + noLoginConfigured}, login.ErrStoreSlow)
+	if text := err.Error(); !strings.Contains(text, "call the tool again") || strings.Contains(text, "restart") {
+		t.Errorf("message: %s", text)
 	}
 }
