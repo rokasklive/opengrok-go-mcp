@@ -88,7 +88,7 @@ func (s *Service) GetFileHistory(ctx context.Context, input FileHistoryInput) (F
 		// The history does not tell a file from a directory, which has no content.
 		// The commits are returned without links if the read fails or takes too long.
 		readCtx, cancel := context.WithTimeout(opengrok.BackgroundRead(ctx), annotationTimeout)
-		_, err := s.backend.FileContent(readCtx, project, filePath)
+		_, err := s.readFile(readCtx, project, filePath)
 		cancel()
 		isFile = err == nil
 	}

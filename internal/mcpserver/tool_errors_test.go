@@ -50,6 +50,53 @@ func TestMapFileContentError(t *testing.T) {
 	}
 }
 
+// The advice to check the web address only comes while no file has been read:
+// a read that worked showed that the address is right.
+func TestWebAddressAdviceOnlyBeforeAnyRead(t *testing.T) {
+	for _, tt := range []struct {
+		name       string
+		saved      bool
+		wantAdvice string
+	}{
+		{"environment variables", false, "OPENGROK_MCP_WEB_BASE_URL"},
+		{"saved server", true, "--web-base-url"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			cfg := testConfig()
+			if tt.saved {
+				cfg.Saved = config.NewSaved("server-id", "work")
+			}
+			service := NewService(cfg, &fakeBackend{
+				fileContents: map[string]string{"platform:src/ok.go": "package main\n"},
+				fileErrors: map[string]error{
+					"platform:src/missing.go": &opengrok.StatusError{
+						Code:   http.StatusNotFound,
+						Path:   "/raw/platform/src/missing.go",
+						Status: "404 Not Found",
+					},
+				},
+			})
+
+			_, err := service.GetFileContext(t.Context(), FileContextInput{FilePath: "src/missing.go"})
+			if err == nil || !strings.Contains(err.Error(), "If every read fails, check") || !strings.Contains(err.Error(), tt.wantAdvice) {
+				t.Fatalf("before any read: %v", err)
+			}
+
+			if _, err := service.GetFileContext(t.Context(), FileContextInput{FilePath: "src/ok.go"}); err != nil {
+				t.Fatalf("reading a file that exists: %v", err)
+			}
+
+			_, err = service.GetFileContext(t.Context(), FileContextInput{FilePath: "src/missing.go"})
+			if err == nil || !strings.Contains(err.Error(), "no file src/missing.go") {
+				t.Fatalf("after a read: %v", err)
+			}
+			if strings.Contains(err.Error(), "If every read fails") || strings.Contains(err.Error(), tt.wantAdvice) {
+				t.Errorf("advice after a read that worked: %v", err)
+			}
+		})
+	}
+}
+
 func TestErrQueryParser(t *testing.T) {
 	backend := &fakeBackend{
 		searchErr: &opengrok.StatusError{
