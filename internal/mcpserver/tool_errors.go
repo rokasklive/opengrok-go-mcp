@@ -239,6 +239,8 @@ func (s *Service) fileError(ctx context.Context, project, path string, err error
 			message = fmt.Sprintf("OpenGrok has no path %s in its copy of %s.", path, project)
 		}
 		message += s.copyAge(ctx, project) + s.pathAdvice()
+		// A read that worked showed that the address is right; a missing file
+		// after one is an ordinary wrong path, not a reason to change settings.
 		if strings.HasPrefix(status.Path, "/raw/") && !s.fileRead.Load() {
 			setting := "OPENGROK_MCP_WEB_BASE_URL"
 			if s.cfg.Saved != nil {

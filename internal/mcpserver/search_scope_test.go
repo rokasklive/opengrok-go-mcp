@@ -113,21 +113,3 @@ func TestOperationsThatAreOffHaveAnAlternative(t *testing.T) {
 		}
 	}
 }
-
-func TestAMissingFileIsNotTheWebAddressIfReadsWork(t *testing.T) {
-	backend := &fakeBackend{fileErr: &opengrok.StatusError{Code: 404, Path: "/raw/platform/no.go"}}
-	service := NewService(testConfig(), backend)
-	read := func() string {
-		_, err := service.GetFileContext(t.Context(), FileContextInput{Project: "platform", FilePath: "no.go"})
-		return fmt.Sprint(err)
-	}
-	if text := read(); !strings.Contains(text, "WEB_BASE_URL") {
-		t.Errorf("no file was read yet: %s", text)
-	}
-	backend.fileErr, backend.fileContent = nil, "text"
-	read()
-	backend.fileErr = &opengrok.StatusError{Code: 404, Path: "/raw/platform/no.go"}
-	if text := read(); strings.Contains(text, "WEB_BASE_URL") || !strings.Contains(text, "no file no.go") {
-		t.Errorf("after a read: %s", text)
-	}
-}

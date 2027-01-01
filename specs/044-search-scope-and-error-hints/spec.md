@@ -2,7 +2,7 @@
 
 **Created** 2027-01-01
 
-**Origin** A fresh-agent trial with two servers. GitHub [#177](https://github.com/rokasklive/opengrok-go-mcp/issues/177), [#178](https://github.com/rokasklive/opengrok-go-mcp/issues/178), [#179](https://github.com/rokasklive/opengrok-go-mcp/issues/179) and [#180](https://github.com/rokasklive/opengrok-go-mcp/issues/180).
+**Origin** A fresh-agent trial with two servers. GitHub [#177](https://github.com/rokasklive/opengrok-go-mcp/issues/177), [#178](https://github.com/rokasklive/opengrok-go-mcp/issues/178) and [#179](https://github.com/rokasklive/opengrok-go-mcp/issues/179).
 
 ## User scenarios and testing
 
@@ -12,7 +12,7 @@ An agent that finds nothing can tell which projects were searched, and does not 
 
 ### P2 Follow an error without a detour
 
-An agent that calls an operation that is off, or reads a path that does not exist, gets advice that fits.
+An agent that calls an operation that is off gets advice that fits.
 
 ## Constitution alignment
 
@@ -27,7 +27,6 @@ An agent that calls an operation that is off, or reads a path that does not exis
 - **FR-002** `NO_RESULTS` names the projects if there were several. If the call named none, it says that only the default project was searched, and names others if they are known.
 - **FR-003** It says neither if the call named one project, or if the default project is the only one.
 - **FR-004** The error for the list of files or the overview, if it is off, points to a path search, if searches are on.
-- **FR-005** The error for a missing file mentions the web address only until a file was read since the start.
 
 ## Edge cases
 

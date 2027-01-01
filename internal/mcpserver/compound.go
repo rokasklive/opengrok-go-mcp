@@ -305,7 +305,7 @@ func (s *Service) FindSymbolAndReferences(ctx context.Context, input FindSymbolA
 		defResult := candidates[0]
 		var window ResultContext
 		if !defResult.AttributionUncertain && defResult.LineNumber > 0 {
-			content, err := s.backend.FileContent(ctx, defResult.Project, defResult.FilePath)
+			content, err := s.readFile(ctx, defResult.Project, defResult.FilePath)
 			if err != nil {
 				warnings.add(warnFileReadFailed, "Could not read the definition file. The indexed definition is included without a source window. Verify the current source before citing the line.")
 			} else {

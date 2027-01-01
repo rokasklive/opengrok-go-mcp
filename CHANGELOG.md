@@ -35,7 +35,6 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Searches in several projects list them in `projects`, and `project` is empty instead of the first one (#177).
 - `NO_RESULTS` says if only the default project was searched, and names others (#178).
 - The error for `operation=files` or `overview`, if they are off, says how to find files with a search (#179).
-- The error for a missing file suggests to check the web address only until a file was read (#180).
 - The history of a directory or project has the `files` that each commit changed, up to 10, with `files_total` and
   `COMMIT_FILES_OMITTED` if there are more (#156). For a directory, these are the files in it.
 - `PROJECT_COPY_MAY_BE_OLD` names projects in the project list whose newest commit is more than 30 days older than the index (#157).
@@ -138,6 +137,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- A file that is not found no longer suggests checking the web address once a file has been read from that server (#180).
 - The error for the history of a whole project no longer asks to check a file path or query that the call did not have (#170).
 - A commit search for several words only returns commits that have all of them, with the new warning
   `COMMITS_WITHOUT_ALL_WORDS`. Before, one word was enough (#151).

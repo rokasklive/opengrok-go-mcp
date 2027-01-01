@@ -43,11 +43,10 @@ func (s *Service) GetFileContext(ctx context.Context, input FileContextInput) (F
 		// Blame is matched by line number, so older content would get wrong authors.
 		contentCtx = withFreshContent(ctx)
 	}
-	content, err := s.backend.FileContent(contentCtx, projects[0], input.FilePath)
+	content, err := s.readFile(contentCtx, projects[0], input.FilePath)
 	if err != nil {
 		return FileContextOutput{}, s.fileError(ctx, projects[0], input.FilePath, err)
 	}
-	s.fileRead.Store(true)
 
 	read := s.pagedFileContext
 	if input.LineNumber > 0 {
