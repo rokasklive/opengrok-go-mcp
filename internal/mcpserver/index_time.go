@@ -4,9 +4,12 @@ package mcpserver
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"maps"
+	"net/http"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -45,12 +48,13 @@ func (s *Service) indexTime(ctx context.Context) string {
 const maxDatedProjects = 10
 
 // newestCommit returns the date of the newest commit of a project in the index, or ""
-// if OpenGrok does not say by the deadline. It hints at how old the copy of the project
+// if OpenGrok does not say by the deadline, and whether that is because the project has
+// no history. The date hints at how old the copy of the project
 // is, which can be much older than the index. The answer is kept for a minute, a
 // failure too. As in indexTime, callers share one lookup, which goes on if they give up.
-func (s *Service) newestCommit(ctx context.Context, project string, deadline time.Time) string {
+func (s *Service) newestCommit(ctx context.Context, project string, deadline time.Time) (date string, noHistory bool) {
 	if !s.cfg.Capabilities.FileHistory || project == "" {
-		return ""
+		return "", false
 	}
 	s.newestCommitMu.Lock()
 	last := s.newestCommits[project]
@@ -74,7 +78,7 @@ func (s *Service) newestCommit(ctx context.Context, project string, deadline tim
 	last.mu.Lock()
 	defer last.mu.Unlock()
 	if !last.checked.IsZero() && time.Since(last.checked) < indexTimeTTL {
-		return last.value
+		return last.value, last.noHistory
 	}
 	request, cancel := context.WithDeadline(opengrok.BackgroundRead(context.WithoutCancel(ctx)), deadline)
 	defer cancel()
@@ -83,8 +87,10 @@ func (s *Service) newestCommit(ctx context.Context, project string, deadline tim
 	if err == nil && len(history.Entries) > 0 && history.Entries[0].Date > 0 {
 		last.value = time.UnixMilli(history.Entries[0].Date).UTC().Format(time.RFC3339)
 	}
+	var status *opengrok.StatusError
+	last.noHistory = err == nil && len(history.Entries) == 0 || errors.As(err, &status) && status.Code == http.StatusNotFound
 	last.checked = time.Now()
-	return last.value
+	return last.value, last.noHistory
 }
 
 // addNewestCommits dates the projects of a short list, for at most indexTimeTimeout.
@@ -98,7 +104,7 @@ func (s *Service) addNewestCommits(ctx context.Context, items []ProjectItem) {
 		wg.Go(func() {
 			slots <- struct{}{}
 			defer func() { <-slots }()
-			items[i].NewestCommitAt = s.newestCommit(ctx, items[i].Project, deadline)
+			items[i].NewestCommitAt, items[i].noHistory = s.newestCommit(ctx, items[i].Project, deadline)
 		})
 	}
 	wg.Wait()
@@ -122,8 +128,32 @@ func oldCopies(items []ProjectItem, indexed string) []string {
 	return old
 }
 
+// warnNoDates names the projects that OpenGrok gave no date for, and why. Without any
+// history on the server, no project has one.
+func (s *Service) warnNoDates(warnings *warningSet, items []ProjectItem) {
+	if !s.cfg.Capabilities.FileHistory {
+		return
+	}
+	var without, failed []string
+	for _, item := range items {
+		switch {
+		case item.NewestCommitAt != "":
+		case item.noHistory:
+			without = append(without, item.Project)
+		default:
+			failed = append(failed, item.Project)
+		}
+	}
+	if len(without) > 0 {
+		warnings.add(warnNoCommitDate, fmt.Sprintf("The age of the copy of %s is unknown, because OpenGrok has no history for it. It can be outdated.", strings.Join(without, ", ")))
+	}
+	if len(failed) > 0 {
+		warnings.add(warnNoCommitDate, fmt.Sprintf("The age of the copy of %s is unknown, because OpenGrok did not return its newest commit in time. Try again in a minute.", strings.Join(failed, ", ")))
+	}
+}
+
 // warnOldCopy says that the results can lack newer changes, if they are all from one
-// project with an old copy. NO_RESULTS says it for searches that find nothing. Both
+// project with an old copy, or one of unknown age. NO_RESULTS says it for searches that find nothing. Both
 // lookups are kept for a minute, and wait at most indexTimeTimeout together.
 func (s *Service) warnOldCopy(ctx context.Context, warnings *warningSet, projects []string) {
 	projects = slices.Compact(slices.Sorted(slices.Values(projects)))
@@ -134,8 +164,13 @@ func (s *Service) warnOldCopy(ctx context.Context, warnings *warningSet, project
 	var indexed string
 	var wg sync.WaitGroup
 	wg.Go(func() { indexed = s.indexTime(ctx) })
-	wg.Go(func() { item.NewestCommitAt = s.newestCommit(ctx, item.Project, time.Now().Add(indexTimeTimeout)) })
+	wg.Go(func() {
+		item.NewestCommitAt, item.noHistory = s.newestCommit(ctx, item.Project, time.Now().Add(indexTimeTimeout))
+	})
 	wg.Wait()
+	if item.noHistory { // a lookup that failed is not worth a warning in each response
+		s.warnNoDates(warnings, []ProjectItem{item})
+	}
 	if len(oldCopies([]ProjectItem{item}, indexed)) > 0 {
 		warnings.add(warnOldProjectCopy, fmt.Sprintf("The newest commit in the copy of %s is from %s. Later changes, if any, are missing.", item.Project, item.NewestCommitAt[:len(time.DateOnly)]))
 	}

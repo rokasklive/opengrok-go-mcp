@@ -40,7 +40,10 @@ func symbolNameAdvice(query string) string {
 
 // copyAge says how old the copy of a project in the index is, or "" if OpenGrok does not say.
 func (s *Service) copyAge(ctx context.Context, project string) string {
-	newest := s.newestCommit(ctx, project, time.Now().Add(indexTimeTimeout))
+	newest, noHistory := s.newestCommit(ctx, project, time.Now().Add(indexTimeTimeout))
+	if noHistory {
+		return fmt.Sprintf(" The age of the copy of %s is unknown, because OpenGrok has no history for it.", project)
+	}
 	if newest == "" {
 		return ""
 	}

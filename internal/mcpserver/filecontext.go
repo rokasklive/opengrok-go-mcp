@@ -65,7 +65,17 @@ func (s *Service) GetFileContext(ctx context.Context, input FileContextInput) (F
 	if err == nil && output.EndLine > 0 && (input.LineNumbers == nil || *input.LineNumbers) {
 		output.Content = numberLines(output.Content, output.StartLine, output.EndLine)
 	}
-	return output, err
+	if err != nil {
+		return output, err
+	}
+	if cursorValue(input.Cursor) == "" {
+		// Only after a read that worked, so that an expired login is not sent three times.
+		warnings := newWarningSet()
+		s.warnOldCopy(ctx, warnings, projects)
+		warnings.merge(output.WarningFields)
+		output.WarningFields = s.warningFields(warnings)
+	}
+	return output, nil
 }
 
 func validateLineRange(input FileContextInput) error {

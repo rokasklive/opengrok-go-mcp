@@ -159,6 +159,7 @@ type ProjectItem struct {
 	ResourceURI string `json:"resource_uri"`
 	// NewestCommitAt is as in ProjectOverviewOutput, and only in lists of at most maxDatedProjects.
 	NewestCommitAt string `json:"newest_commit_at,omitempty"`
+	noHistory      bool   // why NewestCommitAt is missing
 }
 
 type ListProjectsOutput struct {

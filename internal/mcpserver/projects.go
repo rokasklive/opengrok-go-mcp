@@ -69,8 +69,10 @@ func (s *Service) ListProjects(ctx context.Context, input ListProjectsInput) (Li
 		})
 	}
 
+	warnings := newWarningSet()
 	if total <= maxDatedProjects {
 		s.addNewestCommits(ctx, items)
+		s.warnNoDates(warnings, items)
 	}
 
 	var nextCursor *string
@@ -86,7 +88,6 @@ func (s *Service) ListProjects(ctx context.Context, input ListProjectsInput) (Li
 	}
 
 	indexed := s.indexTime(ctx)
-	warnings := newWarningSet()
 	if old := oldCopies(items, indexed); len(old) > 0 {
 		warnings.add(warnOldProjectCopy, fmt.Sprintf(
 			"The newest commit in the copy of %s is more than %d days older than the index. Later changes, if any, are missing from results. OpenGrok does not say whether there are any.",
@@ -354,15 +355,19 @@ func (s *Service) GetProjectOverview(ctx context.Context, input ProjectOverviewI
 		})
 	}
 
+	incomplete := len(warnings.items) > 0
+	newest, noHistory := s.newestCommit(ctx, project, time.Now().Add(indexTimeTimeout))
+	s.warnNoDates(warnings, []ProjectItem{{Project: project, NewestCommitAt: newest, noHistory: noHistory}})
+
 	return ProjectOverviewOutput{
 		Project:        project,
-		NewestCommitAt: s.newestCommit(ctx, project, time.Now().Add(indexTimeTimeout)),
+		NewestCommitAt: newest,
 		TotalFiles:     totalFiles,
 		TotalDirs:      totalDirs,
 		TopDirs:        topDirs,
 		TopFiles:       topFiles,
 		Description:    fmt.Sprintf("Project %s overview", project),
-		Truncated:      len(warnings.items) > 0,
+		Truncated:      incomplete,
 		WarningFields:  s.warningFields(warnings),
 		Languages:      languages,
 	}, nil

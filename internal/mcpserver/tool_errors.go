@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/rokasklive/opengrok-go-mcp/internal/opengrok"
@@ -219,8 +220,15 @@ func (s *Service) fileError(ctx context.Context, project, path string, err error
 		if path == "" && status.Path != "/history" {
 			return &Error{Code: mapped.ErrorCode, Message: mapped.Message}
 		}
-		if path == "" {
+		noHistory := path == ""
+		if status.Path == "/history" && path != "" { // the path can exist if no path of the project has a history
+			_, noHistory = s.newestCommit(ctx, project, time.Now().Add(indexTimeTimeout))
+		}
+		if noHistory {
 			message := fmt.Sprintf("OpenGrok returned no history for the project %q, so the dates and authors of its changes are not available. Other projects can have a history.", project)
+			if path != "" {
+				message += fmt.Sprintf(" This does not mean that %s is missing: read it to find out.", path)
+			}
 			if len(s.cfg.Projects) == 0 { // otherwise the project is one of them
 				message += " It is also possible that the project does not exist. " + s.knownProjects()
 			}
