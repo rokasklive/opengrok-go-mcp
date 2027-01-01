@@ -47,6 +47,7 @@ func (s *Service) GetFileContext(ctx context.Context, input FileContextInput) (F
 	if err != nil {
 		return FileContextOutput{}, s.fileError(ctx, projects[0], input.FilePath, err)
 	}
+	s.fileRead.Store(true)
 
 	read := s.pagedFileContext
 	if input.LineNumber > 0 {

@@ -315,6 +315,9 @@ func (s *Service) fetchExpandedFile(ctx context.Context, key fileKey) (result fi
 		return result
 	}
 	result.content, result.err = s.backend.FileContent(ctx, key.project, key.filePath)
+	if result.err == nil {
+		s.fileRead.Store(true)
+	}
 	return result
 }
 

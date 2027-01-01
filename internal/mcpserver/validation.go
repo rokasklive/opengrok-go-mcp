@@ -189,7 +189,11 @@ func (v *compactValidator) validate(params *mcp.CallToolParamsRaw) (ToolErrorBod
 	}
 	op, ok := tool.operations[operation]
 	if !ok {
-		return unknownOperationBody(params.Name, operation, tool.enabled), true
+		body := unknownOperationBody(params.Name, operation, tool.enabled)
+		if _, ok := v.tools["opengrok_search"].operations["code"]; ok && params.Name == "opengrok_projects" && (operation == "files" || operation == "overview") {
+			body.Suggestion = "To find files, use opengrok_search with operation=code and mode=path. " + body.Suggestion
+		}
+		return body, true
 	}
 	delete(args, "operation")
 	return op.validate(operation, args, tool.operations)

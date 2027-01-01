@@ -79,6 +79,7 @@ const totalHitsFiles = "files"
 
 type SearchOutput struct {
 	Project    string   `json:"project"`
+	Projects   []string `json:"projects,omitempty"` // those searched, if several; project is then empty
 	Mode       string   `json:"mode"`
 	Query      string   `json:"query"`
 	Pagination          // embedded: page_size, page, total_pages, total_hits, has_more, next_cursor
@@ -478,6 +479,7 @@ type SearchAndReadInput struct {
 
 type SearchAndReadOutput struct {
 	Project          string                `json:"project"`
+	Projects         []string              `json:"projects,omitempty"` // those searched, if several; project is then empty
 	Mode             string                `json:"mode"`
 	Query            string                `json:"query"`
 	TotalHits        int                   `json:"total_hits"` // matching documents
@@ -543,6 +545,7 @@ type DefinitionLocation struct {
 
 type FindSymbolAndReferencesOutput struct {
 	Project    string               `json:"project"`
+	Projects   []string             `json:"projects,omitempty"` // those searched, if several; project is then empty
 	Symbol     string               `json:"symbol"`
 	Definition *SearchAndReadResult `json:"definition,omitempty"`
 	// DefinitionCount covers the first page of definitions and leaves out arguments.

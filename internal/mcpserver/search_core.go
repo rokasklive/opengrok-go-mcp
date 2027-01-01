@@ -291,7 +291,7 @@ func (s *Service) search(ctx context.Context, req searchRequest) (SearchOutput, 
 		if req.autoQuoted {
 			phrase = "" // AUTO_QUOTED_QUERY explains it
 		}
-		s.warnNoMatches(ctx, warnings, searched, req.mode, phrase, pathPrefix, req.pathExclude, req.fileType)
+		s.warnNoMatches(ctx, warnings, searched, s.usesDefaultProject(req.project, req.projects, req.allowAllProjects), req.mode, phrase, pathPrefix, req.pathExclude, req.fileType)
 	}
 	if !s.cfg.Capabilities.ServerSideSort {
 		const reason = "At startup this OpenGrok server did not change the order of a test search when asked to sort; sorting needs OpenGrok 1.14.5 or later. "
@@ -397,8 +397,13 @@ func (s *Service) search(ctx context.Context, req searchRequest) (SearchOutput, 
 		pagination.splitPage()
 	}
 
+	var several []string
+	if len(projects) > 1 { // naming the first one looks as if only that was searched
+		project, several = "", projects
+	}
 	return SearchOutput{
 		Project:       project,
+		Projects:      several,
 		Mode:          req.mode,
 		Query:         query,
 		Pagination:    pagination,

@@ -309,6 +309,7 @@ When `list_symbols` is called with `kind` set, the response also includes:
   `snippet`, any source or context, and `citation.url`. Left out are `result_id`, `resource_uri`,
   `symbol`, `attribution_source`, the other fields of `citation`, and the legacy `warning`.
   `project` is only at the top level if all hits have that project, and otherwise in every hit.
+  A search in several `projects` has an empty `project` at the top level in each mode, and lists them in `projects`.
   `include_links=true` returns `display_url` and `raw_url`.
 
 `response_mode` is independent of the tool surface (`compact` vs `full` tools).
@@ -457,7 +458,7 @@ should be interpreted.
 | `LOOSE_WORD_SEARCH` | Query sent as written, with words or parts of a name that match separately. In a commit search: the query has syntax such as `OR`, `-word` or a phrase next to a word, so a commit may have only some of the words |
 | `PATH_EXCLUDE_MATCHES_PROJECT` | A `path_exclude` value matches the names of searched projects, so nothing from them is returned, or the names satisfy its wildcard, so only the rest of the value counts |
 | `INLINE_FIELDS_SEARCHED_AS_TEXT` | Fields such as `date:` or `-path:` outside `full_text` mode, where OpenGrok searches them as text |
-| `NO_RESULTS` | Nothing matched. Says when the index was last updated and the date of the newest commit in the copy of the project, if known, and what may be too strict: whole words, case-sensitive symbol names, a phrase, a regex, a date format, or a filter. For commit searches it also says how to find the commit behind a line of code, if files can be read |
+| `NO_RESULTS` | Nothing matched. Names the projects that were searched, up to 5, if there were several, or if the call named none and the default project was used. Then it also names up to 5 others that were not searched, if they are known. Says when the index was last updated and the date of the newest commit in the copy of the project, if known, and what may be too strict: whole words, case-sensitive symbol names, a phrase, a regex, a date format, or a filter. For commit searches it also says how to find the commit behind a line of code, if files can be read |
 | `FILE_TYPE_NO_MATCH` | Nothing matched, and `file_type` is not a known analyzer name |
 | `HIGH_HIT_COUNT` | `total_hits` above advisory threshold |
 | `SORT_UNSUPPORTED` | OpenGrok did not sort a test search at startup; sorting needs 1.14.5 or later. With `sort=date` the results are in relevance order. With `sort=path` they are sorted only within each page. |

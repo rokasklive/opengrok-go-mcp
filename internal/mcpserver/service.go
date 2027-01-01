@@ -72,6 +72,8 @@ type Service struct {
 	// wildcardsRejected is set once OpenGrok turns out to reject a leading
 	// wildcard, so that later searches do not have to try it first.
 	wildcardsRejected atomic.Bool
+	// fileRead is set once a file was read, which shows that the web address is right.
+	fileRead atomic.Bool
 
 	indexTimeMu      sync.Mutex
 	indexTimeValue   string

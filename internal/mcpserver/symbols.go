@@ -227,7 +227,7 @@ func (s *Service) ListSymbols(ctx context.Context, input ListSymbolsInput) (List
 	warnings.add(warnPathExcludeProject, projectMatchWarning(excludes, searched))
 	warnings.add(warnFieldsAsText, fieldsAsTextWarning(query, false, string(opengrok.ModeDefinition), false))
 	if result.TotalHits == 0 {
-		s.warnNoMatches(ctx, warnings, searched, string(opengrok.ModeDefinition), query, input.PathPrefix, input.PathExclude, input.FileType)
+		s.warnNoMatches(ctx, warnings, searched, s.usesDefaultProject(input.Project, input.Projects, false), string(opengrok.ModeDefinition), query, input.PathPrefix, input.PathExclude, input.FileType)
 	}
 
 	if !hasCursor {

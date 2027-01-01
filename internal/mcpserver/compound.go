@@ -134,6 +134,7 @@ func (s *Service) SearchAndRead(ctx context.Context, input SearchAndReadInput) (
 
 	return SearchAndReadOutput{
 		Project:          searchOutput.Project,
+		Projects:         searchOutput.Projects,
 		Mode:             searchOutput.Mode,
 		Query:            searchOutput.Query,
 		TotalHits:        searchOutput.TotalHits,
@@ -377,6 +378,7 @@ func (s *Service) FindSymbolAndReferences(ctx context.Context, input FindSymbolA
 
 	return FindSymbolAndReferencesOutput{
 		Project:    refOutput.Project,
+		Projects:   refOutput.Projects,
 		Symbol:     input.Symbol,
 		Definition: definition,
 
