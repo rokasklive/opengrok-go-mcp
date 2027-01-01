@@ -280,10 +280,14 @@ func (r *router) lists() (*Runtime, []config.SavedServer) {
 
 func (r *router) instructions() string {
 	source, servers := r.lists()
-	if servers != nil {
-		return severalInstructions(r.cfg, servers)
+	if servers == nil {
+		text, _ := source.instructions.Load().(string)
+		return text
 	}
-	text, _ := source.instructions.Load().(string)
+	text := severalInstructions(r.cfg, servers)
+	if r.first != nil { // the user is at the computer of this process
+		text += "\nTo add, change or remove an OpenGrok server, the user runs the command \"opengrok-go-mcp servers\", which opens a page."
+	}
 	return text
 }
 

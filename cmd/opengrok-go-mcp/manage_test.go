@@ -504,7 +504,7 @@ func TestServersCommand(t *testing.T) {
 	if err := runServers(nil, &out); err != nil {
 		t.Fatal(err)
 	}
-	has(t, out.String(), "http://127.0.0.1:", "/servers/")
+	has(t, out.String(), "http://127.0.0.1:", "/servers/", "The page is closed.")
 	if err := runServers([]string{"work"}, &out); err == nil {
 		t.Error("an argument was ignored")
 	}
@@ -522,7 +522,7 @@ func TestFirstServerFromAToolCall(t *testing.T) {
 	if code != "CONFIG_INVALID" || link == "" {
 		t.Fatalf("no link in %s", raw)
 	}
-	has(t, raw, "add_server_url", "opengrok-go-mcp setup", "OPENGROK_MCP_BASE_URL")
+	has(t, raw, "add_server_url", "opengrok-go-mcp setup", "OPENGROK_MCP_BASE_URL", "To add another one later")
 	if _, again := searchOn(t, session, nil); !strings.Contains(again, link) {
 		t.Error("the second call has another link")
 	}
@@ -564,6 +564,16 @@ func TestHTTPModeOffersNoPageForTheFirstServer(t *testing.T) {
 	session := savedSession(t, func(cfg *config.Config) { cfg.Transport = config.TransportHTTP })
 	if code, raw := searchOn(t, session, nil); code != "CONFIG_INVALID" || strings.Contains(raw, "/servers/") {
 		t.Errorf("%s", raw)
+	}
+}
+
+func TestInstructionsNameThePage(t *testing.T) {
+	workAndOSS(t)
+	for transport, want := range map[string]bool{config.TransportStdio: true, config.TransportHTTP: false} { // others can reach an HTTP server
+		session := savedSession(t, func(cfg *config.Config) { cfg.Transport = transport })
+		if got := strings.Contains(session.InitializeResult().Instructions, "opengrok-go-mcp servers"); got != want {
+			t.Errorf("%s: %v", transport, got)
+		}
 	}
 }
 

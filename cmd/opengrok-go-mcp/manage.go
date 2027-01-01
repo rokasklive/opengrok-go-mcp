@@ -103,6 +103,7 @@ Without a browser on this computer, use the commands setup and login.
 	fmt.Fprintf(out, "Manage your OpenGrok servers on this page, in a browser on this computer:\n  %s\n"+
 		"Anyone with this link can change them while the page is open. Press Done there, or Ctrl+C here, to close it.\n", m.site.URL)
 	_ = waitForPage(out, m.site.URL, m.site.Done) // stopping the command is a way to close it
+	fmt.Fprintln(out, "The page is closed.")
 	return nil
 }
 
@@ -254,7 +255,7 @@ func (m *manager) list(w http.ResponseWriter, status int, servers []config.Saved
 	m.storeErr = nil // it can work again, for example once it is unlocked
 	for _, server := range servers {
 		row := login.ServerRow{ID: server.ID, Seen: fingerprint(server), Name: server.Name, Address: server.Address, Project: server.DefaultProject,
-			Login: m.kind(server), Status: "Not tested", HasLogin: server.Login != "", HasHTTPLogin: server.HTTPLogin != ""}
+			Login: m.kind(server), Status: "Not tested here yet", HasLogin: server.Login != "", HasHTTPLogin: server.HTTPLogin != ""}
 		if result := m.tested[server.ID]; result.seen == row.Seen {
 			row.Tested, row.Works, row.NeedsLogin, row.Details = true, result.works, result.needsLogin, result.text
 			switch {
@@ -725,7 +726,8 @@ func (f *firstServer) Offer() mcpserver.LoginOffer {
 		Request: "Add your OpenGrok server. The page opens on the computer where the MCP server runs. The AI does not see a login that you enter there.",
 		Advice: fmt.Sprintf("Give the user this link to add their OpenGrok server: %s It works only in a browser on the computer where the OpenGrok MCP server runs. "+
 			"Do not open or fill in the page yourself, and never ask for a password in the chat. "+
-			"When the user says that the server is added, call the tool again; no restart is needed. The link stops working after %d minutes. "+
+			"When the user says that the server is added, call the tool again; no restart is needed. The link adds only the first server and stops working after %d minutes. "+
+			"To add another one later, the user runs the command \"opengrok-go-mcp servers\". "+
 			"If the user cannot open it, they can %s.", f.page.site.URL, int(login.LinkLifetime.Minutes()), other),
 	}
 }
