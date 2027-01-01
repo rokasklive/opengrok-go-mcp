@@ -129,6 +129,12 @@ func waitForPage(out io.Writer, link string, done <-chan struct{}) error {
 func (m *manager) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	select {
+	case <-m.site.Done: // while this request waited
+		login.RenderServers(w, http.StatusNotFound, login.ServersPage{View: "gone"})
+		return
+	default:
+	}
 	servers, err := config.LoadServers()
 	if m.first && len(servers) > 0 {
 		login.RenderServers(w, http.StatusNotFound, login.ServersPage{View: "gone"})
@@ -168,8 +174,6 @@ func (m *manager) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 func (m *manager) post(w http.ResponseWriter, r *http.Request, action string, servers []config.SavedServer) {
-	// A test can take longer than the limit of the site without requests.
-	defer m.site.Extend()
 	if err := r.ParseForm(); err != nil {
 		http.Error(w, "the form could not be read", http.StatusBadRequest)
 		return
@@ -307,9 +311,16 @@ func fingerprint(server config.SavedServer) string {
 	return hex.EncodeToString(sum[:16])
 }
 
+// destination changes with everything that decides where a login goes and how safely.
+func destination(server config.SavedServer) string {
+	server = withoutIDs(server)
+	server.Name, server.DefaultProject = "", ""
+	return fingerprint(server)
+}
+
 func formOf(server, entry config.SavedServer) login.ServerForm {
 	form := login.ServerForm{ID: entry.ID, Name: server.Name, Address: server.Address, WebAddress: server.WebAddress,
-		Project: server.DefaultProject, CAFile: server.CAFile, LegacyTLS: server.AllowLegacyTLS, Insecure: server.InsecureSkipTLSVerify}
+		For: destination(server), Project: server.DefaultProject, CAFile: server.CAFile, LegacyTLS: server.AllowLegacyTLS, Insecure: server.InsecureSkipTLSVerify}
 	if entry.ID != "" {
 		form.Seen = fingerprint(entry)
 	}
@@ -367,6 +378,9 @@ func (m *manager) login(w http.ResponseWriter, r *http.Request, entry config.Sav
 	}
 	m.failures = 0
 	name, err := saveLogin(entry, cfg, false, header)
+	if err != nil {
+		m.discard(entry, name, false)
+	}
 	if errors.Is(err, config.ErrChanged) {
 		again(errors.New(saveError(err)))
 		return
@@ -425,7 +439,10 @@ func (m *manager) save(w http.ResponseWriter, r *http.Request, entry config.Save
 		return
 	}
 
-	header := ""
+	header, moved := "", entered && r.PostForm.Get("for") != destination(server)
+	if moved {
+		entered = false // it was entered for what the page showed
+	}
 	if entered {
 		var err error
 		page.AskLogin, page.LoginStep = true, true
@@ -458,8 +475,13 @@ func (m *manager) save(w http.ResponseWriter, r *http.Request, entry config.Save
 		m.failures = 0
 		page.LoginStep = false // what is wrong now is not the login
 	} else if resolved, err = m.quietly(func() (config.Config, error) { return runTest(cfg, httpClient) }); needsLogin(err) {
+		if opengrok.IsAuthRejection(err) { // it was the saved one
+			m.tested[entry.ID] = rejectedLogin(entry)
+		}
 		page.AskLogin, page.LoginStep, page.Warnings = true, true, loginWarnings(cfg, false)
-		if opengrok.IsAuthRejection(err) {
+		if moved {
+			again("You changed where the login goes, so it was not sent. Check the address and the server settings, then enter the login again.")
+		} else if opengrok.IsAuthRejection(err) {
 			again("OpenGrok rejected the saved login. Enter it again below.")
 		} else {
 			again("") // the page says that it needs one
@@ -489,6 +511,9 @@ func (m *manager) put(w http.ResponseWriter, r *http.Request, server, entry conf
 		return config.PutServer(server, &entry)
 	})
 	if err != nil {
+		if header != "" {
+			m.discard(server, saved.Login, false)
+		}
 		again(saveError(err))
 		return
 	}
@@ -500,6 +525,9 @@ func (m *manager) put(w http.ResponseWriter, r *http.Request, server, entry conf
 		}
 	} else {
 		m.works(saved, resolved)
+	}
+	if loginErr != nil {
+		m.tested[saved.ID] = testResult{seen: fingerprint(saved), needsLogin: true, text: "The login could not be saved in the credential store."}
 	}
 	// Try those again that could not be deleted, and tell the user if that fails.
 	if entry.Login != saved.Login {
@@ -556,6 +584,10 @@ func (m *manager) works(server config.SavedServer, resolved config.Config) {
 	m.tested[server.ID] = testResult{seen: fingerprint(server), works: true, text: strings.TrimSpace(text)}
 }
 
+func rejectedLogin(entry config.SavedServer) testResult {
+	return testResult{seen: fingerprint(entry), rejected: true, needsLogin: true, text: "OpenGrok rejected the saved login."}
+}
+
 // test returns false if the login was rejected before, and then sends nothing.
 func (m *manager) test(entry config.SavedServer) bool {
 	if old := m.tested[entry.ID]; old.rejected && old.seen == fingerprint(entry) {
@@ -572,7 +604,7 @@ func (m *manager) test(entry config.SavedServer) bool {
 	}
 	switch {
 	case opengrok.IsAuthRejection(err):
-		result.rejected, result.needsLogin, result.text = true, true, "OpenGrok rejected the saved login."
+		result = rejectedLogin(entry)
 	case needsLogin(err) && cfg.OpenGrokAuthHeader != "":
 		result.needsLogin, result.text = true, "OpenGrok does not allow the saved login to search."
 	case needsLogin(err):

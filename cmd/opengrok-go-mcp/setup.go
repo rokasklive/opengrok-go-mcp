@@ -149,7 +149,7 @@ func saveTested(server config.SavedServer, cfg config.Config, header string, put
 		if header != "" {
 			deleteLogin(server.Login, cfg, false)
 		}
-		return saved, path, nil, err
+		return config.SavedServer{Login: server.Login}, path, nil, err // for another attempt to delete it
 	}
 	for _, name := range dropped {
 		deleteLogin(name, cfg, false)

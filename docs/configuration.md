@@ -119,8 +119,8 @@ remove them, and log in and out of each.
   so do not pass it on. The page closes with **Done**, with Ctrl+C in the terminal, after 30 minutes without use, or after 5 failed logins in a row.
 - It changes only the login for stdio. For that of HTTP mode, use `opengrok-go-mcp login <name> --http`.
 
-While no server is saved, a tool call over stdio returns a link to add the first one. That link can do nothing else, and stops working once any server is
-saved or after 15 minutes without use. The call works afterwards without a restart.
+While no server is saved, a tool call over stdio returns a link to add the first one. That link can do nothing else, works only as long as no server is
+saved, and closes after 15 minutes without use. The call works afterwards without a restart.
 
 In a container, use one MCP server for each OpenGrok, with `OPENGROK_MCP_BASE_URL`.
 

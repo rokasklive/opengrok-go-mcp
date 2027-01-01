@@ -340,3 +340,32 @@ func TestReadFormUsesTheChosenKind(t *testing.T) {
 		}
 	}
 }
+
+// The cursor starts in one place, and never past a warning.
+func TestServersPageFocus(t *testing.T) {
+	for name, test := range map[string]struct {
+		page ServersPage
+		want string
+	}{
+		"login step":          {ServersPage{View: "form", AskLogin: true, LoginStep: true}, `name="username"`},
+		"step with a problem": {ServersPage{View: "form", AskLogin: true, LoginStep: true, Error: "Wrong."}, `name="username"`},
+		"step with a warning": {ServersPage{View: "form", AskLogin: true, LoginStep: true, Warnings: []string{"One.", "Two."}}, "One."},
+		"step with both":      {ServersPage{View: "form", AskLogin: true, LoginStep: true, Error: "Wrong.", Warnings: []string{"One."}}, "Wrong."},
+		"login":               {ServersPage{View: "login", Method: "token"}, `name="token"`},
+		"login with warning":  {ServersPage{View: "login", Warnings: []string{"One."}}, "One."},
+		"new server":          {ServersPage{View: "form"}, `name="name"`},
+		"form with a problem": {ServersPage{View: "form", Error: "Wrong."}, "Wrong."},
+	} {
+		answer := httptest.NewRecorder()
+		RenderServers(answer, 200, test.page)
+		var focused []string
+		for line := range strings.SplitSeq(answer.Body.String(), "<") {
+			if strings.Contains(line, " autofocus") {
+				focused = append(focused, line)
+			}
+		}
+		if len(focused) != 1 || !strings.Contains(focused[0], test.want) {
+			t.Errorf("%s: focus on %q, want %s", name, focused, test.want)
+		}
+	}
+}

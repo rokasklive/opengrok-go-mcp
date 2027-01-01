@@ -60,7 +60,7 @@ footer .small { padding: .5rem 1.25rem; border-width: 2px; }
 <body>
 {{template "scene" .Scene}}
 <main>
-{{define "problems"}}{{with .Error}}<p class="error" role="alert" tabindex="-1" id="problem"{{if not $.LoginStep}} autofocus{{end}}>{{.}}</p>{{end}}{{range .Warnings}}<p class="warning">{{.}}</p>{{end}}{{end}}
+{{define "problems"}}{{with .Error}}<p class="error" role="alert" tabindex="-1" id="problem"{{if not $.FocusLogin}} autofocus{{end}}>{{.}}</p>{{end}}{{range $i, $text := .Warnings}}<p class="warning"{{if not (or $i $.Error)}} tabindex="-1" autofocus{{end}}>{{$text}}</p>{{end}}{{end}}
 {{define "which"}}<input type="hidden" name="id" value="{{.ID}}"><input type="hidden" name="seen" value="{{.Seen}}">{{end}}
 {{if eq .View "list"}}
 <header><h1>OpenGrok servers</h1>{{if and .Servers (not .Full)}}<a class="small lead" href="add">Add server</a>{{end}}</header>
@@ -118,7 +118,7 @@ footer .small { padding: .5rem 1.25rem; border-width: 2px; }
 <details>
 <summary>Change the server settings</summary>
 {{end}}
-<label>Name <input name="name"{{if not .LoginStep}} required{{end}} maxlength="32" autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="name-hint" value="{{.Server.Name}}"{{if not .Error}} autofocus{{end}}></label>
+<label>Name <input name="name"{{if not .LoginStep}} required{{end}} maxlength="32" autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="name-hint" value="{{.Server.Name}}"{{if not (or .Error .LoginStep)}} autofocus{{end}}></label>
 <span class="hint" id="name-hint">What you call it when you talk to your agent, such as work. Use small letters, digits and hyphens.</span>
 <label>Address <input name="address"{{if not .LoginStep}} required{{end}} inputmode="url" autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="address-hint" value="{{.Server.Address}}"></label>
 <span class="hint" id="address-hint">The start page of OpenGrok, such as https://opengrok.example.com/source</span>
@@ -133,7 +133,7 @@ footer .small { padding: .5rem 1.25rem; border-width: 2px; }
 <label class="check"><input name="insecure" type="checkbox" value="yes"{{if .Server.Insecure}} checked{{end}}> <span>Do not check the certificate. Another server could then pretend to be this one.</span></label>
 </details>
 {{if .LoginStep}}</details>{{else if .AskLogin}}{{template "login" .}}{{end}}
-{{if .AskLogin}}<input type="hidden" name="asked" value="yes">{{end}}
+{{if .AskLogin}}<input type="hidden" name="asked" value="yes"><input type="hidden" name="for" value="{{.Server.For}}">{{end}}
 <div class="buttons">{{if not .First}}<a class="main second" href="./">Cancel</a>{{end}}<button>Test and save</button></div>
 </form>
 

@@ -290,6 +290,7 @@ func (u *userLogin) submitSaved(header string, remember bool) (string, error) {
 			return "", errors.New("The settings of this OpenGrok server changed, so the login was not saved. Ask your AI client to call the tool again.")
 		} else if err != nil {
 			log.Printf("the login could not be saved: %v", err)
+			name = ""
 			note = strings.TrimSpace("The login could not be saved, so it works only until the MCP server stops. " + note)
 		}
 	}
@@ -319,6 +320,7 @@ func (u *userLogin) submitSaved(header string, remember bool) (string, error) {
 }
 
 // saveLogin saves a login of a saved server under a new name, which it returns.
+// If only the settings could not be changed, it returns the name with the error.
 func saveLogin(entry config.SavedServer, cfg config.Config, shared bool, header string) (string, error) {
 	name := rand.Text()
 	store := login.NewNamedStore(name, cfg.OpenGrokAPIBaseURL, cfg.OpenGrokWebBaseURL, shared)
@@ -327,7 +329,7 @@ func saveLogin(entry config.SavedServer, cfg config.Config, shared bool, header 
 	}
 	if err := config.SetLogin(entry, shared, name); err != nil {
 		_, _ = store.Delete()
-		return "", err
+		return name, err
 	}
 	if old := entry.LoginName(shared); old != "" {
 		deleteLogin(old, cfg, shared)

@@ -74,7 +74,10 @@ func (s *Site) serve(w http.ResponseWriter, r *http.Request, pages http.Handler)
 		return
 	default:
 	}
-	s.Extend()
+	// The time starts when the last answer is done: a test or the window of the
+	// credential store can take long.
+	s.timer.Stop()
+	defer s.Extend()
 	if http.NewCrossOriginProtection().Check(r) != nil {
 		http.Error(w, "this form was sent by another website", http.StatusForbidden)
 		return
@@ -117,6 +120,7 @@ type ServerRow struct {
 type ServerForm struct {
 	ID, Seen, Name, Address, WebAddress, Project, CAFile string
 	LegacyTLS, Insecure                                  bool
+	For                                                  string // what the login is entered for
 }
 
 // Scene returns what is around the card of the page.
@@ -124,8 +128,11 @@ func (p ServersPage) Scene() scene {
 	return scene{last: p.View == "closed" || p.View == "added"}
 }
 
-// FocusLogin puts the cursor into the login, also below a problem with it.
-func (p ServersPage) FocusLogin() bool { return p.LoginStep || p.View == "login" && p.Error == "" }
+// FocusLogin puts the cursor into the login, also below a problem with it, but
+// not past a warning.
+func (p ServersPage) FocusLogin() bool {
+	return len(p.Warnings) == 0 && (p.LoginStep || p.View == "login" && p.Error == "")
+}
 
 // Title is read first by a screen reader, so it has the outcome.
 func (p ServersPage) Title() string {

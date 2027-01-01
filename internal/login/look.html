@@ -13,7 +13,7 @@ body { margin: 0; min-height: 100vh; min-height: 100svh; display: flex; align-it
 #world > :not([hidden]) { position: absolute; max-width: none; left: calc(var(--x) * var(--u)); top: calc(var(--y) * var(--u)); width: calc(var(--w) * var(--u));
   transform-origin: calc(var(--x) * -1 * var(--u)) calc(var(--y) * -1 * var(--u)); transform: translateZ(calc(var(--z) * var(--u))) scale(calc(1 - var(--z) / 100)); }
 
-main { position: relative; width: 25rem; margin: 2rem 0 2rem clamp(1.5rem, 6vw, 8rem); padding: 1.75rem; background: var(--paper); border-radius: 6px; box-shadow: 0 0 0 2px var(--ink), 0 0 0 9px var(--paper), 1px 2px 4px 9px rgb(5 8 12 / .12), 4px 8px 16px 9px rgb(5 8 12 / .1), 10px 22px 48px 9px rgb(5 8 12 / .1); }
+main { position: relative; overflow-wrap: anywhere; width: 25rem; margin: 2rem 0 2rem clamp(1.5rem, 6vw, 8rem); padding: 1.75rem; background: var(--paper); border-radius: 6px; box-shadow: 0 0 0 2px var(--ink), 0 0 0 9px var(--paper), 1px 2px 4px 9px rgb(5 8 12 / .12), 4px 8px 16px 9px rgb(5 8 12 / .1), 10px 22px 48px 9px rgb(5 8 12 / .1); }
 /* Four levels: title, name, text, and the quiet small print. Addresses and
    commands are in the fixed-width font, because they are copied as they are. */
 h1 { margin: 0 0 .75rem; font-size: 2rem; line-height: 1.1; font-weight: 900; letter-spacing: -.025em; color: var(--accent); text-wrap: balance; }
