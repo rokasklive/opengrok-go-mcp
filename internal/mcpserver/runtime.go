@@ -30,6 +30,7 @@ type Runtime struct {
 	handler      mcp.MethodHandler
 	session      *mcp.ServerSession
 	instructions *atomic.Value
+	settle       func(context.Context) // as in toolSet
 }
 
 // NewRuntime is like NewStartingMCPServer, for a saved server. It calls changed
@@ -41,7 +42,7 @@ func NewRuntime(cfg config.Config, backend Backend, version string, connect Conn
 }
 
 func (r *Runtime) serve(server *mcp.Server, tools *toolSet) {
-	r.instructions = &tools.instructions
+	r.instructions, r.settle = &tools.instructions, tools.settle
 	server.AddReceivingMiddleware(func(all mcp.MethodHandler) mcp.MethodHandler {
 		r.handler = all
 		return all

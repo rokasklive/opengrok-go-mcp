@@ -101,6 +101,10 @@ lines has `truncated: true` and `next_cursor`, which stops at `end_line`. With `
 is lowered to it. A `start_line` after it, a range that ends before it starts, a
 negative value, and a range together with `line_number` fail with `INVALID_LINE_RANGE`.
 
+**`start_column`** (integer, 1 by default) on the same file reads is the first character of each line to return. It is for lines that are
+cut, see [long lines](#long-lines-and-large-replies): read the line alone, with `start_line` and `end_line` set to its number. A negative value
+fails with `INVALID_LINE_RANGE`.
+
 **`line_numbers`** (boolean, default `true`) on file reads: `false` returns `content` without line
 numbers.
 
@@ -111,7 +115,8 @@ migration note.
 
 **Schema prose rule:** a compact tool describes each field once, at the top level, in the same
 words as the full surface. If operations differ, the description has the text for each. The
-`oneOf` branch of an operation only has the names of the fields that it accepts and requires. The
+`oneOf` branch of an operation has the names of the fields that it accepts and requires, with the `type` of each and the `items` of lists,
+because some clients read only the branch. It has no descriptions. The
 token benchmark fails if the compact tool definitions exceed their budget, so shorten a text
 before you raise it. `page_size` and `response_mode` state the configured default and maximum.
 
@@ -130,8 +135,9 @@ no browser can be opened, `CONFIG_INVALID` names the command `opengrok-go-mcp se
 
 The server sends instructions of less than 1,000 characters (more with [several servers](#several-servers)) when a client connects, because some clients
 load only them and the tool names at first. They say when to use OpenGrok, the order that works, the
-default project and the main limit. They name only tools of the active surface. Until OpenGrok has
-answered for the first time, they can name a tool that turns out not to be available. Every tool has a `title`.
+default project and the main limit. They say to skip the project list if the project is known. They name only tools of the active surface. The
+instructions and the first tool list wait for the first check of OpenGrok, until 300 ms after the start of the server. If it takes
+longer, they can name a tool that turns out not to be available. Every tool has a `title`.
 
 ## Several Servers
 
@@ -185,11 +191,11 @@ With one saved server, a call may contain its name in `server`. Another name ret
 
 **`list_projects`** and `opengrok://capabilities` carry `index_updated_at` (RFC 3339, UTC):
 when OpenGrok last updated its index, for the whole server. It is fetched at most once a
-minute, and left out if OpenGrok does not report it. Results cannot include a later
+minute, in the background if an earlier answer is known: the call then returns that one, and the next call the new one. It is left out if OpenGrok does not report it. Results cannot include a later
 change. A project can be older than that. `newest_commit_at` is the date of the newest commit in its
 indexed copy. It is in `get_project_overview`, and for each project in a list of at most 10
 projects. Each date takes one lookup in the history, with the usual [retries](configuration.md#retry), which
-simultaneous calls share. A response waits at most 2 seconds for them, and dates and failures are kept for a minute. It is left out if OpenGrok
+simultaneous calls share. A response waits at most 2 seconds for them, and dates and failures are kept for a minute. Like the index time, a date that is known is then refreshed in the background, and stays if that fails. It is left out if OpenGrok
 has no history for the project or does not answer in time, and `NEWEST_COMMIT_UNKNOWN` names the projects without it and says which of the two it is, unless the server offers no history at all. `NO_RESULTS` has it too if one project was searched.
 If the newest commit is more than 30 days older than the index, the list warns with `PROJECT_COPY_MAY_BE_OLD`: later changes, if any, are missing. The project
 may also just have no newer commits, which OpenGrok does not tell. The first page of a search or symbol list has the same warning
@@ -228,7 +234,7 @@ operation is hidden if `/history` failed the same check at startup.
 **Source in `content`** has the line number and `|` before each line, as in `12|text`, in file reads,
 search-and-read, the definition of `find_symbol_and_references`, the `context` of search
 results and file resources. They are the line numbers of the file, on later pages too. Removing everything up to the first `|` of each line
-restores the text exactly. File reads leave the numbers out with `line_numbers=false`.
+restores the text exactly, except for [long lines](#long-lines-and-large-replies). File reads leave the numbers out with `line_numbers=false`.
 File reads return `display_url` and `raw_url` only if links are on.
 
 **`search_and_read`** returns no line twice in one response. If the lines around several matches in a file overlap,
@@ -462,6 +468,8 @@ should be interpreted.
 |---|---|
 | `PAGE_SIZE_TRUNCATED` | The page's files hold more matching lines, commits or symbols than `page_size` (or search-and-read `max_results`); the rest follow via `next_cursor` |
 | `COMMITS_SPAN_PAGES` | A commit search has more than one page. A commit can be on several, and `other_files` only has its files on this page |
+| `LINES_SHORTENED` | Lines longer than `OPENGROK_MCP_MAX_LINE_LENGTH` were cut. Says how to read the rest with `start_column` |
+| `REPLY_SIZE_LIMITED` | The reply would be too large. A file read has fewer lines, and `next_cursor` or a range for the others. Searches have all results, but some without snippet, `context` or `content` |
 | `PAGE_SIZE_CAPPED` | The requested `page_size` is above the maximum, which was used instead |
 | `AUTO_QUOTED_QUERY` | Bare multi-word query, or text that looks like code, auto-wrapped in quotes |
 | `LOOSE_WORD_SEARCH` | Query sent as written, with words or parts of a name that match separately. In a commit search: the query has syntax such as `OR`, `-word` or a phrase next to a word, so a commit may have only some of the words |
@@ -636,7 +644,8 @@ For hits flagged `attribution_uncertain`, `citation.url` is empty, and
 directory; subdirectories are not expanded. Every `path` is relative to the project root,
 such as `src/main.go`: pass it as the `file_path` to read, or as the `path` to list.
 `get_project_overview` uses the same form in `top_dirs` and `top_files`. Slashes around
-the requested `path` are ignored, so `/src/` lists `src`. A missing directory fails with
+the requested `path` are ignored, so `/src/` lists `src`. In the overview, `description` is the first line of the last commit message, 120
+characters at most. A missing directory fails with
 `FILE_NOT_FOUND`; a `path` that is a file gives an empty list.
 
 ## Truncation
@@ -662,6 +671,19 @@ Known truncation points:
   context that the caller did not ask for is at least 4 KB and ~50% of the snippet
   and context text on the page, `EXPANSION_BUDGET_HIGH` is emitted.
   Never assume every result includes expanded context.
+
+### Long lines and large replies
+
+Generated files can have lines of millions of characters. Every surface, operation and resource that returns source has two limits:
+
+- **Length of a line**, 2,000 characters by default. Searches keep the part around the match, and file reads the start, or what follows `start_column`.
+  A file read that cut a line at its end has `truncated=true`. Without `next_cursor`, all lines are there, and `hint` says so.
+  `[N characters left out]…` and `…[N characters left out]` stand for the rest, and `LINES_SHORTENED` says how to read it. A cut `snippet` of a search ends
+  with `…[the line may go on]` instead, because OpenGrok does not say how long the line is. A `start_column` after the end of every line read has `LINES_SHORTENED` too.
+- **Size of a reply**, 500,000 bytes by default, for the whole result or error, without the id of the request. It has the same content twice, as `structuredContent` and as text, and both count. File reads end a page earlier, with `truncated=true`. Searches keep every result and its
+  line, and leave out the text of the last ones. Both have `REPLY_SIZE_LIMITED`. A reply or an error that is still too large is not sent, and the call fails with `REPLY_TOO_LARGE`.
+
+Both can be [configured](configuration.md#size-of-replies).
 
 If you add a new cap, you must also add a `truncated=true` indicator and an
 entry in `warnings` with a narrowing suggestion. Silent truncation is a contract
@@ -704,8 +726,9 @@ lists only the operations present in that tool's discriminated input schema
 ## Capability Gates
 
 Tools are gated by probing the backing OpenGrok instance in the background after
-startup. The server lists every tool of the surface at first. When the probe
-succeeds it removes those that do not work and sends `tools/list_changed`; a client
+startup. The first tool list waits for it up to 300 ms and then has only the tools and operations that
+work. If the probe takes longer or fails, the server lists every tool of the surface at first. When a probe
+succeeds later, it removes those that do not work and sends `tools/list_changed`; a client
 that still calls one gets `TOOL_UNAVAILABLE`. If a tool is absent from the tool list
 after that, the server could not verify the required OpenGrok capability — not necessarily that the feature is
 permanently unavailable.

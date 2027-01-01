@@ -840,8 +840,8 @@ func TestToolDefinitionsForTwoServersStaySmall(t *testing.T) {
 		saveServer(t, config.SavedServer{Name: name, Address: "https://opengrok.invalid/" + name})
 	}
 	list, tools := listed(t, savedSession(t, nil))
-	if len(list) > 22_800 {
-		t.Errorf("compact tool definitions take %d bytes, more than the budget of 22800", len(list))
+	if len(list) > 26_000 {
+		t.Errorf("compact tool definitions take %d bytes, more than the budget of 26000", len(list))
 	}
 	if !strings.Contains(list, "A server can lack some.") || strings.Contains(list, "Discriminator") {
 		t.Error("the operations are described as if every server had them")

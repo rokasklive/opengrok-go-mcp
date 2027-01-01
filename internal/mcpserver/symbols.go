@@ -132,6 +132,7 @@ func (s *Service) ListSymbols(ctx context.Context, input ListSymbolsInput) (List
 	remaining := named[onPage:]
 
 	symbols := make([]SymbolItem, 0, onPage)
+	cutSnippet := false
 	for _, symbol := range named[:onPage] {
 		h := symbol.hit
 		fileLinks := s.links.File(h.Project, h.FilePath, h.LineNumber)
@@ -144,8 +145,9 @@ func (s *Service) ListSymbols(ctx context.Context, input ListSymbolsInput) (List
 			LineNumber:  h.LineNumber,
 			ResourceURI: fileLinks.ResourceURI,
 		}
-		if includeSnippets {
-			item.Snippet = h.Snippet
+		if includeSnippets && h.Snippet != nil {
+			text, cut := shortenSnippet(*h.Snippet, h.MatchStart, s.lineLimit())
+			item.Snippet, cutSnippet = &text, cutSnippet || cut
 		}
 		if includeLinks {
 			item.DisplayURL = fileLinks.DisplayURL
@@ -175,6 +177,10 @@ func (s *Service) ListSymbols(ctx context.Context, input ListSymbolsInput) (List
 	if !hasCursor {
 		s.warnPageSizeCapped(warnings, input.PageSize)
 	}
+	if cutSnippet {
+		s.warnLinesShortened(warnings)
+	}
+	s.warnTextOmitted(warnings, s.limitSymbols(symbols, query, nextCursor, projects), "page_size")
 	if len(remaining) > 0 {
 		warnings.add(warnPageSizeTruncated, fmt.Sprintf(
 			"The files on this page define %d more symbols than page_size (%d) allows. "+
@@ -340,7 +346,7 @@ func (s *Service) nameSymbols(ctx context.Context, query string, project string,
 			}
 		}
 		if h.Snippet == nil {
-			h.Snippet = shortSnippet(definitionText(onLine))
+			restoreSnippet(&h, onLine, matches)
 		}
 		hasOther := slices.ContainsFunc(onLine, func(d opengrok.Definition) bool { return d.Type != "argument" })
 		for _, d := range matching {

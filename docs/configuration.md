@@ -280,6 +280,13 @@ unencrypted. A login is never sent on [after a redirect](#login-page) to another
 | `OPENGROK_MCP_MAX_EXPANDED_FILES` | `5` | Max unique files to read per search, for context and for locating phrase matches that OpenGrok returns without a line. `0` turns both off |
 | `OPENGROK_MCP_CONTEXT_FETCH_CONCURRENCY` | `3` | Concurrent file fetches during context expansion, directory listings during a project overview, and symbol names in a symbol listing |
 
+## Size Of Replies
+
+| Variable | Default | Description |
+|---|---|---|
+| `OPENGROK_MCP_MAX_LINE_LENGTH` | `2000` | Most characters of a source line in a reply, 500 or more. Longer lines are [cut](tool-contracts.md#long-lines-and-large-replies) around the match |
+| `OPENGROK_MCP_MAX_REPLY_BYTES` | `500000` | Most bytes of a reply, 50000 or more, with its JSON and its text. It also limits the characters of a line to a 25th of it. Clients can have a lower limit of their own |
+
 ## Retry
 
 | Variable | Default | Description |

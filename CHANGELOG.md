@@ -16,6 +16,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Lines are cut after 2,000 characters, in searches around the match, and replies have at most 500,000 bytes. Before, one long line in a generated file
+  could end the session. `LINES_SHORTENED` and `REPLY_SIZE_LIMITED` say how to get the rest, and `REPLY_TOO_LARGE` is the error if nothing can be left out.
+  `start_column` reads a later part of a long line. `OPENGROK_MCP_MAX_LINE_LENGTH` and `OPENGROK_MCP_MAX_REPLY_BYTES` change the limits (#189).
 - Log in with the browser: if OpenGrok requires a login, tool calls offer a link to a page on the user's computer. No restart is needed,
   the login does not go through the AI, and it can be remembered in the credential store of the system. `opengrok-go-mcp login`
   opens the same page and `--remove` deletes a saved login. In HTTP mode the page warns that everyone who can reach the server shares the
@@ -98,6 +101,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- The schema of each operation has the `type` of its fields and the `items` of lists, for clients that read only that part (#189).
+- The first tool list has only the operations that work, if OpenGrok answers within 300 ms (#189).
+- Calls no longer wait for a new index time or newest commit date if an older one is known. It is refreshed in the background (#189).
+- `description` in the project overview is the first line of the commit message, up to 120 characters (#189).
+- The instructions say to skip the project list if the project is known (#189).
 - **Breaking:** left out members of a symbol, such as struct fields, have the new warning `MEMBERS_OMITTED`.
   `PARAMETERS_OMITTED` is only for parameters (#154).
 - `find` returns a type as `definition` if one has the name, before methods, fields and constants (#116).

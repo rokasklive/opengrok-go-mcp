@@ -171,6 +171,7 @@ func fileContextFromReadFile(in ReadFileInput) FileContextInput {
 		FilePath:           in.FilePath,
 		StartLine:          in.StartLine,
 		EndLine:            in.EndLine,
+		StartColumn:        in.StartColumn,
 		LineNumbers:        in.LineNumbers,
 		Cursor:             in.Cursor,
 		IncludeAnnotations: in.IncludeAnnotations,

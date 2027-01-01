@@ -142,7 +142,7 @@ func TestCompactSymbolsSchemaDeclaresSymbolRequired(t *testing.T) {
 	}
 }
 
-// Types and descriptions are sent once, at the top level.
+// Clients that read only the branches need the types there. Descriptions are sent once.
 func TestCompactSchemasDescribeEachFieldOnce(t *testing.T) {
 	cfg := testConfig()
 	cfg.Capabilities = allCapabilities()
@@ -166,8 +166,18 @@ func TestCompactSchemasDescribeEachFieldOnce(t *testing.T) {
 				t.Errorf("%s: page_size does not state its maximum: %q", name, prop.Description)
 			}
 			for _, branch := range schema.OneOf {
-				if b := branch.Properties[field]; b != nil && field != "operation" && (b.Type != "" || b.Description != "") {
+				b := branch.Properties[field]
+				if b == nil || field == "operation" {
+					continue
+				}
+				if b.Description != "" {
 					t.Errorf("%s: %s is described again in a branch", name, field)
+				}
+				if b.Type != prop.Type || !slices.Equal(b.Types, prop.Types) {
+					t.Errorf("%s: %s is %s%v in a branch, want %s%v", name, field, b.Type, b.Types, prop.Type, prop.Types)
+				}
+				if isList := b.Type == "array" || slices.Contains(b.Types, "array"); isList != (b.Items != nil && b.Items.Type != "") {
+					t.Errorf("%s: %s has items %+v in a branch", name, field, b.Items)
 				}
 			}
 		}

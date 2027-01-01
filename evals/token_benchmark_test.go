@@ -77,8 +77,9 @@ func TestTokenBenchmark(t *testing.T) {
 		}
 	}
 
-	// A budget, not a baseline: raise it only on purpose. Before #75 it was twice that.
-	const compactListToolsBudget = 21_500
+	// A budget, not a baseline: raise it only on purpose. Before #75 it was 43,000, and the
+	// types in each branch (#189) take 2,700.
+	const compactListToolsBudget = 24_500
 	for _, run := range result.Runs {
 		if run.Surface == surfaceCompact && run.ListToolsBytes > compactListToolsBudget {
 			t.Errorf("scenario %s: compact tool definitions take %d bytes, more than the budget of %d", run.ScenarioID, run.ListToolsBytes, compactListToolsBudget)

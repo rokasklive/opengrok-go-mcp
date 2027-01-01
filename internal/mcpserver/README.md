@@ -26,6 +26,7 @@ contracts live here; see `docs/tool-contracts.md` for the public MCP surface.
 | `arguments.go` | Tells definitions from parameters, restores missing snippets |
 | `symbols.go` | `list_symbols` and symbol validation |
 | `filecontext.go` | `read_file` / `get_file_context` |
+| `limits.go` | Longest line and largest reply: cuts, paging by size and the last check |
 | `annotate.go` | Blame data for file reads |
 | `outline.go` | `get_file_outline` |
 | `history.go` | `get_file_history` |

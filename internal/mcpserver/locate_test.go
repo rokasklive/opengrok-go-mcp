@@ -338,7 +338,7 @@ func TestLocatePhrase(t *testing.T) {
 	}
 	for name, tt := range tests {
 		t.Run(name, func(t *testing.T) {
-			line, text, _ := locatePhrase(content, phrasePattern(tt.query))
+			line, text, _, _, _ := locatePhrase(content, phrasePattern(tt.query))
 			if line != tt.line || text != tt.text {
 				t.Errorf("locatePhrase(%s) = %d, %q, want %d, %q", tt.query, line, text, tt.line, tt.text)
 			}
@@ -346,12 +346,12 @@ func TestLocatePhrase(t *testing.T) {
 	}
 
 	minified := strings.Repeat("é", 5000) + " needle here " + strings.Repeat("x", 5000)
-	line, text, more := locatePhrase(minified, phrasePattern(`"needle here"`))
+	line, text, column, _, more := locatePhrase(minified, phrasePattern(`"needle here"`))
 	if more {
 		t.Error("more = true, want false for a single match")
 	}
-	if line != 1 || len(text) > maxLocatedSnippetBytes || !strings.HasPrefix(text, "needle here") {
-		t.Errorf("long line = %d, %d bytes, want a capped snippet starting at the match", line, len(text))
+	if line != 1 || text != minified || !strings.HasPrefix(text[column:], "needle here") {
+		t.Errorf("long line = %d, %d bytes, match at %d, want the whole line and its match", line, len(text), column)
 	}
 }
 
@@ -368,7 +368,7 @@ func TestLocateWordsNearEachOther(t *testing.T) {
 		`"type T interface"~5`:        0, // more than two words are not located
 		`"type b"~2 OR "T interface"`: 3,
 	} {
-		if line, _, _ := locatePhrase(content, phrasePattern(query)); line != want {
+		if line, _, _, _, _ := locatePhrase(content, phrasePattern(query)); line != want {
 			t.Errorf("%s: line = %d, want %d", query, line, want)
 		}
 	}

@@ -179,15 +179,15 @@ func TestReferenceSearchChecksKinds(t *testing.T) {
 	}
 }
 
-// A name after the end of the shortened snippet is still a reference.
+// A name far into a line is still a reference.
 func TestReferenceOnLongLine(t *testing.T) {
 	backend := errorBackend()
-	backend.definitions["platform:server.go"][1].Text = "Code " + strings.Repeat("x", maxLocatedSnippetBytes) + " Error"
+	backend.definitions["platform:server.go"][1].Text = "Code " + strings.Repeat("x", 5000) + " Error" + strings.Repeat(" y", 5000)
 	output, err := NewService(testConfig(), backend).SearchSymbolReferences(context.Background(), SymbolSearchInput{Symbol: "Error"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if output.Results[0].LineNumber != 80 || len(*output.Results[0].Snippet) != maxLocatedSnippetBytes {
+	if output.Results[0].LineNumber != 80 || !strings.Contains(*output.Results[0].Snippet, " Error y") {
 		t.Errorf("first result = %+v, want line 80", output.Results[0])
 	}
 }
@@ -314,10 +314,18 @@ func TestSymbolMatcher(t *testing.T) {
 	}
 }
 
-func TestDefinitionTextIsShort(t *testing.T) {
-	got := shortSnippet(definitionText([]opengrok.Definition{{Type: "argument", Text: "x"}, {Type: "member", Text: strings.Repeat("é", maxLocatedSnippetBytes)}}))
-	if got == nil || len(*got) != maxLocatedSnippetBytes {
-		t.Errorf("definitionText() = %v, want %d bytes", got, maxLocatedSnippetBytes)
+// A long line from the definitions of a file is cut around the symbol, like any other.
+func TestRestoredSnippetKeepsTheSymbol(t *testing.T) {
+	text := "Other " + strings.Repeat("x ", 5000) + "Needle" + strings.Repeat(" y", 5000)
+	backend := &fakeBackend{
+		searchResult: opengrok.SearchResult{TotalHits: 1, Hits: []opengrok.Hit{{Project: "platform", FilePath: "a.go", LineNumber: 1, Tag: "member"}}},
+		definitions:  map[string][]opengrok.Definition{"platform:a.go": {{Symbol: "Other", Type: "member", Line: 1, Text: text}}},
+	}
+	cfg := testConfig()
+	cfg.Capabilities = allCapabilities()
+	out, err := NewService(cfg, backend).SearchCode(context.Background(), SearchCodeInput{Query: "Needle"})
+	if err != nil || len(out.Results) != 1 || out.Results[0].Snippet == nil || !strings.Contains(*out.Results[0].Snippet, "Needle") || !hasWarning(out.WarningFields, warnLinesShortened) {
+		t.Errorf("results = %+v, warnings = %+v, err = %v", out.Results, out.Warnings, err)
 	}
 }
 

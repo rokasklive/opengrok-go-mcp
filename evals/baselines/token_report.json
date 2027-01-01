@@ -13,12 +13,12 @@
     "symbol-investigation-granular",
     "text-search-and-read"
   ],
-  "compact_list_tools_ceiling_bytes": 21500,
+  "compact_list_tools_ceiling_bytes": 24500,
   "compact_schema_ceiling_bytes": {
-    "opengrok_projects": 2500,
-    "opengrok_read": 5200,
-    "opengrok_search": 6700,
-    "opengrok_symbols": 7200
+    "opengrok_projects": 2700,
+    "opengrok_read": 5700,
+    "opengrok_search": 7600,
+    "opengrok_symbols": 8800
   },
   "runs": [
     {

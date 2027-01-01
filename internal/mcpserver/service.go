@@ -3,6 +3,7 @@
 package mcpserver
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"sync"
@@ -76,20 +77,21 @@ type Service struct {
 	// missing-file error no longer blames the web address.
 	fileRead atomic.Bool
 
-	indexTimeMu      sync.Mutex
-	indexTimeValue   string
-	indexTimeChecked time.Time
+	indexUpdated checkedTime
 
 	newestCommitMu sync.Mutex
 	newestCommits  map[string]*checkedTime // by project
+	historySlots   chan struct{}           // limits the lookups for newestCommits that run at once
 }
 
-// checkedTime is the answer to a lookup, or "" if it failed, and when it was made.
+// checkedTime is the last answer to a lookup, or "" if there is none, and when the last
+// lookup was made.
 type checkedTime struct {
-	mu        sync.Mutex // held during the lookup
-	value     string
-	noHistory bool // OpenGrok answered that the project has none
-	checked   time.Time
+	mu         sync.Mutex // held during a lookup that callers wait for
+	value      string
+	noHistory  bool // OpenGrok answered that the project has none
+	checked    time.Time
+	refreshing bool
 }
 
 // readFile reads a file, and remembers that this server answered a read. A
@@ -125,11 +127,16 @@ func IsCode(err error, code string) bool {
 }
 
 func NewService(cfg config.Config, backend Backend) *Service {
-	return &Service{
+	defaults := config.Default()
+	cfg.MaxLineLength = cmp.Or(cfg.MaxLineLength, defaults.MaxLineLength)
+	cfg.MaxReplyBytes = cmp.Or(cfg.MaxReplyBytes, defaults.MaxReplyBytes)
+	s := &Service{
 		cfg:         cfg,
 		backend:     backend,
 		links:       links.NewBuilder(cfg.OpenGrokWebBaseURL, cfg.EnableRawLinks).WithResourceRoot(cfg.Saved.ResourceRoot),
 		memoryBank:  NewMemoryBank(),
 		cursorScope: cfg.CursorScope(),
 	}
+	s.historySlots = make(chan struct{}, s.contextFetchConcurrency())
+	return s
 }

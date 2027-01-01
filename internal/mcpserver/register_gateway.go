@@ -111,7 +111,7 @@ func buildGatewayRegistry(service *Service, cfg config.Config) map[string]gatewa
 		registry["file.read"] = gatewayOperation{
 			Manifest: GatewayOperation{
 				Name:        "file.read",
-				Description: "Read a file from OpenGrok, or its lines from start_line to end_line, up to 500 per call; if truncated is true, pass next_cursor as cursor. Each line of content starts with its number and |, as in 12|text; line_numbers=false leaves that out.",
+				Description: "Read a file from OpenGrok, or its lines from start_line to end_line, up to 500 per call; if there is a next_cursor, pass it as cursor to read on. Each line of content starts with its number and |, as in 12|text; line_numbers=false leaves that out.",
 			},
 			Call: gatewayCall(service.GetFileContext),
 		}

@@ -15,8 +15,8 @@ import (
 	"github.com/rokasklive/opengrok-go-mcp/internal/opengrok"
 )
 
-// maxLocatedSnippetBytes caps the source line returned as a located hit's
-// snippet, so one minified file cannot flood the page.
+// maxLocatedSnippetBytes caps texts from the definitions of a file, such as the
+// source line of one.
 const maxLocatedSnippetBytes = 500
 
 // maxNamedFiles caps the file names listed in a FIRST_MATCH_ONLY warning.
@@ -128,12 +128,12 @@ func (s *Service) locatePhraseHits(
 		}
 		// A file that was skipped or could not be read has empty content here,
 		// which no phrase matches.
-		line, text, more := locatePhrase(fetched[keyOf(*hit)].content, pattern)
+		line, text, start, end, more := locatePhrase(fetched[keyOf(*hit)].content, pattern)
 		if line == 0 {
 			unknown++
 			continue
 		}
-		hit.LineNumber, hit.Snippet = line, &text
+		hit.LineNumber, hit.Snippet, hit.MatchStart, hit.MatchEnd = line, &text, start, end
 		if more {
 			withMore = append(withMore, hit.FilePath)
 		}
@@ -276,23 +276,21 @@ func phrasePattern(query string) *regexp.Regexp {
 }
 
 // locatePhrase returns the 1-based line where pattern first matches, that
-// line's text, and whether it matches again further on. The line is 0 when
-// there is no match.
-func locatePhrase(content string, pattern *regexp.Regexp) (line int, text string, more bool) {
+// line's text, where the match starts and ends in it, and whether pattern matches again
+// further on. The line is 0 when there is no match.
+func locatePhrase(content string, pattern *regexp.Regexp) (line int, text string, start, end int, more bool) {
 	if pattern == nil {
-		return 0, "", false
+		return 0, "", 0, 0, false
 	}
 	matches := pattern.FindAllStringIndex(content, 2)
 	if len(matches) == 0 {
-		return 0, "", false
+		return 0, "", 0, 0, false
 	}
 
-	start := matches[0][0]
-	lineStart := strings.LastIndexByte(content[:start], '\n') + 1
+	offset := matches[0][0]
+	lineStart := strings.LastIndexByte(content[:offset], '\n') + 1
 	text, _, _ = strings.Cut(content[lineStart:], "\n")
-	if len(text) > maxLocatedSnippetBytes {
-		text = text[start-lineStart:]
-		text = strings.ToValidUTF8(text[:min(len(text), maxLocatedSnippetBytes)], "")
-	}
-	return strings.Count(content[:start], "\n") + 1, strings.TrimSuffix(text, "\r"), len(matches) > 1
+	text = strings.TrimSuffix(text, "\r")
+	start, end = min(offset-lineStart, len(text)), min(matches[0][1]-lineStart, len(text))
+	return strings.Count(content[:offset], "\n") + 1, text, start, end, len(matches) > 1
 }

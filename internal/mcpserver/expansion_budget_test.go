@@ -47,15 +47,15 @@ func TestExpansionBudgetWarningOnlyForLargeAutomaticContext(t *testing.T) {
 		lineBytes int
 		want      bool
 	}{
-		"automatic and large": {nil, 6000, true},
-		"automatic and small": {nil, 100, false},
-		"requested and large": {&yes, 6000, false},
+		"automatic and large": {nil, 600, true},
+		"automatic and small": {nil, 10, false},
+		"requested and large": {&yes, 600, false},
 	} {
 		cfg := testConfig()
 		cfg.AgentProfile = config.AgentProfileRich
 		cfg.AutoExpandContext = true
 		out, err := NewService(cfg, &fakeBackend{
-			fileContent:  "word " + strings.Repeat("x", tt.lineBytes),
+			fileContent:  strings.Repeat("word "+strings.Repeat("x", tt.lineBytes)+"\n", 20),
 			searchResult: opengrok.SearchResult{TotalHits: 1, Hits: []opengrok.Hit{{Project: "platform", FilePath: "a.go", LineNumber: 1, Snippet: strPtr("word")}}},
 		}).SearchCode(context.Background(), SearchCodeInput{Query: "word", ExpandContext: tt.requested})
 		if err != nil || len(out.Results) != 1 || out.Results[0].Context == nil {
