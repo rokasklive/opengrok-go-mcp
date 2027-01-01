@@ -4,73 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{if .Done}}Logged in{{else}}Log in to OpenGrok{{end}}</title>
-<style>
-:root { color-scheme: light; --ink: #0b1520; --paper: #fbfaf1; --accent: #155e63; }
-* { box-sizing: border-box; }
-body { margin: 0; min-height: 100vh; min-height: 100svh; display: flex; align-items: center; font: 1rem/1.5 system-ui, sans-serif; color: var(--ink); background: #17324d; }
-
-/* A paper sea on planes, one behind another. x, y and w place a sheet as seen
-   at rest, and z is only its depth, so it changes nothing until the camera
-   moves. All in --u, with the origin at the middle of the sun. The script plays
-   the rows of water; without it they lie still. */
-#scene { --u: max(1vw, 1.55vh); --middle: 66%; position: fixed; inset: 0; overflow: hidden; perspective: calc(100 * var(--u)); perspective-origin: var(--middle) 34%;
-  background: linear-gradient(#17324d 80%, #071019 80%); /* below the sheets on tall screens */ }
-#world { position: absolute; left: var(--middle); top: 34%; width: 0; height: 0; transform-style: preserve-3d; }
-#world > :not([hidden]) { position: absolute; max-width: none; left: calc(var(--x) * var(--u)); top: calc(var(--y) * var(--u)); width: calc(var(--w) * var(--u));
-  transform-origin: calc(var(--x) * -1 * var(--u)) calc(var(--y) * -1 * var(--u)); transform: translateZ(calc(var(--z) * var(--u))) scale(calc(1 - var(--z) / 100)); }
-
-main { position: relative; width: 25rem; margin: 2rem 0 2rem clamp(1.5rem, 6vw, 8rem); padding: 1.75rem; background: var(--paper); border-radius: 6px; box-shadow: 0 0 0 2px var(--ink), 0 0 0 9px var(--paper), 1px 2px 4px 9px rgb(5 8 12 / .12), 4px 8px 16px 9px rgb(5 8 12 / .1), 10px 22px 48px 9px rgb(5 8 12 / .1); }
-h1 { margin: 0 0 1rem; font-size: 1.75rem; line-height: 1.15; font-weight: 900; color: var(--accent); }
-h1 svg { display: block; width: 100%; height: auto; }
-p { margin: .75rem 0; }
-.address { overflow-wrap: anywhere; font-weight: 600; }
-.warning, .error { padding: .6rem .75rem; border: 2px solid; border-radius: 4px; }
-.warning { color: #5c3a00; background: #fbe3ab; }
-.error { color: #8c1330; background: #fbe3df; }
-label { display: block; margin-top: 1rem; font-weight: 600; }
-input:not([type=checkbox]) { display: block; width: 100%; margin-top: .25rem; padding: .6rem .7rem; font: inherit; font-weight: 400; color: inherit; background: #fff; border: 2px solid var(--ink); border-radius: 4px; }
-.check { display: flex; gap: .6rem; font-weight: 400; }
-input[type=checkbox] { flex: none; width: 1.15rem; height: 1.15rem; margin: .2rem 0 0; accent-color: var(--accent); }
-details { margin-top: 1rem; }
-summary { cursor: pointer; color: var(--accent); font-weight: 600; }
-button { width: 100%; margin-top: 1.5rem; padding: .75rem; font: inherit; font-weight: 700; color: #fff; background: var(--accent); border: 2px solid var(--ink); border-radius: 4px; cursor: pointer; }
-button:hover { background: #0f4a4e; }
-button:active { background: #0a3538; }
-:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
-@media (max-width: 50rem) {
-  #scene { --u: max(1.9vw, 1.05vh); --middle: 50%; perspective-origin: 50% 21%; }
-  #world { top: 21%; }
-  body { align-items: flex-end; }
-  main { flex: 1; width: auto; margin: 40vh 1.25rem 1.25rem; margin-top: 40svh; padding: 1.25rem; }
-}
-</style>
+{{template "style"}}
 </head>
 <body>
-<div id="scene" aria-hidden="true"><div id="world">
-<img src="{{.Picture "sun"}}" id="sun" alt="" style="--x:-19.3;--y:-19.6;--w:38.8;--z:-160">
-<img src="{{.Picture "far1"}}" id="far1" alt="" style="--x:-78;--y:7;--w:136;--z:-115">
-<img src="{{.Picture "far2"}}" id="far2" alt="" style="--x:-78;--y:11;--w:136;--z:-80">
-<img src="{{.Picture "near1"}}" id="near1" alt="" style="--x:-78;--y:17;--w:136;--z:-48">
-<img src="{{.Picture "near2"}}" id="near2" alt="" style="--x:-78;--y:25;--w:136;--z:-16">
-<img src="{{.Picture "near3"}}" id="near3" alt="" style="--x:-78;--y:33;--w:136;--z:16">
-<img src="{{.Picture "far3"}}" id="far3" alt="" hidden>
-<img src="{{.Picture "break1"}}" id="break1" alt="" hidden>
-<img src="{{.Picture "break2"}}" id="break2" alt="" hidden>
-<img src="{{.Picture "break3"}}" id="break3" alt="" hidden>
-<img src="{{.Picture "break4"}}" id="break4" alt="" hidden>
-<img src="{{.Picture "break5"}}" id="break5" alt="" hidden>
-<img src="{{.Picture "break6"}}" id="break6" alt="" hidden>
-<img src="{{.Picture "twin1"}}" id="twin1" alt="" hidden>
-<img src="{{.Picture "twin2"}}" id="twin2" alt="" hidden>
-<img src="{{.Picture "twin3"}}" id="twin3" alt="" hidden>
-<img src="{{.Picture "twin4"}}" id="twin4" alt="" hidden>
-<img src="{{.Picture "twin5"}}" id="twin5" alt="" hidden>
-<img src="{{.Picture "twin6"}}" id="twin6" alt="" hidden>
-<img src="{{.Picture "splash1"}}" id="splash1" alt="" hidden>
-<img src="{{.Picture "splash2"}}" id="splash2" alt="" hidden>
-<img src="{{.Picture "splash3"}}" id="splash3" alt="" hidden>
-<img src="{{.Picture "splash4"}}" id="splash4" alt="" hidden>
-</div></div>
+{{template "scene" .Scene}}
 <main>
 {{if .Done}}
 <h1>Logged in</h1>
@@ -81,15 +18,10 @@ button:active { background: #0a3538; }
 <h1><svg viewBox="0 0 368 80" role="img" aria-label="Log in to OpenGrok" fill="currentColor"><path d="M0 0h26v55h32v25H0zM100 0a40 40 0 1 1 0 80a40 40 0 1 1 0-80zm0 29a11 11 0 1 0 0 22a11 11 0 1 0 0-22zM188 0a40 40 0 0 1 33 17L202 33a15 15 0 1 0 0 15h-16V32h42v8a40 40 0 1 1-40-40zM264 0h26v80h-26zM298 0h24l22 36V0h24v80h-24l-22-36v36h-24z"/></svg></h1>
 <p>The OpenGrok MCP server (opengrok-go-mcp) needs your login for <span class="address">{{.OpenGrok}}</span>. The AI does not see it.</p>
 {{range .Warnings}}<p class="warning">{{.}}</p>{{end}}
-{{with .Error}}<p class="error" role="alert">{{.}}</p>{{end}}
+{{with .Error}}<p class="error" role="alert" id="problem">{{.}}</p>{{end}}
 {{if .Form}}
 <form method="post">
-<label>User name <input name="username" autocomplete="username" autocapitalize="none" spellcheck="false" value="{{.User}}"{{if not (or .Warnings .Error)}} autofocus{{end}}></label>
-<label>Password <input name="password" type="password" autocomplete="current-password"></label>
-<details>
-<summary>Use an API token instead</summary>
-<label>Token <input name="token" type="password" autocomplete="off"></label>
-</details>
+{{template "login" .}}
 {{if .Ask}}<label class="check"><input name="remember" type="checkbox" value="yes"{{if .Ticked}} checked{{end}}> <span>Remember in the credential store of the computer that runs the MCP server</span></label>
 {{else if .Never}}<p>This login works until the MCP server stops. It cannot be remembered, because the computer that runs the server has no usable credential store.</p>
 {{else}}<p>The login will be saved in the credential store of this computer.</p>{{end}}
@@ -101,6 +33,6 @@ button:active { background: #0a3538; }
 <p>If you have just logged in, you are done and can close this page. Otherwise ask for a new link in your chat.</p>
 {{end}}
 </main>
-{{.Script}}
+{{.Scene.Script}}
 </body>
 </html>

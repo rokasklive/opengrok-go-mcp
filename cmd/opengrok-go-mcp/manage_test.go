@@ -1,0 +1,374 @@
+// SPDX-License-Identifier: Apache-2.0
+
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/base64"
+	"errors"
+	"html"
+	"io"
+	"net/http"
+	"net/url"
+	"regexp"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+	"github.com/rokasklive/opengrok-go-mcp/internal/config"
+	"github.com/rokasklive/opengrok-go-mcp/internal/login"
+	"github.com/zalando/go-keyring"
+)
+
+func openTestManager(t *testing.T, first bool) *manager {
+	t.Helper()
+	m, err := openManager(first, time.Minute, io.Discard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(m.site.Close)
+	return m
+}
+
+// visit returns the text of a page without the pictures, and fails if it has a
+// login of these tests.
+func visit(t *testing.T, resp *http.Response, err error) (int, string) {
+	t.Helper()
+	if err != nil {
+		return 0, "" // the site is closed
+	}
+	defer resp.Body.Close()
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, secret := range []string{"for-work", "for-oss", "s3cret", base64.StdEncoding.EncodeToString([]byte("jane:s3cret"))} {
+		if strings.Contains(string(body), secret) {
+			t.Fatalf("the page has the login %q", secret)
+		}
+	}
+	text := string(body)
+	if i := strings.Index(text, "<main>"); i >= 0 {
+		text = text[i:strings.Index(text, "</main>")]
+	}
+	return resp.StatusCode, html.UnescapeString(text)
+}
+
+func (m *manager) get(t *testing.T, page string) (int, string) {
+	t.Helper()
+	resp, err := http.Get(m.site.URL + page)
+	return visit(t, resp, err)
+}
+
+func (m *manager) send(t *testing.T, action string, form url.Values) (int, string) {
+	t.Helper()
+	resp, err := http.PostForm(m.site.URL+action, form)
+	return visit(t, resp, err)
+}
+
+func formFor(server config.SavedServer, fields ...string) url.Values {
+	form := url.Values{"id": {server.ID}, "seen": {fingerprint(server)}, "name": {server.Name}, "address": {server.Address}, "project": {server.DefaultProject}}
+	for i := 0; i < len(fields); i += 2 {
+		form.Set(fields[i], fields[i+1])
+	}
+	return form
+}
+
+func has(t *testing.T, text string, parts ...string) {
+	t.Helper()
+	for _, part := range parts {
+		if !strings.Contains(text, part) {
+			t.Fatalf("no %q in %s", part, text)
+		}
+	}
+}
+
+func TestManageServersOnThePage(t *testing.T) {
+	setupHome(t)
+	keyring.MockInit()
+	grok := newRecordingOpenGrok(t, "work")
+	basic := "Basic " + base64.StdEncoding.EncodeToString([]byte("jane:s3cret"))
+	grok.require(basic)
+	m := openTestManager(t, false)
+	_, page := m.get(t, "")
+	has(t, page, "No server is saved yet")
+
+	// It is saved only once it works.
+	add := url.Values{"name": {"Work"}, "address": {grok.URL + "/source/"}}
+	status, page := m.send(t, "save", add)
+	if has(t, page, "OpenGrok needs a login", "Log in to work", `name="password"`); status != http.StatusUnprocessableEntity || len(servers(t)) != 0 {
+		t.Fatalf("status %d, servers %v", status, servers(t))
+	}
+	add.Set("username", "jane")
+	add.Set("password", "wrong")
+	_, page = m.send(t, "save", add)
+	if has(t, page, "did not accept", `value="jane"`); len(servers(t)) != 0 {
+		t.Fatal("saved with a wrong login")
+	}
+	add.Set("password", "s3cret")
+	add.Set("project", "nope")
+	if _, page = m.send(t, "save", add); len(servers(t)) != 0 {
+		t.Fatal("saved with an unknown project")
+	}
+	has(t, page, `no project "nope"`)
+	add.Set("project", "platform")
+	_, page = m.send(t, "save", add)
+	has(t, page, "work is saved.", "Login: user name and password", "Default project: platform", "Works")
+	work := servers(t)[0]
+	if work.Name != "work" || work.Address != grok.URL+"/source" || work.Login == "" {
+		t.Fatalf("saved %+v", work)
+	}
+
+	// A new name needs no request, and keeps the login.
+	grok.Close()
+	_, page = m.send(t, "save", formFor(work, "name", "office"))
+	has(t, page, "office is saved.", "Works")
+	if got := servers(t)[0]; len(servers(t)) != 1 || got.ID != work.ID || got.Login != work.Login || got.Name != "office" {
+		t.Fatalf("after the new name: %+v", servers(t))
+	}
+	_, page = m.send(t, "test", formFor(servers(t)[0]))
+	has(t, page, "Not working")
+
+	_, page = m.get(t, "remove?id="+work.ID)
+	has(t, page, "Remove office?")
+	_, page = m.send(t, "remove", formFor(servers(t)[0]))
+	if has(t, page, "office is removed."); len(servers(t)) != 0 {
+		t.Fatal("still there")
+	}
+	api, web := work.Addresses()
+	if header, _ := login.NewNamedStore(work.Login, api, web, false).Load(); header != "" {
+		t.Error("the login is still saved")
+	}
+	_, page = m.send(t, "close", nil)
+	has(t, page, "Closed")
+	<-m.site.Done
+}
+
+func TestManagedLogins(t *testing.T) {
+	work, oss := workAndOSS(t)
+	m := openTestManager(t, false)
+	entry := func(i int) config.SavedServer { return servers(t)[i] }
+	_, page := m.send(t, "login", formFor(entry(0), "token", "for-work"))
+	has(t, page, "Logged in to work.", "Login: API token", "Login: none")
+	if oss.logins() != "" || entry(1).Login != "" {
+		t.Fatal("the other server got the login")
+	}
+
+	// A rejected login is sent once, not with each test.
+	work.require("Bearer another")
+	work.forgetLogins()
+	_, page = m.send(t, "test", formFor(entry(0)))
+	has(t, page, "rejected the saved login")
+	work.forgetLogins()
+	_, page = m.send(t, "test", formFor(entry(0)))
+	_, page2 := m.send(t, "save", formFor(entry(0), "project", "platform"))
+	if has(t, page, "rejected the saved login"); work.logins() != "" {
+		t.Error("a rejected login was sent again")
+	}
+	has(t, page2, `name="password"`)
+
+	// The login of an old address does not go to a new one.
+	oss.require("")
+	_, page = m.send(t, "save", formFor(entry(0), "address", oss.URL+"/source"))
+	if has(t, page, "Its login was for the old address"); oss.logins() != "" || entry(0).Login != "" {
+		t.Errorf("sent %q, saved %+v", oss.logins(), entry(0))
+	}
+
+	// If a login cannot be deleted, the page says so and can try again.
+	oss.require("Bearer for-oss")
+	_, page = m.send(t, "login", formFor(entry(1), "token", "for-oss"))
+	has(t, page, "Logged in to oss.")
+	keyring.MockInitWithError(errors.New("locked"))
+	_, page = m.send(t, "logout", formFor(entry(1)))
+	if has(t, page, "still in the credential store", "Try to delete again"); entry(1).Login != "" {
+		t.Error("still used")
+	}
+	keyring.MockInit()
+	_, page = m.send(t, "retry", nil)
+	has(t, page, "The unused logins are deleted.")
+}
+
+// Forms of a page that is older than the settings change and send nothing.
+func TestStaleFormsDoNothing(t *testing.T) {
+	work, _ := workAndOSS(t)
+	old := servers(t)[0]
+	editServers(t, func(servers []config.SavedServer) []config.SavedServer {
+		servers[0].DefaultProject = "tools"
+		return servers
+	})
+	m := openTestManager(t, false)
+	before := servers(t)
+	for _, action := range []string{"save", "test", "login", "logout", "remove"} {
+		status, page := m.send(t, action, formFor(old, "token", "for-work", "name", "new"))
+		if has(t, page, "changed elsewhere"); status != http.StatusConflict {
+			t.Errorf("%s: status %d", action, status)
+		}
+		gone := old
+		gone.ID = "GONE"
+		_, page = m.send(t, action, formFor(gone, "token", "for-work"))
+		has(t, page, "removed in the meantime")
+	}
+	if after := servers(t); after[0] != before[0] || len(after) != 2 || work.asked != 0 {
+		t.Errorf("after %+v, requests %d", after, work.asked)
+	}
+}
+
+func TestPageRefusesOthers(t *testing.T) {
+	workAndOSS(t)
+	m := openTestManager(t, false)
+	try := func(method, link string, change func(*http.Request)) int {
+		req, _ := http.NewRequest(method, link, strings.NewReader(formFor(servers(t)[0]).Encode()))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		change(req)
+		status, page := visitRequest(t, req)
+		if strings.Contains(page, servers(t)[0].Address) {
+			t.Error("the answer shows the servers")
+		}
+		return status
+	}
+	nothing := func(*http.Request) {}
+	base := m.site.URL[:strings.Index(m.site.URL, "/servers/")]
+	for name, status := range map[string]int{
+		"other website":  try("POST", m.site.URL+"remove", func(r *http.Request) { r.Header.Set("Origin", "https://evil.example.com") }),
+		"other port":     try("POST", m.site.URL+"remove", func(r *http.Request) { r.Header.Set("Sec-Fetch-Site", "same-site") }),
+		"other host":     try("GET", m.site.URL, func(r *http.Request) { r.Host = "evil.example.com" }),
+		"wrong code":     try("POST", base+"/servers/WRONG/remove", nothing),
+		"no code":        try("GET", base+"/servers/", nothing),
+		"login site":     try("GET", base+"/login/", nothing),
+		"another method": try("PUT", m.site.URL, nothing),
+	} {
+		if status < 400 {
+			t.Errorf("%s: status %d", name, status)
+		}
+	}
+	if len(servers(t)) != 2 {
+		t.Error("a server was removed")
+	}
+
+	// After several wrong logins the page is closed.
+	for range maxFailedLogins - 1 {
+		m.send(t, "login", formFor(servers(t)[0], "token", "wrong"))
+	}
+	_, page := m.send(t, "login", formFor(servers(t)[0], "token", "wrong"))
+	has(t, page, "too many have failed")
+	<-m.site.Done
+}
+
+func visitRequest(t *testing.T, req *http.Request) (int, string) {
+	t.Helper()
+	resp, err := http.DefaultClient.Do(req)
+	return visit(t, resp, err)
+}
+
+func TestPageClosesWithoutUse(t *testing.T) {
+	setupHome(t)
+	m, err := openManager(false, 20*time.Millisecond, io.Discard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-m.site.Done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("still open")
+	}
+}
+
+func TestServersCommand(t *testing.T) {
+	setupHome(t)
+	useBrowser(t, func(link string) {
+		resp, err := http.PostForm(link+"close", nil)
+		visit(t, resp, err)
+	})
+	var out bytes.Buffer
+	if err := runServers(nil, &out); err != nil {
+		t.Fatal(err)
+	}
+	has(t, out.String(), "http://127.0.0.1:", "/servers/")
+	if err := runServers([]string{"work"}, &out); err == nil {
+		t.Error("an argument was ignored")
+	}
+}
+
+// The link in a tool result adds the first server, and can do nothing else.
+func TestFirstServerFromAToolCall(t *testing.T) {
+	setupHome(t)
+	keyring.MockInit()
+	grok := newRecordingOpenGrok(t, "work")
+	grok.require("Bearer for-work")
+	session := savedSession(t, nil)
+	code, raw := searchOn(t, session, nil)
+	link := regexp.MustCompile(`http://127\.0\.0\.1:\d+/servers/\w+/`).FindString(raw)
+	if code != "CONFIG_INVALID" || link == "" {
+		t.Fatalf("no link in %s", raw)
+	}
+	has(t, raw, "add_server_url", "opengrok-go-mcp setup", "OPENGROK_MCP_BASE_URL")
+	if _, again := searchOn(t, session, nil); !strings.Contains(again, link) {
+		t.Error("the second call has another link")
+	}
+	form := url.Values{"name": {"work"}, "address": {grok.URL + "/source"}, "token": {"for-work"}}
+	for _, action := range []string{"login", "remove", "logout", "test", "retry", "close"} {
+		if resp, err := http.PostForm(link+action, form); err != nil || resp.StatusCode != http.StatusForbidden {
+			t.Errorf("%s: %v", action, err)
+		}
+	}
+	resp, err := http.PostForm(link+"save", form)
+	status, page := visit(t, resp, err)
+	if has(t, page, "Server added", "work is saved."); status != http.StatusOK {
+		t.Errorf("status %d", status)
+	}
+	if code, raw := searchOn(t, session, nil); code != "" || !strings.Contains(raw, "only work") {
+		t.Errorf("after the server was added: %s", raw)
+	}
+}
+
+func TestFirstServerLinkStopsWhenOneIsSaved(t *testing.T) {
+	setupHome(t)
+	keyring.MockInit()
+	m := openTestManager(t, true)
+	grok := newRecordingOpenGrok(t, "oss")
+	saved := saveServer(t, config.SavedServer{Name: "work", Address: grok.URL + "/source"})
+	status, page := m.send(t, "save", url.Values{"name": {"oss"}, "address": {grok.URL + "/source"}})
+	if has(t, page, "does not work any more"); status != http.StatusNotFound || len(servers(t)) != 1 || strings.Contains(page, saved.Address) {
+		t.Errorf("status %d, %s", status, page)
+	}
+	<-m.site.Done
+	if _, _, err := config.PutFirstServer(config.SavedServer{Name: "oss", Address: grok.URL + "/source"}); !errors.Is(err, config.ErrChanged) {
+		t.Errorf("under the lock: %v", err)
+	}
+}
+
+func TestHTTPModeOffersNoPageForTheFirstServer(t *testing.T) {
+	setupHome(t)
+	session := savedSession(t, func(cfg *config.Config) { cfg.Transport = config.TransportHTTP })
+	if code, raw := searchOn(t, session, nil); code != "CONFIG_INVALID" || strings.Contains(raw, "/servers/") {
+		t.Errorf("%s", raw)
+	}
+}
+
+func TestClientShowsTheLinkForTheFirstServer(t *testing.T) {
+	for _, action := range []string{"accept", "decline"} {
+		t.Run(action, func(t *testing.T) {
+			setupHome(t)
+			keyring.MockInit()
+			grok := newRecordingOpenGrok(t, "work")
+			server, _, _ := savedServer(t, nil)
+			session := connectTo(t, server, &mcp.ClientOptions{
+				Capabilities: &mcp.ClientCapabilities{Elicitation: &mcp.ElicitationCapabilities{URL: &mcp.URLElicitationCapabilities{}}},
+				ElicitationHandler: func(_ context.Context, req *mcp.ElicitRequest) (*mcp.ElicitResult, error) {
+					if action == "accept" {
+						resp, err := http.PostForm(req.Params.URL+"save", url.Values{"name": {"work"}, "address": {grok.URL + "/source"}})
+						visit(t, resp, err)
+					}
+					return &mcp.ElicitResult{Action: action}, nil
+				},
+			})
+			code, raw := searchOn(t, session, nil)
+			if action == "accept" && (code != "" || !strings.Contains(raw, "only work")) ||
+				action == "decline" && (code != "CONFIG_INVALID" || !strings.Contains(raw, "declined") || strings.Contains(raw, "/servers/")) {
+				t.Errorf("%s", raw)
+			}
+		})
+	}
+}

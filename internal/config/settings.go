@@ -3,6 +3,7 @@
 package config
 
 import (
+	"cmp"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
@@ -241,10 +242,26 @@ func replaceFile(path string, data []byte) error {
 // name it replaces the only one. It keeps the logins if the address is the same
 // and server has no other. dropped has the names of logins that are not used any more.
 // If expected is not nil, the server must still be like that, and an empty one
-// means that there is none.
+// means that there is none. Then server can also give it a new name.
 func PutServer(server SavedServer, expected *SavedServer) (saved SavedServer, dropped []string, path string, err error) {
+	return putServer(server, expected, false)
+}
+
+// PutFirstServer adds a server only if none is saved.
+func PutFirstServer(server SavedServer) (saved SavedServer, path string, err error) {
+	saved, _, path, err = putServer(server, &SavedServer{}, true)
+	return saved, path, err
+}
+
+func putServer(server SavedServer, expected *SavedServer, first bool) (saved SavedServer, dropped []string, path string, err error) {
 	path, err = UpdateServers(func(servers []SavedServer) ([]SavedServer, error) {
+		if first && len(servers) > 0 {
+			return nil, ErrChanged
+		}
 		i, err := FindServer(servers, server.Name)
+		if expected != nil && expected.ID != "" {
+			i, err = slices.IndexFunc(servers, func(s SavedServer) bool { return s.ID == expected.ID }), nil
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -269,7 +286,7 @@ func PutServer(server SavedServer, expected *SavedServer) (saved SavedServer, dr
 			return append(servers, saved), nil
 		}
 		old := servers[i]
-		server.ID, server.Name = old.ID, old.Name
+		server.ID, server.Name = old.ID, cmp.Or(server.Name, old.Name)
 		if server.SameAddress(old) {
 			server.HTTPLogin = old.HTTPLogin
 			if server.Login == "" {
@@ -285,6 +302,18 @@ func PutServer(server SavedServer, expected *SavedServer) (saved SavedServer, dr
 		return servers, nil
 	})
 	return saved, dropped, path, err
+}
+
+// RemoveServer removes a server that is still like expected.
+func RemoveServer(expected SavedServer) error {
+	_, err := UpdateServers(func(servers []SavedServer) ([]SavedServer, error) {
+		i := slices.Index(servers, expected)
+		if i < 0 {
+			return nil, ErrChanged
+		}
+		return slices.Delete(servers, i, i+1), nil
+	})
+	return err
 }
 
 // ErrChanged means that a server was edited, removed or got another login.

@@ -280,9 +280,9 @@ func TestReadForm(t *testing.T) {
 	}
 	for name, test := range tests {
 		t.Run(name, func(t *testing.T) {
-			got, err := readForm(&http.Request{Method: http.MethodPost, PostForm: test.form, Form: test.form})
+			got, err := ReadForm(&http.Request{Method: http.MethodPost, PostForm: test.form, Form: test.form})
 			if got != test.want || (err == nil) != (test.fail == "") || err != nil && !strings.Contains(err.Error(), test.fail) {
-				t.Errorf("readForm() = %q, %v; want %q, %q", got, err, test.want, test.fail)
+				t.Errorf("ReadForm() = %q, %v; want %q, %q", got, err, test.want, test.fail)
 			}
 		})
 	}
@@ -327,5 +327,16 @@ func TestUnusableStoreIsAskedOnce(t *testing.T) {
 	keyring.MockInit() // another attempt would succeed now
 	if _, err := store.Load(); err == nil {
 		t.Error("the store was asked again")
+	}
+}
+
+// Only the fields that the user sees count.
+func TestReadFormUsesTheChosenKind(t *testing.T) {
+	for method, want := range map[string]string{"password": "Basic amFuZTpwYXNz", "token": "Bearer abc"} {
+		r := httptest.NewRequest("POST", "/", strings.NewReader("username=jane&password=pass&token=abc&method="+method))
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		if got, err := ReadForm(r); err != nil || got != want {
+			t.Errorf("%s: %q, %v", method, got, err)
+		}
 	}
 }

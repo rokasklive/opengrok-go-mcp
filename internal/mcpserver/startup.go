@@ -310,10 +310,24 @@ func (g *startupGate) explain(ctx context.Context, req *mcp.CallToolRequest, pro
 	if offer == nil || offer.URL == "" {
 		return structuredToolErrorBodyResult(body)
 	}
+	return g.ask(ctx, req, body, offer, loginRequestID, func() (mcp.Result, error, *ToolErrorBody) {
+		result, err, problem := run()
+		if problem == nil {
+			return result, err, nil
+		}
+		body, _ := g.problemBody(problem)
+		return nil, nil, &body
+	})
+}
+
+// ask has the client show the link of offer, if it can, and runs the call once
+// the user is done. Otherwise it returns body.
+func (g *startupGate) ask(ctx context.Context, req *mcp.CallToolRequest, body ToolErrorBody, offer *LoginOffer, id string,
+	run func() (mcp.Result, error, *ToolErrorBody)) (mcp.Result, error) {
 	// One limit for the answer of the client and the login after it.
 	waiting, cancel := context.WithTimeout(ctx, g.login.Wait())
 	defer cancel()
-	ask, action := g.askUser(waiting, req, offer)
+	ask, action := g.askUser(waiting, req, offer, id)
 	if ask != nil {
 		return ask, nil
 	}
@@ -330,23 +344,27 @@ func (g *startupGate) explain(ctx context.Context, req *mcp.CallToolRequest, pro
 			if problem == nil {
 				return result, err
 			}
-			body, _ = g.problemBody(problem)
+			body = *problem
 		}
 	case "decline":
-		body.Suggestion = "The user declined to log in. Do not call OpenGrok tools again unless the user asks for it."
+		body.Suggestion = "The user declined. Do not call OpenGrok tools again unless the user asks for it."
 		delete(body.Details, "login_url")
+		delete(body.Details, "add_server_url")
 	}
 	return structuredToolErrorBodyResult(body)
 }
 
-const loginRequestID = "opengrok_login"
+const (
+	loginRequestID  = "opengrok_login"
+	serverRequestID = "opengrok_first_server"
+)
 
 // askUser has the client show the link, and returns what the user chose, or ""
 // if the client cannot do that. Clients with protocol 2026-07-28 or later get a
 // result with the request, and call the tool again with the answer.
-func (g *startupGate) askUser(ctx context.Context, req *mcp.CallToolRequest, offer *LoginOffer) (ask *mcp.CallToolResult, action string) {
+func (g *startupGate) askUser(ctx context.Context, req *mcp.CallToolRequest, offer *LoginOffer, id string) (ask *mcp.CallToolResult, action string) {
 	if req.Params != nil {
-		if answer, ok := req.Params.InputResponses[loginRequestID].(*mcp.ElicitResult); ok {
+		if answer, ok := req.Params.InputResponses[id].(*mcp.ElicitResult); ok {
 			return nil, answer.Action
 		}
 	}
@@ -361,7 +379,7 @@ func (g *startupGate) askUser(ctx context.Context, req *mcp.CallToolRequest, off
 	}
 	request := &mcp.ElicitParams{Mode: "url", Message: offer.Request, URL: offer.URL, ElicitationID: rand.Text()}
 	if req.Params != nil && req.Params.GetMeta()[mcp.MetaKeyProtocolVersion] != nil {
-		return &mcp.CallToolResult{InputRequests: mcp.InputRequestMap{loginRequestID: request}}, ""
+		return &mcp.CallToolResult{InputRequests: mcp.InputRequestMap{id: request}}, ""
 	}
 	if !g.asking.TryLock() {
 		return nil, "accept" // another call shows the link, so only wait

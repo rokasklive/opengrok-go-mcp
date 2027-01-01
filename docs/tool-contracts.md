@@ -391,6 +391,9 @@ Concrete error conditions that must fail with a clear message:
   first: an input request with the ID `opengrok_login` for protocol 2026-07-28, and `elicitation/create` for older ones, which works only over stdio. The
   call waits up to 30 seconds in total for the answer and the login (5 over HTTP) and then runs. If the user declines, the error says so and has no link. Reading a
   resource only returns the text. If HTTP mode has no page, `suggestion` names the command to run and there is no `login_url`.
+- **First server** — while no server is saved, `CONFIG_INVALID` has a link in `suggestion` and `details.add_server_url` to a page where the
+  user can add one, over stdio only. Pass it on, and call the tool again afterwards; no restart. The link cannot show or change saved
+  servers. Clients with `mode: "url"` elicitation get it as for the login page, with the ID `opengrok_first_server`.
 - **File-read failures** — HTTP 404 on raw file fetch maps to `FILE_NOT_FOUND`
   with project/path guidance; other upstream HTTP errors use
   `UPSTREAM_HTTP_ERROR` with `details.http_status`.

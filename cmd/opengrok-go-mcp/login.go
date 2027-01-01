@@ -4,7 +4,6 @@ package main
 
 import (
 	"cmp"
-	"context"
 	"crypto/rand"
 	"errors"
 	"flag"
@@ -16,11 +15,9 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
-	"os/signal"
 	"runtime"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 
 	"github.com/rokasklive/opengrok-go-mcp/internal/config"
@@ -757,22 +754,8 @@ func askForLogin(out io.Writer, cfg config.Config, httpClient *http.Client, shar
 		return fmt.Errorf("the login page could not be opened: %w", err)
 	}
 	fmt.Fprintf(out, "Log in on this page, in a browser on this computer:\n  %s\n", link)
-	opened := make(chan error, 1) // some systems return only when the browser is closed
-	go func() { opened <- openBrowser(link) }()
-
-	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
-	defer stop()
-	for waiting := true; waiting; {
-		select {
-		case <-ctx.Done():
-			return errors.New("stopped; no login was saved")
-		case err := <-opened:
-			if err != nil {
-				fmt.Fprintln(out, "The browser could not be opened. Open the page yourself.")
-			}
-		case <-done:
-			waiting = false
-		}
+	if err := waitForPage(out, link, done); err != nil {
+		return errors.New("stopped; no login was saved")
 	}
 	if !saved {
 		return errors.New("no login was saved: the page was open too long, or too many logins failed. Run the command again")

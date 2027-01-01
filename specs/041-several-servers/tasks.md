@@ -18,11 +18,11 @@ Tests come first in each part. Fake servers record every login they receive.
 
 ## 2. The page
 
-- [ ] T012 `opengrok-go-mcp servers`: list, add, test, edit, rename, log in, log out, remove. No saved login in any response.
-- [ ] T013 Links in tool results: test that they cannot reach any management address and stop working after an edit, removal or first server.
-- [ ] T014 First server from a tool call, without a restart.
+- [x] T012 `opengrok-go-mcp servers`: list, add, test, edit, rename, log in, log out, remove. No saved login in any response.
+- [x] T013 Links in tool results: test that they cannot reach any management address and stop working after an edit, removal or first server.
+- [x] T014 First server from a tool call, without a restart.
 - [ ] T015 Keyboard, screen reader, phone width, reduced motion. Chrome, Safari and Firefox.
-- [ ] T016 Docs.
+- [x] T016 Docs.
 
 ## 3. OAuth
 

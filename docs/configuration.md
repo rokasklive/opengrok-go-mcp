@@ -101,10 +101,26 @@ instructions of your agent if it should choose by itself. With several servers:
 - One call uses one server.
 - Each has its own login, project list, cache and checks. If one cannot be reached, the others still work.
 - At most 10 servers can be saved.
-- To remove one, delete its entry from the file. Run `opengrok-go-mcp login <name> --remove` before that to delete its login too.
+- To change or remove one, use the [page for servers](#page-for-servers).
 
 An MCP server that has had several keeps asking for `server` until it is restarted, also if only one is left.
 A client that does not update its list of tools must be reconnected after the second server is saved.
+
+### Page For Servers
+
+`opengrok-go-mcp servers` opens a page in the browser that lists the saved servers. There you can add, test, rename, edit and
+remove them, and log in and out of each.
+
+- A new or changed server is tested first and saved only if it works. If it needs a login, the page asks for it. A new name alone is saved without a test.
+- The page shows the kind of each login, never the login itself. Removing a server deletes its logins. If the credential store
+  refuses that, the page says so and can try again.
+- If a server was changed elsewhere in the meantime, the page changes and sends nothing, and shows how it is now.
+- It is only reachable from this computer and only with its link, which has a random code. Anyone who has the link can change the servers,
+  so do not pass it on. The page closes with **Done**, with Ctrl+C in the terminal, after 30 minutes without use, or after 5 failed logins in a row.
+- It changes only the login for stdio. For that of HTTP mode, use `opengrok-go-mcp login <name> --http`.
+
+While no server is saved, a tool call over stdio returns a link to add the first one. That link can do nothing else, and stops working once any server is
+saved or after 15 minutes without use. The call works afterwards without a restart.
 
 In a container, use one MCP server for each OpenGrok, with `OPENGROK_MCP_BASE_URL`.
 

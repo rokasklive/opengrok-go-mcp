@@ -336,6 +336,7 @@ change before a stable release.
   [login page](configuration.md#login-page-in-http-mode) shares the login with all who can reach the server. The page is
   only on the computer of the server, unless `OPENGROK_MCP_LOGIN_PAGE_URL` is set.
 
+- **The page for servers has no login with a provider (OAuth).** It takes a user name and password or a token.
 - **One call searches one server.** With [several servers](configuration.md#several-servers), results are not merged, and the
   server cannot say which one has the code: it only knows their names. A client that ignores `tools/list_changed` does not see the
   field `server` until it is reconnected, and its calls return `SERVER_REQUIRED`.

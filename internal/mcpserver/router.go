@@ -37,6 +37,8 @@ type router struct {
 	// several servers. It also has the memory bank of the process.
 	all    *Runtime
 	client *mcp.Server
+	// first offers a page to add a server while none is saved, or is nil.
+	first *startupGate
 
 	mu      sync.Mutex
 	servers []config.SavedServer
@@ -58,12 +60,16 @@ type savedRuntime struct {
 type OpenFunc func(entry config.SavedServer, saved *config.Saved, changed func()) *Runtime
 
 // NewRouter returns a server for the saved servers. cfg has the settings that
-// they share, and open connects to one of them.
-func NewRouter(cfg config.Config, version string, open OpenFunc) *mcp.Server {
+// they share, and open connects to one of them. first offers the page that adds
+// the first server; it is nil if there is no such page.
+func NewRouter(cfg config.Config, version string, open OpenFunc, first Login) *mcp.Server {
 	cfg = withAllTools(cfg)
 	r := &router{
 		cfg: cfg, open: open, all: &Runtime{}, runtimes: map[string]*savedRuntime{},
 		client: mcp.NewServer(&mcp.Implementation{Name: "opengrok-go-mcp", Version: version}, nil),
+	}
+	if first != nil {
+		r.first = &startupGate{login: first}
 	}
 	r.all.serve(newMCPServer(cfg, nil, version))
 	r.notify()
@@ -181,7 +187,7 @@ func (r *router) pick(name string, named bool) (runtime *savedRuntime, several b
 	}
 	if len(r.servers) == 0 {
 		return nil, false, &ToolErrorBody{
-			ErrorCode: CodeConfigInvalid,
+			ErrorCode: codeNoServer,
 			Message:   "No OpenGrok server is configured: OPENGROK_MCP_BASE_URL is not set, and no server is saved.",
 			Suggestion: "Ask the user to save the address of OpenGrok (such as https://opengrok.example.com/source) with the command " +
 				"\"opengrok-go-mcp setup <address>\", which opens a page if a login is needed. Then call the tool again; no restart is needed. " +
@@ -211,7 +217,7 @@ func (r *router) pick(name string, named bool) (runtime *savedRuntime, several b
 			ErrorCode: codeUnknownServer, Details: details,
 			Message: fmt.Sprintf("No OpenGrok server with the name %s is saved. Servers: %s.", strconv.Quote(name), names),
 			Suggestion: "Use one of these names. If it is unclear which one the user means, ask, and do not guess. " +
-				"The user can add a server with the command \"opengrok-go-mcp setup <address> --name <name>\"; no restart is needed.",
+				"The user can add a server on the page that the command \"opengrok-go-mcp servers\" opens, or with \"opengrok-go-mcp setup <address> --name <name>\"; no restart is needed.",
 		}
 	}
 	return r.runtime(r.servers[i]), r.several, nil
@@ -282,8 +288,38 @@ func (r *router) instructions() string {
 }
 
 func (r *router) callTool(ctx context.Context, method string, req *mcp.CallToolRequest) (mcp.Result, error) {
+	result, err, problem := r.tryTool(ctx, method, req)
+	if problem == nil {
+		return result, err
+	}
+	if r.first != nil && problem.ErrorCode == codeNoServer {
+		if offer := r.first.login.Offer(); offer.URL != "" {
+			problem.ErrorCode, problem.Suggestion = CodeConfigInvalid, offer.Advice
+			problem.Details = map[string]any{"add_server_url": offer.URL}
+			return r.first.ask(ctx, req, *problem, &offer, serverRequestID, func() (mcp.Result, error, *ToolErrorBody) {
+				result, err, problem := r.tryTool(ctx, method, req)
+				return result, err, public(problem)
+			})
+		}
+	}
+	return structuredToolErrorBodyResult(*public(problem))
+}
+
+// codeNoServer is CONFIG_INVALID for clients. Only the router tells it apart.
+const codeNoServer = "no server"
+
+func public(problem *ToolErrorBody) *ToolErrorBody {
+	if problem != nil && problem.ErrorCode == codeNoServer {
+		problem.ErrorCode = CodeConfigInvalid
+	}
+	return problem
+}
+
+// tryTool runs a call, or returns the reason that no server can run it.
+func (r *router) tryTool(ctx context.Context, method string, req *mcp.CallToolRequest) (result mcp.Result, err error, problem *ToolErrorBody) {
 	if isLocalTool(req.Params.Name) {
-		return r.all.handle(ctx, method, req)
+		result, err = r.all.handle(ctx, method, req)
+		return result, err, nil
 	}
 	name, named, arguments := takeServer(req.Params.Arguments)
 	if named {
@@ -293,18 +329,19 @@ func (r *router) callTool(ctx context.Context, method string, req *mcp.CallToolR
 	}
 	if req.Params.Name == discoverTool {
 		if source, servers := r.lists(); servers != nil {
-			return source.handle(ctx, method, req) // the operations are the same for each server
+			result, err = source.handle(ctx, method, req) // the operations are the same for each server
+			return result, err, nil
 		}
 	}
 	runtime, several, problem := r.pick(name, named)
 	if problem != nil {
-		return structuredToolErrorBodyResult(*problem)
+		return nil, nil, problem
 	}
-	result, err := runtime.handle(ctx, method, req)
+	result, err = runtime.handle(ctx, method, req)
 	if call, ok := result.(*mcp.CallToolResult); ok && call != nil && err == nil && several {
-		return addServer(call, runtime.saved)
+		result, err = addServer(call, runtime.saved)
 	}
-	return result, err
+	return result, err, nil
 }
 
 // takeServer removes the field server from the arguments of a call.
@@ -394,6 +431,7 @@ func (r *router) readResource(ctx context.Context, method string, req *mcp.ReadR
 			path, _ := strings.CutPrefix(asked, "opengrok://")
 			problem.Suggestion = fmt.Sprintf("Read %s<server>/%s with the server that the user named. If that is unclear, ask the user.", config.ServerResourceRoot, path)
 		}
+		problem = public(problem)
 		return nil, errors.New(problem.ErrorCode + ": " + toolErrorText(*problem))
 	}
 	result, err := runtime.handle(ctx, method, req)

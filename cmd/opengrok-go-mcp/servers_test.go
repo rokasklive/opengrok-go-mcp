@@ -842,6 +842,7 @@ func TestEditsDuringCalls(t *testing.T) {
 					if body.ErrorCode == "" && !strings.Contains(raw, "only "+name) {
 						t.Errorf("%s: %s", name, raw)
 					}
+					time.Sleep(6 * time.Millisecond) // so that the calls last as long as the edits
 				}
 			})
 		}
