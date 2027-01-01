@@ -6,6 +6,28 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+In short:
+
+- **A plugin is the default setup** for Claude Code and Codex. It needs neither Go nor a configuration file.
+- **Add servers and log in on a page** on your computer. The AI does not see your password, and one MCP server can use several OpenGrok servers.
+- **More to ask:** file outlines, commit history, blame, line ranges and links to what a commit changed.
+- **Smaller replies:** long lines and large replies are limited, and searches repeat less.
+- **Fewer wrong turns:** copied code is searched as an exact phrase, and warnings say what a search left out or how old the code is.
+- **Setup problems are explained:** the server starts even if OpenGrok cannot be reached, and says what to fix.
+
+### Upgrade From 0.7.1
+
+Most setups with only `OPENGROK_MCP_BASE_URL` need no change; an address that ends in `/api/v1` still works. Check these before you upgrade:
+
+| If you have | Do this |
+|---|---|
+| A login in the address, such as `https://user:password@host` | Set `OPENGROK_MCP_API_TOKEN` to `Basic <user>:<password>` and change that password. The address is refused now |
+| Numbers, booleans or times in another form, such as `yes` or `on` | Use the [accepted form](docs/configuration.md). They were ignored before and are refused now |
+| An MCP entry made by hand, and now the plugin | Remove the old entry, so that the agent does not have the tools twice |
+| A program that reads the replies | Read the entries marked **Breaking** below. Lines of `content` start with their number, compact results have fewer fields, and snippets are plain text instead of HTML |
+| Memory operations over the gateway | Use the full surface over stdio. The gateway no longer has them |
+| Saved cursors | Repeat the search. Some old ones return `INVALID_CURSOR` |
+
 ### Security
 
 - **Breaking:** a login in an OpenGrok address, such as `https://user:password@host`, is refused, whether it comes from
@@ -101,6 +123,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- The README starts with the plugin, and describes the setup by hand for other clients. It has a short benchmark of 0.7.1 and 0.8.0.
+- Updated the MCP Go SDK to v1.9.1, `jsonschema-go` to v0.4.4 and `golang.org/x/net` to v0.65.0.
 - The schema of each operation has the `type` of its fields and the `items` of lists, for clients that read only that part (#189).
 - The first tool list has only the operations that work, if OpenGrok answers within 300 ms (#189).
 - Calls no longer wait for a new index time or newest commit date if an older one is known. It is refreshed in the background (#189).
