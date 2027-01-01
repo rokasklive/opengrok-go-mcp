@@ -66,6 +66,14 @@ func (noSuchPath) History(context.Context, string, string, int, int, bool) (open
 	return opengrok.History{}, &opengrok.StatusError{Code: 404, Path: "/history"}
 }
 
+func TestMissingHistoryOfAProjectDoesNotBlameAPath(t *testing.T) {
+	_, err := NewService(testConfig(), noSuchPath{&fakeBackend{}}).GetFileHistory(context.Background(), FileHistoryInput{})
+	if !IsCode(err, codeFileNotFound) || !strings.Contains(err.Error(), "no history for the project platform") ||
+		strings.Contains(err.Error(), "file_path") || strings.Contains(err.Error(), "query") {
+		t.Errorf("error = %v", err)
+	}
+}
+
 func TestHistoryOfAnUnknownPathSaysHowToFindIt(t *testing.T) {
 	_, err := NewService(testConfig(), noSuchPath{&fakeBackend{}}).GetFileHistory(context.Background(), FileHistoryInput{FilePath: "a.go"})
 	if !IsCode(err, codeFileNotFound) || !strings.Contains(err.Error(), "no path a.go in its copy of platform") || !strings.Contains(err.Error(), "mode=path") {

@@ -773,7 +773,10 @@ func TestToolDefinitionsForTwoServersStaySmall(t *testing.T) {
 		var schema struct {
 			Properties map[string]any
 			Required   []string
-			OneOf      []struct{ Properties map[string]any }
+			OneOf      []struct {
+				Properties map[string]any
+				Required   []string
+			}
 		}
 		data, _ := json.Marshal(tool.InputSchema)
 		if err := json.Unmarshal(data, &schema); err != nil {
@@ -783,8 +786,8 @@ func TestToolDefinitionsForTwoServersStaySmall(t *testing.T) {
 			t.Errorf("%s: %s", name, data)
 		}
 		for i, branch := range schema.OneOf {
-			if branch.Properties["server"] == nil {
-				t.Errorf("%s refuses the field server in branch %d", name, i)
+			if branch.Properties["server"] == nil || !slices.Contains(branch.Required, "server") || !slices.Contains(branch.Required, "operation") {
+				t.Errorf("%s does not require server and operation in branch %d", name, i)
 			}
 		}
 	}

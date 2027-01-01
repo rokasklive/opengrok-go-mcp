@@ -101,3 +101,24 @@ func TestInstructionsFollowCapabilities(t *testing.T) {
 		t.Errorf("instructions = %s, want only the search tool", text)
 	}
 }
+
+func TestInstructionsNameTheDefaultProjects(t *testing.T) {
+	cfg := testConfig()
+	cfg.DefaultProject = ""
+	work, oss := config.SavedServer{Name: "work", DefaultProject: "platform"}, config.SavedServer{Name: "oss"}
+	if text := severalInstructions(cfg, []config.SavedServer{work, oss}); !strings.Contains(text, `Without project, work uses "platform".`) {
+		t.Error(text)
+	}
+	if text := severalInstructions(cfg, []config.SavedServer{oss, oss}); strings.Contains(text, "Without project") {
+		t.Error(text)
+	}
+
+	servers := []config.SavedServer{{Name: "long", DefaultProject: strings.Repeat("x", 5000)}}
+	for range config.MaxServers - 1 {
+		servers = append(servers, config.SavedServer{Name: "other", DefaultProject: strings.Repeat("y", 80)})
+	}
+	text := defaultProjects(servers)
+	if len(text) > maxDefaultProjectsBytes+100 || !strings.Contains(text, `other uses "y`) || !strings.Contains(text, "not shown here: 7") {
+		t.Errorf("%d bytes: %s", len(text), text)
+	}
+}

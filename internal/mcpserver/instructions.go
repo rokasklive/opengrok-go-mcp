@@ -105,7 +105,34 @@ func serverInstructions(cfg config.Config) string {
 // severalInstructions are the instructions for a process with several servers.
 func severalInstructions(cfg config.Config, servers []config.SavedServer) string {
 	return fmt.Sprintf("Saved OpenGrok servers: %s. Every call to OpenGrok needs server. Use the one that the user names, and ask if that is unclear. "+
-		"Do not try one after the other.\n%s", cmp.Or(config.ServerNames(servers), "none"), serverInstructions(cfg))
+		"Do not try one after the other.%s\n%s", cmp.Or(config.ServerNames(servers), "none"), defaultProjects(servers), serverInstructions(cfg))
+}
+
+// maxDefaultProjectsBytes keeps the instructions short with many servers.
+const maxDefaultProjectsBytes = 300
+
+// defaultProjects names the default project of each server that has one.
+func defaultProjects(servers []config.SavedServer) string {
+	named, size, left := []string{}, 0, 0
+	for _, server := range servers {
+		if server.DefaultProject == "" {
+			continue
+		}
+		text := server.Name + " uses " + strconv.Quote(server.DefaultProject)
+		if size+len(text) > maxDefaultProjectsBytes {
+			left++
+			continue
+		}
+		size += len(text)
+		named = append(named, text)
+	}
+	if left > 0 {
+		named = append(named, fmt.Sprintf("servers whose default is not shown here: %d", left))
+	}
+	if len(named) == 0 {
+		return ""
+	}
+	return " Without project, " + strings.Join(named, ", ") + "."
 }
 
 // instructionsMiddleware adds the current instructions when a client connects. They
