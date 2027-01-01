@@ -3,6 +3,7 @@
 #
 # Binaries for programs and plugins
 *.exe
+/THIRD_PARTY_NOTICES
 *.exe~
 *.dll
 *.so

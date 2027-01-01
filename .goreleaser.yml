@@ -2,6 +2,10 @@ version: 2
 
 project_name: opengrok-go-mcp
 
+before:
+  hooks:
+    - sh -c "bash scripts/third-party-notices.sh > THIRD_PARTY_NOTICES"
+
 builds:
   - id: opengrok-go-mcp
     main: ./cmd/opengrok-go-mcp
@@ -29,6 +33,7 @@ archives:
     files:
       - LICENSE
       - README.md
+      - THIRD_PARTY_NOTICES
 
 checksum:
   name_template: checksums.txt
