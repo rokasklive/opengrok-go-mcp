@@ -104,8 +104,12 @@ func serverInstructions(cfg config.Config) string {
 
 // severalInstructions are the instructions for a process with several servers.
 func severalInstructions(cfg config.Config, servers []config.SavedServer) string {
+	defaults, general := defaultProjects(servers), serverInstructions(cfg)
+	if defaults != "" {
+		general = strings.Replace(general, "1. Find the project with", "1. Unless a default project is meant, find the project with", 1)
+	}
 	return fmt.Sprintf("Saved OpenGrok servers: %s. Every call to OpenGrok needs server. Use the one that the user names, and ask if that is unclear. "+
-		"Do not try one after the other.%s\n%s", cmp.Or(config.ServerNames(servers), "none"), defaultProjects(servers), serverInstructions(cfg))
+		"Do not try one after the other.%s\n%s", cmp.Or(config.ServerNames(servers), "none"), defaults, general)
 }
 
 // maxDefaultProjectsBytes keeps the instructions short with many servers.
@@ -126,13 +130,14 @@ func defaultProjects(servers []config.SavedServer) string {
 		size += len(text)
 		named = append(named, text)
 	}
+	text := ""
+	if len(named) > 0 {
+		text = " Without project, " + strings.Join(named, ", ") + "."
+	}
 	if left > 0 {
-		named = append(named, fmt.Sprintf("servers whose default is not shown here: %d", left))
+		text += fmt.Sprintf(" Servers with a default project that is not shown here: %d.", left)
 	}
-	if len(named) == 0 {
-		return ""
-	}
-	return " Without project, " + strings.Join(named, ", ") + "."
+	return text
 }
 
 // instructionsMiddleware adds the current instructions when a client connects. They

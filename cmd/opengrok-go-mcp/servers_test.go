@@ -769,6 +769,9 @@ func TestToolDefinitionsForTwoServersStaySmall(t *testing.T) {
 	if len(list) > 22_500 {
 		t.Errorf("compact tool definitions take %d bytes, more than the budget of 22500", len(list))
 	}
+	if !strings.Contains(list, "Operations, of which a server can have fewer") || strings.Contains(list, "Discriminator") {
+		t.Error("the operations are described as if every server had them")
+	}
 	for name, tool := range tools {
 		var schema struct {
 			Properties map[string]any

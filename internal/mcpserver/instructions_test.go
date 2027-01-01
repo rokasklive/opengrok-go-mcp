@@ -106,10 +106,11 @@ func TestInstructionsNameTheDefaultProjects(t *testing.T) {
 	cfg := testConfig()
 	cfg.DefaultProject = ""
 	work, oss := config.SavedServer{Name: "work", DefaultProject: "platform"}, config.SavedServer{Name: "oss"}
-	if text := severalInstructions(cfg, []config.SavedServer{work, oss}); !strings.Contains(text, `Without project, work uses "platform".`) {
+	if text := severalInstructions(cfg, []config.SavedServer{work, oss}); !strings.Contains(text, `Without project, work uses "platform".`) ||
+		!strings.Contains(text, "1. Unless a default project is meant, find the project with") {
 		t.Error(text)
 	}
-	if text := severalInstructions(cfg, []config.SavedServer{oss, oss}); strings.Contains(text, "Without project") {
+	if text := severalInstructions(cfg, []config.SavedServer{oss, oss}); strings.Contains(text, "efault project") || !strings.Contains(text, "1. Find the project with") {
 		t.Error(text)
 	}
 
@@ -118,7 +119,7 @@ func TestInstructionsNameTheDefaultProjects(t *testing.T) {
 		servers = append(servers, config.SavedServer{Name: "other", DefaultProject: strings.Repeat("y", 80)})
 	}
 	text := defaultProjects(servers)
-	if len(text) > maxDefaultProjectsBytes+100 || !strings.Contains(text, `other uses "y`) || !strings.Contains(text, "not shown here: 7") {
+	if len(text) > maxDefaultProjectsBytes+100 || !strings.Contains(text, `other uses "y`) || !strings.Contains(text, ". Servers with a default project that is not shown here: 7.") {
 		t.Errorf("%d bytes: %s", len(text), text)
 	}
 }

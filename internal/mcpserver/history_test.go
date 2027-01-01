@@ -67,10 +67,17 @@ func (noSuchPath) History(context.Context, string, string, int, int, bool) (open
 }
 
 func TestMissingHistoryOfAProjectDoesNotBlameAPath(t *testing.T) {
-	_, err := NewService(testConfig(), noSuchPath{&fakeBackend{}}).GetFileHistory(context.Background(), FileHistoryInput{})
-	if !IsCode(err, codeFileNotFound) || !strings.Contains(err.Error(), "no history for the project platform") ||
-		strings.Contains(err.Error(), "file_path") || strings.Contains(err.Error(), "query") {
-		t.Errorf("error = %v", err)
+	for _, projects := range [][]string{nil, {"platform"}} {
+		cfg := testConfig()
+		cfg.Projects = projects
+		_, err := NewService(cfg, noSuchPath{&fakeBackend{}}).GetFileHistory(context.Background(), FileHistoryInput{})
+		if !IsCode(err, codeFileNotFound) || !strings.Contains(err.Error(), "no history for the project platform") ||
+			strings.Contains(err.Error(), "file_path") || strings.Contains(err.Error(), "query") {
+			t.Errorf("error = %v", err)
+		}
+		if known := projects != nil; strings.Contains(err.Error(), "does not exist") == known {
+			t.Errorf("known project %v: %v", known, err)
+		}
 	}
 }
 

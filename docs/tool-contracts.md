@@ -130,7 +130,7 @@ This applies if two or more servers are saved in the [settings file](configurati
 `OPENGROK_MCP_BASE_URL`, nothing below is visible.
 
 - Every tool that calls OpenGrok requires `server`, the name of a saved server. Its description and the server instructions list the
-  names, and the instructions also name the default project that the user saved for a server, up to 300 bytes in all. In the gateway surface it goes next to `operation`, not into `payload`. `opengrok_discover` and the memory tools have no `server`.
+  names, and the instructions also name the default project that the user saved for a server, up to 300 bytes in all, as it was when the client connected. In the gateway surface it goes next to `operation`, not into `payload`. `opengrok_discover` and the memory tools have no `server`.
 - `SERVER_REQUIRED` and `UNKNOWN_SERVER` list the names in `message` and `details.servers`. Nothing is sent to any server. Use the
   server that the user named, and ask if it is unclear.
 - Results and errors have `server` as the first field. The text of an error starts with `Server <name>:`.
@@ -212,7 +212,7 @@ A page has 10 commits by default and 100 at most; pass
 `next_cursor` for more. Here `total_hits` counts commits. Messages are cut at 500
 characters with `COMMIT_MESSAGES_SHORTENED`. The email addresses of authors are
 removed, also from trailers such as `Co-Authored-By`; others in a message stay. `NO_HISTORY` means that OpenGrok has none for this path. If OpenGrok answers 404 to the history of a whole
-project, the error says that the project may not exist or that OpenGrok may not offer history, and names the known projects. The
+project, the error says that it may have none or not offer history and, if the list of projects is unknown, that the project may not exist. The
 operation is hidden if `/history` failed the same check at startup.
 
 **Source in `content`** has the line number and `|` before each line, as in `12|text`, in file reads,
