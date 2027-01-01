@@ -4,6 +4,7 @@ package mcpserver
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"reflect"
 	"slices"
@@ -12,6 +13,8 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+	"github.com/rokasklive/opengrok-go-mcp/internal/config"
 	"github.com/rokasklive/opengrok-go-mcp/internal/opengrok"
 )
 
@@ -97,6 +100,40 @@ func TestHistoryOfAnUnknownPathSaysHowToFindIt(t *testing.T) {
 	_, err := NewService(testConfig(), noSuchPath{&fakeBackend{}}).GetFileHistory(context.Background(), FileHistoryInput{FilePath: "a.go"})
 	if !IsCode(err, codeFileNotFound) || !strings.Contains(err.Error(), "no path a.go in its copy of platform") || !strings.Contains(err.Error(), "mode=path") {
 		t.Errorf("error = %v", err)
+	}
+}
+
+func TestProjectHistoryNotFoundOmitsFilePathAdvice(t *testing.T) {
+	for _, tc := range []struct {
+		surface string
+		tool    string
+		args    string
+	}{
+		{config.ToolSurfaceFull, "get_file_history", `{"project":"platform"}`},
+		{config.ToolSurfaceCompact, "opengrok_read", `{"operation":"history","project":"platform"}`},
+		{config.ToolSurfaceGateway, "opengrok_call", `{"operation":"file.history","payload":{"project":"platform"}}`},
+	} {
+		t.Run(string(tc.surface), func(t *testing.T) {
+			cfg := testConfig()
+			cfg.Capabilities = allCapabilities()
+			cfg.ToolSurface = tc.surface
+			session, cleanup := connectMCPServer(t, NewMCPServer(cfg, noSuchPath{&fakeBackend{}}, "test"))
+			defer cleanup()
+			result, err := session.CallTool(context.Background(), &mcp.CallToolParams{Name: tc.tool, Arguments: json.RawMessage(tc.args)})
+			if err != nil {
+				t.Fatal(err)
+			}
+			text := toolResultText(result)
+			if !result.IsError {
+				t.Fatalf("expected error result, got %q", text)
+			}
+			if !strings.Contains(text, `no history for the project "platform"`) || !strings.Contains(text, "not available") {
+				t.Errorf("unexpected error message: %s", text)
+			}
+			if strings.Contains(text, "file_path") || strings.Contains(text, "query") {
+				t.Errorf("error mentions unpassed parameter: %s", text)
+			}
+		})
 	}
 }
 
