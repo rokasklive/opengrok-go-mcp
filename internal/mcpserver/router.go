@@ -518,13 +518,11 @@ func toolWithServer(tool *mcp.Tool, servers []config.SavedServer) (*mcp.Tool, er
 	}
 	addProperty(input, map[string]any{
 		"type":        "string",
-		"description": fmt.Sprintf("The OpenGrok server that the user means: %s.", cmp.Or(config.ServerNames(servers), "none is saved now")),
+		"description": fmt.Sprintf("OpenGrok server that the user means: %s.", cmp.Or(config.ServerNames(servers), "none is saved now")),
 	})
 	properties, _ := input["properties"].(map[string]any)
-	if operation, _ := properties["operation"].(map[string]any); operation != nil {
-		if text, _ := operation["description"].(string); text != "" {
-			operation["description"] = strings.Replace(text, "Discriminator — enabled operations", "Operations, of which a server can have fewer", 1)
-		}
+	if operation, _ := properties["operation"].(map[string]any); operation != nil && input["oneOf"] != nil { // the enum names them
+		operation["description"] = "A server can lack some."
 	}
 	requireServer(input)
 	branches, _ := input["oneOf"].([]any)

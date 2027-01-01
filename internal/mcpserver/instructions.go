@@ -6,6 +6,7 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -115,29 +116,33 @@ func severalInstructions(cfg config.Config, servers []config.SavedServer) string
 // maxDefaultProjectsBytes keeps the instructions short with many servers.
 const maxDefaultProjectsBytes = 300
 
-// defaultProjects names the default project of each server that has one.
+// defaultProjects names the default project that is saved for each server. A call
+// can use another one: if OpenGrok has only one project, or after a later change.
 func defaultProjects(servers []config.SavedServer) string {
-	named, size, left := []string{}, 0, 0
+	render := func(named []string, left int) string {
+		text := ""
+		if len(named) > 0 {
+			text = " Without project, calls use the saved default: " + strings.Join(named, ", ") + ". Check project in the result."
+		}
+		if left > 0 {
+			text += fmt.Sprintf(" Servers with a default project that is not shown here: %d.", left)
+		}
+		return text
+	}
+	var named []string
+	left := 0
 	for _, server := range servers {
 		if server.DefaultProject == "" {
 			continue
 		}
-		text := server.Name + " uses " + strconv.Quote(server.DefaultProject)
-		if size+len(text) > maxDefaultProjectsBytes {
+		more := append(slices.Clone(named), server.Name+" "+strconv.Quote(server.DefaultProject))
+		if len(render(more, len(servers))) > maxDefaultProjectsBytes {
 			left++
 			continue
 		}
-		size += len(text)
-		named = append(named, text)
+		named = more
 	}
-	text := ""
-	if len(named) > 0 {
-		text = " Without project, " + strings.Join(named, ", ") + "."
-	}
-	if left > 0 {
-		text += fmt.Sprintf(" Servers with a default project that is not shown here: %d.", left)
-	}
-	return text
+	return render(named, left)
 }
 
 // instructionsMiddleware adds the current instructions when a client connects. They

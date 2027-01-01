@@ -130,7 +130,7 @@ This applies if two or more servers are saved in the [settings file](configurati
 `OPENGROK_MCP_BASE_URL`, nothing below is visible.
 
 - Every tool that calls OpenGrok requires `server`, the name of a saved server. Its description and the server instructions list the
-  names, and the instructions also name the default project that the user saved for a server, up to 300 bytes in all, as it was when the client connected. In the gateway surface it goes next to `operation`, not into `payload`. `opengrok_discover` and the memory tools have no `server`.
+  names, and the instructions also name the default project that the user saved for a server, up to 300 bytes in all, as it was when the client connected. A call can use another one: if OpenGrok has only one project, it uses that. `project` in the result says which. In the gateway surface it goes next to `operation`, not into `payload`. `opengrok_discover` and the memory tools have no `server`.
 - `SERVER_REQUIRED` and `UNKNOWN_SERVER` list the names in `message` and `details.servers`. Nothing is sent to any server. Use the
   server that the user named, and ask if it is unclear.
 - Results and errors have `server` as the first field. The text of an error starts with `Server <name>:`.

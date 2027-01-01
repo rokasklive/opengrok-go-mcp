@@ -79,5 +79,5 @@ No address is configured. The first tool call offers a link to add a server, and
 - **SC-001** From no configuration to a working search on a server with a login, without editing a file or restarting.
 - **SC-002** Two servers with different logins and a project of the same name never mix results, links, cursors or cache.
 - **SC-003** Each fake server only ever receives its own login, including after renames, edits, redirects and a rejected login.
-- **SC-004** With one server the token report does not change. With two, the compact tool definitions are at most 22,500 bytes.
+- **SC-004** With one server the token report does not change. With two, the compact tool definitions are at most 22,500 bytes, also with the longest names.
 - **SC-005** A fresh agent with two aliases picks the one the user names, and asks if none is named.

@@ -762,14 +762,14 @@ func TestLoginPagesOfTwoServersOverHTTP(t *testing.T) {
 // Every session pays for the tool definitions, so the choice of a server has a budget.
 func TestToolDefinitionsForTwoServersStaySmall(t *testing.T) {
 	setupHome(t)
-	for _, name := range []string{"work", "oss"} {
+	for _, name := range []string{strings.Repeat("a", 32), strings.Repeat("b", 32)} {
 		saveServer(t, config.SavedServer{Name: name, Address: "https://opengrok.invalid/" + name})
 	}
 	list, tools := listed(t, savedSession(t, nil))
 	if len(list) > 22_500 {
 		t.Errorf("compact tool definitions take %d bytes, more than the budget of 22500", len(list))
 	}
-	if !strings.Contains(list, "Operations, of which a server can have fewer") || strings.Contains(list, "Discriminator") {
+	if !strings.Contains(list, "A server can lack some.") || strings.Contains(list, "Discriminator") {
 		t.Error("the operations are described as if every server had them")
 	}
 	for name, tool := range tools {

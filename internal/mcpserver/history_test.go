@@ -71,13 +71,25 @@ func TestMissingHistoryOfAProjectDoesNotBlameAPath(t *testing.T) {
 		cfg := testConfig()
 		cfg.Projects = projects
 		_, err := NewService(cfg, noSuchPath{&fakeBackend{}}).GetFileHistory(context.Background(), FileHistoryInput{})
-		if !IsCode(err, codeFileNotFound) || !strings.Contains(err.Error(), "no history for the project platform") ||
+		if !IsCode(err, codeFileNotFound) || !strings.Contains(err.Error(), `no history for the project "platform".`) ||
 			strings.Contains(err.Error(), "file_path") || strings.Contains(err.Error(), "query") {
 			t.Errorf("error = %v", err)
 		}
 		if known := projects != nil; strings.Contains(err.Error(), "does not exist") == known {
 			t.Errorf("known project %v: %v", known, err)
 		}
+	}
+}
+
+func TestMissingProjectErrorsFitTheRequest(t *testing.T) {
+	cfg := testConfig()
+	cfg.Projects = nil
+	service := NewService(cfg, &fakeBackend{})
+	if message := service.fileError(t.Context(), "platform", "", &opengrok.StatusError{Code: 404, Path: "/raw/platform/"}).Error(); strings.Contains(message, "history") {
+		t.Errorf("a read got %q", message)
+	}
+	if message := service.fileError(t.Context(), "a\nb", "", &opengrok.StatusError{Code: 404, Path: "/history"}).Error(); strings.Contains(message, "\n") {
+		t.Errorf("the name adds a line: %q", message)
 	}
 }
 
