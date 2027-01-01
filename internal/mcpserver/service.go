@@ -72,6 +72,9 @@ type Service struct {
 	// wildcardsRejected is set once OpenGrok turns out to reject a leading
 	// wildcard, so that later searches do not have to try it first.
 	wildcardsRejected atomic.Bool
+	// fileRead is set once a file was read from this server, so that a later
+	// missing-file error no longer blames the web address.
+	fileRead atomic.Bool
 
 	indexTimeMu      sync.Mutex
 	indexTimeValue   string
@@ -87,6 +90,18 @@ type checkedTime struct {
 	value     string
 	noHistory bool // OpenGrok answered that the project has none
 	checked   time.Time
+}
+
+// readFile reads a file, and remembers that this server answered a read. A
+// missing file later then does not send the agent to check the web address,
+// which the read itself showed to be right.
+func (s *Service) readFile(ctx context.Context, project, filePath string) (string, error) {
+	content, err := s.backend.FileContent(ctx, project, filePath)
+	if err == nil {
+		s.fileRead.Store(true)
+	}
+
+	return content, err
 }
 
 type Error struct {
