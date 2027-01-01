@@ -48,7 +48,7 @@ then verify relationships with language-aware tools when needed.
 
 ## Setup
 
-Install the plugin for Claude Code or Codex. It brings the server and teaches your agent how to search well. You need
+Install the plugin for Claude Code, Codex or OpenCode. It brings the server and teaches your agent how to search well. You need
 neither Go nor a configuration file. It works on macOS, Linux and Windows.
 
 **Claude Code**
@@ -65,17 +65,24 @@ codex plugin marketplace add rokasklive/non-human-resources
 codex plugin add opengrok@non-human-resources
 ```
 
+**OpenCode 2**
+
+```bash
+opencode plugin add 'github:rokasklive/non-human-resources#main::path:plugins/opengrok'
+```
+
 Then:
 
 1. Start a new chat and say "Open my OpenGrok servers". A page opens in your browser.
 2. Add the address of your OpenGrok. The page asks for a login only if OpenGrok needs one.
 3. Ask something, such as "Use OpenGrok to find which projects use `RetryPolicy`."
 
-To add, change or remove servers later, say the same again, or use `/opengrok:servers` in Claude Code. If you set up
+To add, change or remove servers later, say the same again, or use `/opengrok:servers` in Claude Code and
+`/opengrok-servers` in OpenCode. If you set up
 `opengrok-go-mcp` by hand before, remove that entry from your client, so that the agent does not have the tools twice.
 For more, see the [plugin](https://github.com/rokasklive/non-human-resources/tree/main/plugins/opengrok).
 
-For Cursor, VS Code, OpenCode and containers, see [Setup Without The Plugin](#setup-without-the-plugin).
+For Cursor, VS Code, OpenCode 1 and containers, see [Setup Without The Plugin](#setup-without-the-plugin).
 
 ## Tools
 

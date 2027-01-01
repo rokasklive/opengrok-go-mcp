@@ -8,7 +8,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 In short:
 
-- **A plugin is the default setup** for Claude Code and Codex. It needs neither Go nor a configuration file.
+- **A plugin is the default setup** for Claude Code, Codex and OpenCode. It needs neither Go nor a configuration file.
 - **Add servers and log in on a page** on your computer. The AI does not see your password, and one MCP server can use several OpenGrok servers.
 - **More to ask:** file outlines, commit history, blame, line ranges and links to what a commit changed.
 - **Smaller replies:** long lines and large replies are limited, and searches repeat less.
