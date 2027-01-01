@@ -356,8 +356,8 @@ func (s *Service) GetProjectOverview(ctx context.Context, input ProjectOverviewI
 	}
 
 	incomplete := len(warnings.items) > 0
-	newest := s.newestCommit(ctx, project, time.Now().Add(indexTimeTimeout))
-	s.warnNoDates(warnings, []ProjectItem{{Project: project, NewestCommitAt: newest}})
+	newest, noHistory := s.newestCommit(ctx, project, time.Now().Add(indexTimeTimeout))
+	s.warnNoDates(warnings, []ProjectItem{{Project: project, NewestCommitAt: newest, noHistory: noHistory}})
 
 	return ProjectOverviewOutput{
 		Project:        project,

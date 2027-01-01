@@ -85,7 +85,7 @@ change before a stable release.
 
 - **The age of a project is that of its newest commit.** `newest_commit_at` cannot tell an old copy
   from a project without recent changes. It is missing for lists of more than 10 projects, and, with the warning `NEWEST_COMMIT_UNKNOWN`, for projects without history.
-  `PROJECT_COPY_MAY_BE_OLD` can therefore be about a project that is up to date. Searches and symbol lists have it only
+  `PROJECT_COPY_MAY_BE_OLD` can therefore be about a project that is up to date. Searches and symbol lists have these two warnings only
   if all results of the first page are from one project, and file reads only on the first page. Outlines and histories never do.
 
 - **Commits name at most 10 files.** The history of a directory or project has the first ones, and `files_total`.

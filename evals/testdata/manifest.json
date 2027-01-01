@@ -35,6 +35,8 @@
 
     { "path": "/api/v1/annotation", "match": { "path": "platform/src/query.go" }, "fixture": "opengrok/annotation_query.json" },
     { "path": "/api/v1/history", "match": { "path": "platform/src/query.go", "start": "0", "max": "11", "withFiles": "true" }, "fixture": "opengrok/history_query.json" },
+    { "path": "/api/v1/history", "match": { "path": "platform/", "start": "0", "max": "1", "withFiles": "false" }, "fixture": "opengrok/history_engine.json" },
+    { "path": "/api/v1/history", "match": { "path": "infra/", "start": "0", "max": "1", "withFiles": "false" }, "fixture": "opengrok/history_engine.json" },
     { "path": "/api/v1/history", "match": { "path": "platform/src/Engine.java", "start": "0", "max": "1", "withFiles": "false" }, "fixture": "opengrok/history_engine.json" },
 
     { "path": "/api/v1/list", "match": { "path": "platform" }, "fixture": "opengrok/list_platform_root.json" },

@@ -83,9 +83,10 @@ type Service struct {
 
 // checkedTime is the answer to a lookup, or "" if it failed, and when it was made.
 type checkedTime struct {
-	mu      sync.Mutex // held during the lookup
-	value   string
-	checked time.Time
+	mu        sync.Mutex // held during the lookup
+	value     string
+	noHistory bool // OpenGrok answered that the project has none
+	checked   time.Time
 }
 
 type Error struct {

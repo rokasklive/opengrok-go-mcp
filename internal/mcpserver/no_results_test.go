@@ -84,6 +84,7 @@ func TestEmptySearchesSayWhy(t *testing.T) {
 		}
 	}
 	service.cfg.Capabilities.FileHistory = true
+	backend.history = []opengrok.HistoryEntry{{Date: time.Date(2026, 1, 2, 0, 0, 0, 0, time.UTC).UnixMilli()}}
 	if warnings, err := code(SearchCodeInput{Query: "date:2026", Mode: "history"})(); err != nil ||
 		!strings.Contains(*warnings.Warning, "newest commit") || !strings.Contains(*warnings.Warning, "Better, list the history") {
 		t.Errorf("with history: warnings = %+v, err = %v, want advice to use it", warnings.Warnings, err)

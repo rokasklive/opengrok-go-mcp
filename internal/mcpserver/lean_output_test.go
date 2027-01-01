@@ -245,7 +245,7 @@ func TestNewestCommitShowsAgeOfProject(t *testing.T) {
 
 		time.Sleep(indexTimeTTL)
 		backend.err = &opengrok.StatusError{Code: 500}
-		if got := service.newestCommit(ctx, "platform", time.Now().Add(indexTimeTimeout)); got != "" || backend.calls != 2 {
+		if got, _ := service.newestCommit(ctx, "platform", time.Now().Add(indexTimeTimeout)); got != "" || backend.calls != 2 {
 			t.Errorf("date = %q after %d requests, want none after a failure", got, backend.calls)
 		}
 		service.cfg.Capabilities.FileHistory = false
@@ -452,4 +452,57 @@ func TestAReadSendsARefusedLoginOnce(t *testing.T) {
 	if got := backend.requests.Load(); err == nil || got != 1 {
 		t.Errorf("%d requests, want 1; error = %v", got, err)
 	}
+}
+
+func TestResultsNameAProjectWithoutHistory(t *testing.T) {
+	text := "const keepYears = 10"
+	failing := &opengrok.StatusError{Code: 500, Path: "/history"}
+	missing := &opengrok.StatusError{Code: 404, Path: "/history"}
+	for name, test := range map[string]struct {
+		err  error
+		want int
+	}{"no history": {missing, 1}, "empty history": {nil, 1}, "failed lookup": {failing, 0}} {
+		cfg := testConfig()
+		cfg.Capabilities.FileHistory = true
+		service := NewService(cfg, historyErrorBackend{&fakeBackend{fileContent: text, searchResult: opengrok.SearchResult{
+			TotalHits: 1, Hits: []opengrok.Hit{{Project: "platform", FilePath: "a.go", LineNumber: 1, Snippet: &text}}}}, test.err})
+		read, err := service.GetFileContext(t.Context(), FileContextInput{Project: "platform", FilePath: "a.go"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		search, err := service.SearchCode(t.Context(), SearchCodeInput{Project: "platform", Query: "keepYears"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for tool, fields := range map[string]WarningFields{"read": read.WarningFields, "search": search.WarningFields} {
+			got := 0
+			for _, warning := range fields.Warnings {
+				if warning.Code == warnNoCommitDate {
+					got++
+				}
+			}
+			if got != test.want {
+				t.Errorf("%s, %s: %d warnings, want %d: %+v", name, tool, got, test.want, fields.Warnings)
+			}
+		}
+		list, err := service.ListProjects(t.Context(), ListProjectsInput{})
+		if err != nil || len(list.Warnings) != 1 || strings.Contains(list.Warnings[0].Message, "Try again") != (test.want == 0) {
+			t.Errorf("%s: list = %v, %+v", name, err, list.Warnings)
+		}
+		if test.err == missing {
+			_, err = service.GetFileHistory(t.Context(), FileHistoryInput{Project: "platform", FilePath: "a.go"})
+			if err == nil || strings.Contains(err.Error(), "has no path") || !strings.Contains(err.Error(), "does not mean that a.go is missing") {
+				t.Errorf("history of a file that exists: %v", err)
+			}
+		}
+	}
+}
+
+type historyErrorBackend struct {
+	*fakeBackend
+	err error
+}
+
+func (b historyErrorBackend) History(context.Context, string, string, int, int, bool) (opengrok.History, error) {
+	return opengrok.History{}, b.err
 }

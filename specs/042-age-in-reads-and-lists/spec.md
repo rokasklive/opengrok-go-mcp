@@ -26,7 +26,9 @@ An agent that lists projects learns which of them have no date, and does not sea
 - **FR-001** The first page of a file read has the warning under the condition of spec 040. Pages from a cursor do not.
 - **FR-002** The dates are looked up only after the file was read, so that a refused login is sent once.
 - **FR-003** A failed or slow lookup does not affect the content.
-- **FR-004** `NEWEST_COMMIT_UNKNOWN` names the projects without a date, in an overview and in lists of up to 10 projects. It does not claim a cause.
+- **FR-004** `NEWEST_COMMIT_UNKNOWN` names the projects without a date, in an overview and in lists of up to 10 projects. It says whether the project has no history or the lookup failed.
+- **FR-006** Searches, symbol lists and file reads have it, on the first page, if their only project has no history. After a failed lookup they have no warning.
+- **FR-007** `NO_RESULTS` says it in its own text. The error for the history of a file does not claim that the file is missing if the project has no history.
 - **FR-005** It does not come if the server offers no history at all, and does not set `truncated` in an overview.
 
 ## Edge cases
