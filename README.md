@@ -75,6 +75,7 @@ Then:
 
 1. Start a new chat and say "Open my OpenGrok servers". A page opens in your browser.
 2. Add the address of your OpenGrok. The page asks for a login only if OpenGrok needs one.
+   See [where it is stored](#where-your-login-is-stored).
 3. Ask something, such as "Use OpenGrok to find which projects use `RetryPolicy`."
 
 To add, change or remove servers later, say the same again, or use `/opengrok:servers` in Claude Code and
@@ -335,6 +336,19 @@ OPENGROK_MCP_API_TOKEN = "Bearer your-token"
 Do not commit a file that contains it.
 
 ## Security
+
+### Where Your Login Is Stored
+
+- You enter it on a page on your own computer. It does not go through the AI, and it is sent only to your OpenGrok.
+- With "Remember", it is saved in the credential store of your system: Keychain on macOS, Credential Manager on Windows, or
+  Secret Service on Linux, such as GNOME Keyring or KWallet. Without it, the login is kept in memory until the server stops.
+- It is never written to the settings file or the log. If there is no credential store, it is not saved at all.
+- As with other apps, programs that run as the same user may be able to read a saved login.
+- To delete it, log out on the page for servers or remove the server there.
+
+A login in `OPENGROK_MCP_API_TOKEN` is different: it is plain text in the settings of your MCP client.
+
+### Other Advice
 
 Avoid passing secrets as CLI flags. Use the login page or `OPENGROK_MCP_API_TOKEN` for
 OpenGrok auth; the server never logs token values. Do not put a login in an OpenGrok URL: the
