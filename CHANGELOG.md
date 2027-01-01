@@ -138,6 +138,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- The release archives contain `THIRD_PARTY_NOTICES`, with the licenses of Go and of the libraries in the program. Before, they only had the license of this project.
 - A file that is not found no longer suggests checking the web address once a file has been read from that server (#180).
 - The error for the history of a whole project no longer asks to check a file path or query that the call did not have (#170).
 - A commit search for several words only returns commits that have all of them, with the new warning
