@@ -65,7 +65,7 @@ func newServerParts(cfg config.Config, httpClient *http.Client) serverParts {
 	parts.connect = func() (config.Config, error) {
 		resolved, err := check()
 		if err != nil && cfg.Saved != nil {
-			err = inSavedTerms(cfg.Saved, err)
+			err = inSavedTerms(cfg, err)
 		}
 		if err != nil {
 			log.Printf("opengrok-go-mcp: %v; the next tool call tries again", err)

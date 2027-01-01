@@ -86,11 +86,11 @@ func loadRoots(path string) (*x509.CertPool, error) {
 	return roots, nil
 }
 
+const lastResort = " Only as a last resort, OPENGROK_MCP_INSECURE_SKIP_TLS_VERIFY=true turns verification off."
+
 // tlsRemedy names the setting for a failed TLS connection, the safest first. It
 // returns "" if nothing points to TLS.
 func tlsRemedy(cfg config.Config, err error) string {
-	const lastResort = " Only as a last resort, OPENGROK_MCP_INSECURE_SKIP_TLS_VERIFY=true turns verification off."
-
 	var hostErr x509.HostnameError
 	var invalidErr x509.CertificateInvalidError
 	var certErr *tls.CertificateVerificationError

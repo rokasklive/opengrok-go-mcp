@@ -5,11 +5,13 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/tls"
 	"encoding/base64"
 	"errors"
 	"fmt"
 	"html"
 	"io"
+	"log"
 	"maps"
 	"net/http"
 	"net/http/httptest"
@@ -627,4 +629,55 @@ func TestClientShowsTheLinkForTheFirstServer(t *testing.T) {
 			})
 		}
 	}
+}
+
+func TestConnectDespiteABadCertificate(t *testing.T) {
+	setupHome(t)
+	keyring.MockInit()
+	grok := newRecordingOpenGrok(t, "work")
+	basic := "Basic " + base64.StdEncoding.EncodeToString([]byte("jane:s3cret"))
+	grok.require(basic)
+	bad := httptest.NewUnstartedServer(grok.Config.Handler)
+	bad.Config.ErrorLog = log.New(io.Discard, "", 0)
+	bad.TLS = &tls.Config{MinVersion: tls.VersionTLS10, MaxVersion: tls.VersionTLS11}
+	bad.StartTLS()
+	t.Cleanup(bad.Close)
+	m := openTestManager(t, false)
+
+	// The server is old in both ways, and the page offers one after the other.
+	add := url.Values{"name": {"work"}, "address": {bad.URL + "/source"}}
+	_, page := m.send(t, "save", add)
+	has(t, page, "Connect anyway?", `name="legacy" value="yes">Connect with`)
+	add.Set("legacy", "yes")
+	_, page = m.send(t, "save", add)
+	has(t, page, "failed to verify certificate", "Connect anyway?", `name="insecure" value="yes">Connect without`, `name="legacy" type="checkbox" value="yes" checked`)
+	if strings.Contains(page, "last resort") || len(servers(t)) != 0 {
+		t.Fatalf("saved %v, page %s", servers(t), page)
+	}
+	add.Set("insecure", "yes")
+	_, page = m.send(t, "save", add)
+	has(t, page, "Log in to work", "certificate of OpenGrok is not checked")
+	if strings.Contains(page, "Connect anyway?") {
+		t.Fatal("still offered")
+	}
+	add.Set("for", hidden(t, page, "for"))
+	add.Set("username", "jane")
+	add.Set("password", "s3cret")
+	_, page = m.send(t, "save", add)
+	has(t, page, "work is saved.", "Works", "Certificate not checked")
+	work := servers(t)[0]
+	if !work.InsecureSkipTLSVerify || !work.AllowLegacyTLS {
+		t.Fatalf("saved %+v", work)
+	}
+
+	// A saved server whose certificate goes bad gets the same offer.
+	work.InsecureSkipTLSVerify = false
+	work, _, _, err := config.PutServer(work, &servers(t)[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, page = m.send(t, "test", formFor(work))
+	has(t, page, "Not working", "failed to verify certificate")
+	_, page = m.get(t, "edit?id="+work.ID)
+	has(t, page, "failed to verify certificate", "Connect without checking the certificate")
 }

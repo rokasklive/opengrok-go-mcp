@@ -45,6 +45,9 @@ li p { margin: .25rem 0 0; }
 .buttons { display: flex; gap: .75rem; margin-top: 1.5rem; }
 .buttons > * { flex: 2; margin: 0; }
 .buttons > .second { flex: 1; }
+.offer { margin: 1rem 0 1.5rem; }
+.offer p { margin: .35rem 0 0; }
+.offer button { margin-top: .75rem; }
 .hint { display: block; margin-top: .35rem; }
 footer { display: flex; align-items: center; justify-content: space-between; gap: 1.5rem; margin-top: 1.25rem; }
 footer p { margin: 0; }
@@ -92,7 +95,7 @@ footer .small { padding: .5rem 1.25rem; border-width: 2px; }
 </div>
 <p class="address">{{.Address}}</p>
 {{if and .Details (not .Works)}}<p class="reason">{{.Details}}</p>{{end}}
-<p class="quiet facts"><span>Login: {{.Login}}</span>{{if and .Works .Details}}<span>{{.Details}}</span>{{end}}{{with .Project}}<span>Default project: {{.}}</span>{{end}}</p>
+<p class="quiet facts"><span>Login: {{.Login}}</span>{{if .Insecure}}<span>Certificate not checked</span>{{end}}{{if and .Works .Details}}<span>{{.Details}}</span>{{end}}{{with .Project}}<span>Default project: {{.}}</span>{{end}}</p>
 {{if .HasHTTPLogin}}<p class="quiet">HTTP mode has a login of its own for this server, which everyone who can reach it uses.</p>{{end}}
 </li>
 {{end}}
@@ -114,6 +117,14 @@ footer .small { padding: .5rem 1.25rem; border-width: 2px; }
 {{template "problems" .}}
 <form method="post" action="save">
 {{template "which" .Server}}
+{{with .Offer}}<button class="hidden" tabindex="-1" aria-hidden="true">Test and save</button>{{/* for the Enter key */}}
+<div class="warning offer">
+<h2>Connect anyway?</h2>
+{{if eq . "insecure"}}<p>Without this check, someone on the network can pretend to be this server, read your login and show your agent false code. Do this only for a server and a network that you trust.</p>
+<button class="second" name="insecure" value="yes">Connect without checking the certificate</button>
+{{else}}<p>Outdated TLS has known weaknesses, so someone on the network may be able to read your login and the code. Do this only for an old server on a network that you trust.</p>
+<button class="second" name="legacy" value="yes">Connect with outdated TLS</button>{{end}}
+</div>{{end}}
 {{if .LoginStep}}{{template "login" .}}
 <details>
 <summary>Change the server settings</summary>

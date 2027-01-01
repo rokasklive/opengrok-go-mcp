@@ -18,6 +18,7 @@ import (
 	"testing"
 
 	"github.com/rokasklive/opengrok-go-mcp/internal/config"
+	"github.com/rokasklive/opengrok-go-mcp/internal/mcpserver"
 	"github.com/zalando/go-keyring"
 )
 
@@ -281,14 +282,25 @@ func TestLongProjectListIsCut(t *testing.T) {
 	}
 }
 
-func TestErrorNamesTheCommandForASavedServer(t *testing.T) {
+func TestErrorNamesThePageForASavedServer(t *testing.T) {
 	setupHome(t)
 	server := httptest.NewServer(http.NotFoundHandler())
 	defer server.Close()
 	saveServer(t, config.SavedServer{Name: "work", Address: server.URL})
 	body, text := searchCompact(t, savedSession(t, nil))
-	if body.ErrorCode != "OPENGROK_API_NOT_FOUND" || !strings.Contains(body.Suggestion, "opengrok-go-mcp setup <address> --name work") || strings.Contains(text, "OPENGROK_MCP_") {
+	if body.ErrorCode != "OPENGROK_API_NOT_FOUND" || !strings.Contains(body.Suggestion, "page that the tool opengrok_servers opens") || strings.Contains(text, "OPENGROK_MCP_") || strings.Contains(text, "opengrok-go-mcp setup") {
 		t.Errorf("got %s", text)
+	}
+
+	// Over HTTP there is no page, so the error names the command.
+	problem := &mcpserver.Error{Code: mcpserver.CodeUnreachable, Suggestion: "Ask the user to check it." + lastResort}
+	cfg := config.Config{Transport: config.TransportHTTP, Saved: config.NewSaved("", "work")}
+	if got := inSavedTerms(cfg, problem).(*mcpserver.Error).Suggestion; !strings.Contains(got, "opengrok-go-mcp setup <address> --name work") || !strings.Contains(got, "--insecure-skip-tls-verify") {
+		t.Errorf("over HTTP: %s", got)
+	}
+	cfg.Transport = config.TransportStdio
+	if got := inSavedTerms(cfg, problem).(*mcpserver.Error).Suggestion; !strings.Contains(got, "opengrok_servers") || !strings.Contains(got, "\"Do not check the certificate\"") {
+		t.Errorf("over stdio: %s", got)
 	}
 }
 
