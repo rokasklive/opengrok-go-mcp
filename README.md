@@ -63,6 +63,10 @@ with the Go patch pinned in [`.go-version`](.go-version). The first
 `go run` downloads and compiles the server. If the client gives up waiting on a slow
 machine, restart it.
 
+From v0.8.0 the release binary is also on npm, with no Go needed: `npx -y
+opengrok-go-mcp@0.8.0` runs the binary for your operating system and CPU and
+needs Node 18 or later only to start it. See [npm package](docs/npm.md).
+
 From v0.8.0 you can also save the address once for all clients:
 
 ```bash
@@ -207,6 +211,27 @@ Add to `opencode.json` in the project root, or to `~/.config/opencode/opencode.j
   }
 }
 ```
+
+</details>
+
+<details>
+<summary><strong>npm</strong> (no Go install, needs Node 18+)</summary>
+
+From v0.8.0 the release binaries are also published to npm, one small package
+per OS and CPU that npm chooses for the computer. Replace the `go run
+github.com/rokasklive/opengrok-go-mcp/cmd/opengrok-go-mcp@...` arguments in any
+block above with `npx -y opengrok-go-mcp@0.8.0`. For Claude Code:
+
+```bash
+claude mcp add opengrok --scope user \
+  -e OPENGROK_MCP_BASE_URL=https://your-opengrok-host/source/api/v1 \
+  -- npx -y opengrok-go-mcp@0.8.0
+```
+
+In a JSON or TOML file, use `"command": "npx"` with `"args": ["-y",
+"opengrok-go-mcp@0.8.0"]` in place of `"command": "go"` and its `"args"`. See
+[docs/npm.md](docs/npm.md) for the supported platforms and for what the launcher
+prints if the optional package for the computer is missing.
 
 </details>
 
