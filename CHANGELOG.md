@@ -6,6 +6,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.8.0] - 2027-01-01
+
 In short:
 
 - **A plugin is the default setup** for Claude Code, Codex and OpenCode. It needs neither Go nor a configuration file.
