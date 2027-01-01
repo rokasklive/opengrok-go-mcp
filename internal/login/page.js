@@ -1,10 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
-// Plays a rough sea as a stop-motion loop of paper pieces: at full speed while
-// the pointer moves, a bit slower while it rests. A piece is only put down,
-// moved, swapped for the next drawing or hidden behind another, never bent. It
-// reads nothing else on the page.
+// Plays a rough sea as a stop-motion loop of paper pieces. A piece is only put
+// down, moved, swapped for the next drawing or hidden behind another, never bent.
+// The mouse moves the point of view a little, so that the sheets shift by their
+// depth. It reads nothing else on the page.
+
+// The sent button shows that it is working, and a second click does nothing.
+addEventListener("submit", event => {
+  const form = event.target, button = event.submitter?.matches(".hidden") ? form.querySelector("button:not(.hidden, .offer *)") : event.submitter;
+  if (form.dataset.sent) { event.preventDefault(); return; }
+  form.dataset.sent = "yes";
+  button?.setAttribute("aria-busy", "true"); // not disabled, which would leave out its value
+});
+addEventListener("pageshow", () => { // also after the Back button
+  for (const form of document.forms) delete form.dataset.sent;
+  for (const button of document.querySelectorAll("[aria-busy]")) button.removeAttribute("aria-busy");
+});
+
 (() => {
-  const poses = 96, perSecond = 12, idle = .6, turn = 2 * Math.PI;
+  const poses = 96, perSecond = 9, turn = 2 * Math.PI;
   const world = document.getElementById("world"), still = matchMedia("(prefers-reduced-motion: reduce)");
   const art = Object.fromEntries([...world.children].map(img => [img.id, img]));
 
@@ -80,19 +93,24 @@
     ctx.drawImage(img, 0, 0);
   };
 
-  let pose = 40, time = pose, speed = idle, moved = -1e9, last = 0;
-  const show = () => {
+  let pose = 40, time = pose, last = 0;
+  const mouse = { x: 0, y: 0 }, view = { x: 0, y: 0 }; // -1 to 1 from the middle of the window
+  const look = () => {
     const now = turn * pose / poses, x = Math.sin(now), y = Math.sin(2 * now + 1);
-    world.style.transform = `translate(calc(${-3 * x} * var(--u)), calc(${-y} * var(--u))) rotateX(${.5 * y}deg) rotateY(${-x}deg)`;
+    // The shift takes back most of what the turn does to the moon, which is far away.
+    world.style.transform = `translate(calc(${-3 * x - 4.2 * view.x} * var(--u)), calc(${-y - 2.0 * view.y} * var(--u))) rotateX(${.5 * y + .8 * view.y}deg) rotateY(${-x - 1.67 * view.x}deg)`;
+  };
+  const show = () => {
     art.sun.style.rotate = `${.25 * slip(pose >> 1, 40)}deg`;
     for (const row of rows) draw(row, pose);
   };
   const play = now => {
-    const past = Math.min(now - last, 100), on = now - moved < 150;
+    const past = Math.min(now - last, 100), ease = 1 - Math.exp(-past / 350);
     last = now;
-    speed += ((on ? 1 : idle) - speed) * (1 - Math.exp(-past / (on ? 90 : 450)));
-    time = (time + past / 1000 * perSecond * speed) % poses;
+    for (const way of ["x", "y"]) view[way] += (mouse[way] - view[way]) * ease;
+    time = (time + past / 1000 * perSecond) % poses;
     if (pose !== Math.floor(time)) { pose = Math.floor(time); show(); }
+    look();
     next();
   };
   let frame = 0;
@@ -102,8 +120,12 @@
   };
   Promise.all(Object.values(art).map(img => img.decode())).then(() => {
     show();
+    look();
     world.replaceChildren(art.sun, ...rows.map(row => row.el));
-    addEventListener("pointermove", () => { moved = performance.now(); }, { passive: true });
+    addEventListener("pointermove", event => {
+      if (event.pointerType !== "touch") { mouse.x = event.clientX / innerWidth * 2 - 1; mouse.y = event.clientY / innerHeight * 2 - 1; }
+    }, { passive: true });
+    document.documentElement.addEventListener("pointerleave", () => { mouse.x = mouse.y = 0; });
     still.addEventListener("change", next);
     next();
   }, () => {}); // without a drawing the sheets stay as they lie

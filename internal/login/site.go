@@ -90,7 +90,7 @@ func (s *Site) serve(w http.ResponseWriter, r *http.Request, pages http.Handler)
 // ServersPage is what one of the pages for saved servers shows.
 type ServersPage struct {
 	View     string // list, form, login, remove, closed, added or gone
-	Notice   string
+	Notice   string // shown only for a moment
 	Error    string
 	Warnings []string
 	Servers  []ServerRow
@@ -114,6 +114,8 @@ type ServerRow struct {
 	Status, Details                         string // of the last test
 	Tested, Works, NeedsLogin               bool
 	HasLogin, HasHTTPLogin, Insecure        bool
+	Projects                                int    // found by the last test
+	Refused                                 string // what OpenGrok does not allow
 }
 
 // ServerForm has the fields of the form for one server. Seen tells if the server
@@ -149,6 +151,9 @@ func (p ServersPage) Title() string {
 		if p.LoginStep {
 			title = "Log in to " + p.Server.Name
 		}
+	}
+	if p.View == "list" && p.Notice != "" {
+		title = p.Notice + " " + title
 	}
 	if p.Error != "" {
 		title = "Problem: " + title

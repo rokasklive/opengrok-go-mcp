@@ -16,13 +16,19 @@ li:last-child { border-bottom: 1px solid #0b152040; }
 li > div { display: flex; align-items: center; gap: .5rem; }
 h2 { min-width: 0; margin: 0; overflow-wrap: anywhere; font-size: 1.25rem; line-height: 1.25; font-weight: 750; letter-spacing: -.01em; }
 li p { margin: .25rem 0 0; }
-.facts { display: flex; flex-wrap: wrap; gap: 0 1.25rem; }
+.facts { display: grid; grid-template-columns: auto 1fr; gap: .3rem 1.25rem; margin: .75rem 0 0; font-size: .875rem; line-height: 1.45; }
+.facts dt { color: var(--quiet); }
+.facts dd { min-width: 0; margin: 0; font-weight: 550; overflow-wrap: anywhere; }
+.facts small { display: block; font-size: inherit; font-weight: 400; color: var(--quiet); }
+.caution, .facts .caution { color: #7a4b00; }
 .reason { font-size: .9375rem; line-height: 1.45; overflow-wrap: anywhere; }
 .status { display: flex; align-items: center; gap: .35rem; margin: 0 auto 0 .4rem; font-size: .875rem; font-weight: 600; color: var(--quiet); white-space: nowrap; }
 .status::before { content: ""; width: .6rem; height: .6rem; border: 2px solid currentColor; border-radius: 50%; }
 .works { color: #17653f; }
 .works::before, .fails::before { background: currentColor; }
 .fails { color: #8c1330; }
+.toast { position: fixed; z-index: 2; left: 50%; bottom: 1.5rem; max-width: calc(100vw - 2.5rem); margin: 0; padding: .7rem 1.1rem; translate: -50%; font-weight: 600; color: var(--paper); background: var(--ink); border: 2px solid var(--paper); border-radius: 6px; box-shadow: 2px 6px 20px rgb(5 8 12 / .4); animation: leave .4s 6s forwards; }
+@keyframes leave { to { opacity: 0; visibility: hidden; } }
 .notice { padding: .6rem .75rem; border: 2px solid var(--accent); border-radius: 4px; background: #e3f0e8; }
 .small { width: auto; white-space: nowrap; margin: 0; padding: .35rem .7rem; font: 600 .875rem/1.4 system-ui, sans-serif; text-decoration: none; color: var(--ink); background: #fff; border: 1px solid var(--ink); border-radius: 4px; cursor: pointer; }
 .small:hover, .more a:hover, .more button:hover { background: #dcebe6; }
@@ -45,9 +51,12 @@ li p { margin: .25rem 0 0; }
 .buttons { display: flex; gap: .75rem; margin-top: 1.5rem; }
 .buttons > * { flex: 2; margin: 0; }
 .buttons > .second { flex: 1; }
-.offer { margin: 1rem 0 1.5rem; }
-.offer p { margin: .35rem 0 0; }
-.offer button { margin-top: .75rem; }
+.offer { margin: 0 0 1.5rem; }
+.offer h2:focus { outline: 0; }
+.offer p { margin: .25rem 0 0; }
+.offer button { margin-top: .75rem; padding: .5rem; }
+.offer details { margin-top: .6rem; font-size: .875rem; }
+.offer summary { font-size: inherit; color: inherit; }
 .hint { display: block; margin-top: .35rem; }
 footer { display: flex; align-items: center; justify-content: space-between; gap: 1.5rem; margin-top: 1.25rem; }
 footer p { margin: 0; }
@@ -68,7 +77,7 @@ footer .small { padding: .5rem 1.25rem; border-width: 2px; }
 {{if eq .View "list"}}
 <header><h1>OpenGrok servers</h1>{{if and .Servers (not .Full)}}<a class="small lead" href="add">Add server</a>{{end}}</header>
 {{template "problems" .}}
-{{with .Notice}}<p class="notice" role="status" tabindex="-1" autofocus>{{.}}</p>{{end}}
+{{with .Notice}}<p class="toast" role="status">{{.}}</p>{{end}}
 {{if .Leftover}}
 <form method="post" action="retry"><p class="warning">{{if eq .Leftover 1}}A login that is not used any more is{{else}}{{.Leftover}} logins that are not used any more are{{end}} still in the credential store of this computer.</p><button class="second">Try to delete again</button></form>
 {{end}}
@@ -95,7 +104,13 @@ footer .small { padding: .5rem 1.25rem; border-width: 2px; }
 </div>
 <p class="address">{{.Address}}</p>
 {{if and .Details (not .Works)}}<p class="reason">{{.Details}}</p>{{end}}
-<p class="quiet facts"><span>Login: {{.Login}}</span>{{if .Insecure}}<span>Certificate not checked</span>{{end}}{{if and .Works .Details}}<span>{{.Details}}</span>{{end}}{{with .Project}}<span>Default project: {{.}}</span>{{end}}</p>
+<dl class="facts">
+<dt>Login</dt><dd>{{.Login}}</dd>
+{{if .Insecure}}<dt>Certificate</dt><dd class="caution">Not checked</dd>{{end}}
+{{with .Projects}}<dt>Projects</dt><dd>{{.}}</dd>{{end}}
+{{with .Project}}<dt>Default project</dt><dd>{{.}}</dd>{{end}}
+{{if .Refused}}<dt>Not available</dt><dd>{{.Refused}}<small>OpenGrok does not allow this {{if .HasLogin}}for this login{{else}}without a login{{end}}.</small></dd>{{end}}
+</dl>
 {{if .HasHTTPLogin}}<p class="quiet">HTTP mode has a login of its own for this server, which everyone who can reach it uses.</p>{{end}}
 </li>
 {{end}}
@@ -113,17 +128,20 @@ footer .small { padding: .5rem 1.25rem; border-width: 2px; }
 {{else if eq .View "form"}}
 <h1>{{if .LoginStep}}Log in to {{.Server.Name}}{{else if .Server.ID}}Edit {{or .Server.Name "the server"}}{{else}}Add {{if .First}}your OpenGrok server{{else}}a server{{end}}{{end}}</h1>
 {{if .LoginStep}}<p class="address target">{{.OpenGrok}}</p>
+{{if .Server.Insecure}}<p class="quiet caution">Certificate not checked</p>{{end}}
 <p class="quiet">This OpenGrok needs a login. It is sent only to this address and saved in the credential store of this computer. The AI does not see it.</p>{{end}}
-{{template "problems" .}}
+{{if not .Offer}}{{template "problems" .}}{{end}}
 <form method="post" action="save">
 {{template "which" .Server}}
 {{with .Offer}}<button class="hidden" tabindex="-1" aria-hidden="true">Test and save</button>{{/* for the Enter key */}}
 <div class="warning offer">
-<h2>Connect anyway?</h2>
-{{if eq . "insecure"}}<p>Without this check, someone on the network can pretend to be this server, read your login and show your agent false code. Do this only for a server and a network that you trust.</p>
-<button class="second" name="insecure" value="yes">Connect without checking the certificate</button>
-{{else}}<p>Outdated TLS has known weaknesses, so someone on the network may be able to read your login and the code. Do this only for an old server on a network that you trust.</p>
+{{if eq . "insecure"}}<h2 tabindex="-1" autofocus>The certificate cannot be verified</h2>
+<p>Someone on the network could pretend to be this server and read your login. Connect only if you trust both.</p>
+<button class="second" name="insecure" value="yes">Connect anyway</button>
+{{else}}<h2 tabindex="-1" autofocus>The server may only support outdated TLS</h2>
+<p>Someone on the network could break the encryption and read your login. Connect only if you trust both.</p>
 <button class="second" name="legacy" value="yes">Connect with outdated TLS</button>{{end}}
+<details><summary>Show the error</summary><p>{{$.Error}}</p></details>
 </div>{{end}}
 {{if .LoginStep}}{{template "login" .}}
 <details>
@@ -151,6 +169,7 @@ footer .small { padding: .5rem 1.25rem; border-width: 2px; }
 {{else if eq .View "login"}}
 <h1>Log in to {{.Server.Name}}</h1>
 <p class="address target">{{.OpenGrok}}</p>
+{{if .Server.Insecure}}<p class="quiet caution">Certificate not checked</p>{{end}}
 <p class="quiet">The login is sent only to this address and saved in the credential store of this computer. The AI does not see it.</p>
 {{template "problems" .}}
 <form method="post" action="login">
