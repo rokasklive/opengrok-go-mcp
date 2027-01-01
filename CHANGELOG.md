@@ -26,6 +26,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - With several servers, the instructions name the default project of each (#169), and the schema of each operation requires `server` (#171).
 - `opengrok-go-mcp servers` opens a page on the user's computer to add, test, rename, edit and remove saved servers, and to log in and out of
   each. While none is saved, a tool call over stdio offers a link that can only add the first one (#98).
+- The tool `opengrok_servers` opens that page too, so that nobody needs a terminal for it. The agent does not get the link (#90).
 - `setup` opens the login page if OpenGrok requires a login. Variables that belong to one address, such as `OPENGROK_MCP_API_TOKEN`, are
   not used for saved servers (#98).
 - A login is only sent below the address it belongs to. After a redirect to another host, port, path or from `https://` to `http://`, the request has no login (#98).

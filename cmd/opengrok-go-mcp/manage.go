@@ -30,6 +30,7 @@ import (
 
 const (
 	manageIdle      = 30 * time.Minute
+	browserWait     = 3 * time.Second
 	maxFailedLogins = 5 // in a row, as on the login page
 )
 
@@ -727,8 +728,43 @@ func (f *firstServer) Offer() mcpserver.LoginOffer {
 		Advice: fmt.Sprintf("Give the user this link to add their OpenGrok server: %s It works only in a browser on the computer where the OpenGrok MCP server runs. "+
 			"Do not open or fill in the page yourself, and never ask for a password in the chat. "+
 			"When the user says that the server is added, call the tool again; no restart is needed. The link adds only the first server and stops working after %d minutes. "+
-			"To add another one later, the user runs the command \"opengrok-go-mcp servers\". "+
+			"To add another one later, call the tool opengrok_servers. "+
 			"If the user cannot open it, they can %s.", f.page.site.URL, int(login.LinkLifetime.Minutes()), other),
+	}
+}
+
+// serversPage opens the page for all servers from an MCP server. Its link only
+// goes to the browser.
+type serversPage struct {
+	mu   sync.Mutex
+	page *manager
+}
+
+func (p *serversPage) open() error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.page != nil {
+		select {
+		case <-p.page.site.Done:
+			p.page = nil
+		default:
+			p.page.site.Extend()
+		}
+	}
+	if p.page == nil {
+		page, err := openManager(false, manageIdle, nil)
+		if err != nil {
+			return err
+		}
+		p.page = page
+	}
+	opened, link := make(chan error, 1), p.page.site.URL
+	go func() { opened <- openBrowser(link) }()
+	select {
+	case err := <-opened:
+		return err
+	case <-time.After(browserWait): // some systems return only when the browser is closed
+		return nil
 	}
 }
 

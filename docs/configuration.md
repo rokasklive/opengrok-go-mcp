@@ -108,8 +108,8 @@ A client that does not update its list of tools must be reconnected after the se
 
 ### Page For Servers
 
-`opengrok-go-mcp servers` opens a page in the browser that lists the saved servers. There you can add, test, rename, edit and
-remove them, and log in and out of each.
+Ask your agent to open your OpenGrok servers, or run `opengrok-go-mcp servers`. A page opens in the browser that lists the saved servers. There
+you can add, test, rename, edit and remove them, and log in and out of each. The agent does not see the page or its link.
 
 - A new or changed server is tested first and saved only if it works. If it needs a login, the page asks for it. A new name alone is saved without a test.
 - The page shows the kind of each login, never the login itself. Logins that are replaced or whose server is removed are

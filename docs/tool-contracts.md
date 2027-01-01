@@ -117,6 +117,15 @@ before you raise it. `page_size` and `response_mode` state the configured defaul
 
 ---
 
+## Page For Servers
+
+**`opengrok_servers`** opens the [page for servers](configuration.md#page-for-servers) in the browser on the computer of the MCP server. All three
+surfaces have it, over stdio only, and only if `OPENGROK_MCP_BASE_URL` is not set. It has no input, no `server` field and is not in the capabilities.
+The result is a text without the link, because the link is enough to change the servers. Another call shows the same page while it is open. If
+no browser can be opened, `CONFIG_INVALID` names the command `opengrok-go-mcp servers`.
+
+---
+
 ## Instructions
 
 The server sends instructions of less than 1,000 characters (more with [several servers](#several-servers)) when a client connects, because some clients
@@ -396,7 +405,7 @@ Concrete error conditions that must fail with a clear message:
   resource only returns the text. If HTTP mode has no page, `suggestion` names the command to run and there is no `login_url`.
 - **First server** — while no server is saved, `CONFIG_INVALID` has a link in `suggestion` and `details.add_server_url` to a page where the
   user can add one, over stdio only. Pass it on, and call the tool again afterwards; no restart. With several
-  servers, the instructions over stdio name the command `opengrok-go-mcp servers`, which adds more. The link cannot show or change saved
+  servers, the instructions over stdio name the tool `opengrok_servers`, which adds more. The link cannot show or change saved
   servers. Clients with `mode: "url"` elicitation get it as for the login page, with the ID `opengrok_first_server`.
 - **File-read failures** — HTTP 404 on raw file fetch maps to `FILE_NOT_FOUND`
   with project/path guidance; other upstream HTTP errors use

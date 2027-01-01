@@ -160,16 +160,16 @@ footer .small { padding: .5rem 1.25rem; border-width: 2px; }
 {{else if eq .View "added"}}
 <h1>Server added</h1>
 <p class="notice" role="status">{{.Notice}}</p>
-<p>You can close this page and go back to your chat. To change it or to add more, run <code>opengrok-go-mcp servers</code>.</p>
+<p>You can close this page and go back to your chat. To change it or to add more, ask there to open your OpenGrok servers, or run <code>opengrok-go-mcp servers</code>.</p>
 
 {{else if eq .View "closed"}}
 <h1>Closed</h1>
 {{with .Error}}<p class="error" role="alert">{{.}}</p>{{end}}
-<p>You can close this page. To open it again, run <code>opengrok-go-mcp servers</code>.</p>
+<p>You can close this page. To open it again, ask in your chat to open your OpenGrok servers, or run <code>opengrok-go-mcp servers</code>.</p>
 
 {{else}}
 <h1>This link does not work any more</h1>
-<p>To see or change your servers, run <code>opengrok-go-mcp servers</code>. If you came here from a chat, ask there for a new link.</p>
+<p>Ask in your chat to open your OpenGrok servers, or run <code>opengrok-go-mcp servers</code>.</p>
 {{end}}
 </main>
 {{.Scene.Script}}

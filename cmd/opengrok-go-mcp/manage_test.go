@@ -571,7 +571,7 @@ func TestInstructionsNameThePage(t *testing.T) {
 	workAndOSS(t)
 	for transport, want := range map[string]bool{config.TransportStdio: true, config.TransportHTTP: false} { // others can reach an HTTP server
 		session := savedSession(t, func(cfg *config.Config) { cfg.Transport = transport })
-		if got := strings.Contains(session.InitializeResult().Instructions, "opengrok-go-mcp servers"); got != want {
+		if got := strings.Contains(session.InitializeResult().Instructions, "opengrok_servers"); got != want {
 			t.Errorf("%s: %v", transport, got)
 		}
 	}

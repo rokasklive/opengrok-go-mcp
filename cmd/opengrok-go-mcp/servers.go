@@ -29,9 +29,9 @@ type savedServers struct {
 func newSavedServers(cfg config.Config) (*mcp.Server, http.Handler) {
 	s := &savedServers{shared: cfg, logins: map[string]*userLogin{}}
 	if cfg.Transport == config.TransportStdio {
-		return mcpserver.NewRouter(cfg, version, s.open, &firstServer{}), s
+		return mcpserver.NewRouter(cfg, version, s.open, &firstServer{}, new(serversPage).open), s
 	}
-	return mcpserver.NewRouter(cfg, version, s.open, nil), s // others can reach an HTTP server
+	return mcpserver.NewRouter(cfg, version, s.open, nil, nil), s // others can reach an HTTP server
 }
 
 func (s *savedServers) open(entry config.SavedServer, saved *config.Saved, changed func()) *mcpserver.Runtime {
