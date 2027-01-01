@@ -133,7 +133,8 @@ var quotedLiteral = regexp.MustCompile("\"(?:[^\"\\\\]|\\\\.)*\"|`[^`]*`")
 // source line. If they go on in the next line, they end with an ellipsis.
 func signatureOf(d opengrok.Definition) string {
 	if strings.HasPrefix(d.Signature, "(") {
-		return d.Signature
+		signature, _ := shorten(d.Signature, maxLocatedSnippetBytes)
+		return signature
 	}
 	kind, _, _ := strings.Cut(d.Type, " in ")
 	if !slices.Contains([]string{"func", "function", "method", "constructor"}, kind) {

@@ -250,7 +250,7 @@ func (s *Service) search(ctx context.Context, req searchRequest) (SearchOutput, 
 		}
 	} else if req.includeSnippets == nil || *req.includeSnippets {
 		var noText []bool
-		hits, noText = s.restoreSnippets(ctx, project, hits)
+		hits, noText = s.restoreSnippets(ctx, project, req.query, hits)
 		if n := countTrue(noText); n > 0 {
 			warnings.add(warnSymbolNamesMissing, fmt.Sprintf(
 				"%d results have no snippet, because OpenGrok did not send the source text and the definitions of their files do not have it either. Read the line to see it.", n))
@@ -331,7 +331,7 @@ func (s *Service) search(ctx context.Context, req searchRequest) (SearchOutput, 
 		fetched = make(map[fileKey]fileFetchResult)
 	}
 	hits = s.locatePhraseHits(ctx, hits, project, req, budget, expanding, fetched, warnings)
-	results := s.results(hits, project, req.symbol, s.includeLinks(req.includeLinks), warnings)
+	results := s.results(hits, project, req, s.includeLinks(req.includeLinks), warnings)
 	results, shortened := groupCommits(results, req)
 	for i := range results {
 		// OpenGrok sends this instead of text for a match without a line.
@@ -364,6 +364,11 @@ func (s *Service) search(ctx context.Context, req searchRequest) (SearchOutput, 
 			results[i].Snippet = nil
 		}
 	}
+
+	if slices.ContainsFunc(results, func(r Result) bool { return r.cut && r.Snippet != nil }) {
+		s.warnLinesShortened(warnings)
+	}
+	s.limitResults(results, project, req.responseMode == "compact", warnings, query, nextCursor, projects)
 
 	if req.responseMode == "compact" {
 		if req.includeLinks == nil || !*req.includeLinks {

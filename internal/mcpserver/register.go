@@ -3,6 +3,7 @@
 package mcpserver
 
 import (
+	"context"
 	"sync/atomic"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -13,6 +14,7 @@ import (
 // already known. NewStartingMCPServer finds them out while it runs.
 func NewMCPServer(cfg config.Config, backend Backend, version string) *mcp.Server {
 	server, _ := newMCPServer(cfg, backend, version)
+	server.AddReceivingMiddleware(replyLimitMiddleware(cfg.MaxReplyBytes))
 	return server
 }
 
@@ -39,6 +41,8 @@ type toolSet struct {
 	validator compactValidator
 	// instructions is a string. A client can read it while register runs.
 	instructions atomic.Value
+	// settle waits a short time for the first check of OpenGrok, or is nil.
+	settle func(context.Context)
 }
 
 // register adds the tools and resources for cfg, replacing those with the same

@@ -34,6 +34,7 @@ func TestIndexTimeInProjectsAndCapabilities(t *testing.T) {
 					t.Errorf("%s = %s, want index_updated_at %q", name, text, want)
 				}
 			}
+			synctest.Wait() // for a request in the background
 			if backend.indexTimeCalls != wantCalls {
 				t.Errorf("requests = %d, want %d", backend.indexTimeCalls, wantCalls)
 			}
@@ -47,10 +48,13 @@ func TestIndexTimeInProjectsAndCapabilities(t *testing.T) {
 
 		time.Sleep(indexTimeTTL)
 		backend.indexTimeErr = errors.New("down")
-		check("", 2)
+		check("2026-01-01T11:00:00Z", 2)
+		check("2026-01-01T11:00:00Z", 2) // the last answer stays after a failure
 
 		time.Sleep(indexTimeTTL)
 		backend.indexTimeErr, backend.indexTime = nil, time.Unix(0, 0)
+		service.indexTime(context.Background())
+		synctest.Wait()
 		check("", 3)
 	})
 }
@@ -81,6 +85,36 @@ func TestIndexTimeSurvivesACanceledCaller(t *testing.T) {
 		// Whoever waited for the first request uses its answer.
 		if got := service.indexTime(context.Background()); got != "2026-01-01T12:00:00Z" || backend.indexTimeCalls != 1 {
 			t.Errorf("got %q after %d requests, want the answer of the first request", got, backend.indexTimeCalls)
+		}
+	})
+}
+
+// A slow OpenGrok delays only the first call.
+func TestIndexTimeIsRefreshedInTheBackground(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		backend := &fakeBackend{indexTime: time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)}
+		service := NewService(testConfig(), slowIndexTime{backend})
+		took := func(want string) time.Duration {
+			t.Helper()
+			start := time.Now()
+			if got := service.indexTime(context.Background()); got != want {
+				t.Errorf("index time = %s, want %s", got, want)
+			}
+			return time.Since(start)
+		}
+		if got := took("2026-01-01T12:00:00Z"); got != time.Second {
+			t.Errorf("first call took %v, want that of the request", got)
+		}
+		backend.indexTime = backend.indexTime.Add(time.Hour)
+		time.Sleep(indexTimeTTL)
+		for range 2 { // they share the request
+			if got := took("2026-01-01T12:00:00Z"); got != 0 {
+				t.Errorf("later call waited %v", got)
+			}
+		}
+		time.Sleep(2 * time.Second)
+		if took("2026-01-01T13:00:00Z"); backend.indexTimeCalls != 2 {
+			t.Errorf("requests = %d, want 2", backend.indexTimeCalls)
 		}
 	})
 }

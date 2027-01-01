@@ -19,28 +19,54 @@ import (
 const (
 	indexTimeTTL     = time.Minute
 	indexTimeTimeout = 2 * time.Second
+	// newestCommitKept is how long the date of a project that is not used is remembered.
+	newestCommitKept = time.Hour
 )
 
-// indexTime returns when OpenGrok last updated its index, or "" if it does not
-// say. The answer is kept for a minute, a failure too.
-func (s *Service) indexTime(ctx context.Context) string {
-	s.indexTimeMu.Lock()
-	defer s.indexTimeMu.Unlock()
-	if !s.indexTimeChecked.IsZero() && time.Since(s.indexTimeChecked) < indexTimeTTL {
-		return s.indexTimeValue
+// get returns the last answer of look, which is asked again after a minute. Callers only
+// wait for it if no earlier answer is known. Otherwise it runs in the background, and the
+// earlier answer stays if it fails.
+func (c *checkedTime) get(look func() (value string, noHistory bool, err error)) (value string, noHistory bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	store := func(value string, noHistory bool, err error) {
+		if err == nil {
+			c.value, c.noHistory = value, noHistory
+		}
+		c.checked = time.Now()
 	}
+	switch {
+	case !c.checked.IsZero() && time.Since(c.checked) < indexTimeTTL || c.refreshing:
+	case c.value == "" && !c.noHistory:
+		store(look())
+	default:
+		c.refreshing = true
+		go func() {
+			value, noHistory, err := look()
+			c.mu.Lock()
+			defer c.mu.Unlock()
+			store(value, noHistory, err)
+			c.refreshing = false
+		}()
+	}
+	return c.value, c.noHistory
+}
 
-	// The lookup goes on if the caller gives up. Whoever waits for the lock then
-	// finds an answer, instead of starting over and waiting longer.
-	request, cancel := context.WithTimeout(opengrok.BackgroundRead(context.WithoutCancel(ctx)), indexTimeTimeout)
-	defer cancel()
-	indexed, err := s.backend.IndexTime(request)
-	s.indexTimeValue = ""
-	if err == nil && indexed.Unix() > 0 { // 1970 means never
-		s.indexTimeValue = indexed.UTC().Format(time.RFC3339)
-	}
-	s.indexTimeChecked = time.Now()
-	return s.indexTimeValue
+// indexTime returns when OpenGrok last updated its index, or "" if it does not
+// say. See checkedTime.get for how long the answer is kept.
+func (s *Service) indexTime(ctx context.Context) string {
+	value, _ := s.indexUpdated.get(func() (string, bool, error) {
+		// The lookup goes on if the caller gives up. Whoever waits for the lock then
+		// finds an answer, instead of starting over and waiting longer.
+		request, cancel := context.WithTimeout(opengrok.BackgroundRead(context.WithoutCancel(ctx)), indexTimeTimeout)
+		defer cancel()
+		indexed, err := s.backend.IndexTime(request)
+		if err != nil || indexed.Unix() <= 0 { // 1970 means never
+			return "", false, err
+		}
+		return indexed.UTC().Format(time.RFC3339), false, nil
+	})
+	return value
 }
 
 // maxDatedProjects is the largest project list that has the date of each project,
@@ -50,8 +76,8 @@ const maxDatedProjects = 10
 // newestCommit returns the date of the newest commit of a project in the index, or ""
 // if OpenGrok does not say by the deadline, and whether that is because the project has
 // no history. The date hints at how old the copy of the project
-// is, which can be much older than the index. The answer is kept for a minute, a
-// failure too. As in indexTime, callers share one lookup, which goes on if they give up.
+// is, which can be much older than the index. As in indexTime, callers share one lookup
+// a minute, which goes on if they give up.
 func (s *Service) newestCommit(ctx context.Context, project string, deadline time.Time) (date string, noHistory bool) {
 	if !s.cfg.Capabilities.FileHistory || project == "" {
 		return "", false
@@ -68,29 +94,32 @@ func (s *Service) newestCommit(ctx context.Context, project string, deadline tim
 			}
 			defer old.mu.Unlock()
 			// Without a time, its lookup is about to start.
-			return !old.checked.IsZero() && time.Since(old.checked) >= indexTimeTTL
+			return !old.checked.IsZero() && !old.refreshing && time.Since(old.checked) >= newestCommitKept
 		})
 		last = &checkedTime{}
 		s.newestCommits[project] = last
 	}
 	s.newestCommitMu.Unlock()
 
-	last.mu.Lock()
-	defer last.mu.Unlock()
-	if !last.checked.IsZero() && time.Since(last.checked) < indexTimeTTL {
-		return last.value, last.noHistory
-	}
-	request, cancel := context.WithDeadline(opengrok.BackgroundRead(context.WithoutCancel(ctx)), deadline)
-	defer cancel()
-	history, err := s.backend.History(request, project, "", 0, 1, false)
-	last.value = ""
-	if err == nil && len(history.Entries) > 0 && history.Entries[0].Date > 0 {
-		last.value = time.UnixMilli(history.Entries[0].Date).UTC().Format(time.RFC3339)
-	}
-	var status *opengrok.StatusError
-	last.noHistory = err == nil && len(history.Entries) == 0 || errors.As(err, &status) && status.Code == http.StatusNotFound
-	last.checked = time.Now()
-	return last.value, last.noHistory
+	return last.get(func() (string, bool, error) {
+		request, cancel := context.WithDeadline(opengrok.BackgroundRead(context.WithoutCancel(ctx)), deadline)
+		defer cancel()
+		select {
+		case s.historySlots <- struct{}{}:
+			defer func() { <-s.historySlots }()
+		case <-request.Done():
+			return "", false, request.Err()
+		}
+		history, err := s.backend.History(request, project, "", 0, 1, false)
+		var status *opengrok.StatusError
+		switch {
+		case err == nil && len(history.Entries) == 0 || errors.As(err, &status) && status.Code == http.StatusNotFound:
+			return "", true, nil
+		case err == nil && history.Entries[0].Date > 0:
+			return time.UnixMilli(history.Entries[0].Date).UTC().Format(time.RFC3339), false, nil
+		}
+		return "", false, err
+	})
 }
 
 // addNewestCommits dates the projects of a short list, for at most indexTimeTimeout.
@@ -98,12 +127,9 @@ func (s *Service) newestCommit(ctx context.Context, project string, deadline tim
 // waits for a slow server.
 func (s *Service) addNewestCommits(ctx context.Context, items []ProjectItem) {
 	deadline := time.Now().Add(indexTimeTimeout)
-	slots := make(chan struct{}, s.contextFetchConcurrency())
 	var wg sync.WaitGroup
 	for i := range items {
 		wg.Go(func() {
-			slots <- struct{}{}
-			defer func() { <-slots }()
 			items[i].NewestCommitAt, items[i].noHistory = s.newestCommit(ctx, items[i].Project, deadline)
 		})
 	}

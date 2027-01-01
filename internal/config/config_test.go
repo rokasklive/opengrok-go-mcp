@@ -446,6 +446,17 @@ func TestFromEnvExpansionBudgets(t *testing.T) {
 	}
 }
 
+func TestFromEnvReplyLimits(t *testing.T) {
+	if cfg := FromEnv(); cfg.MaxLineLength != 2000 || cfg.MaxReplyBytes != 500_000 {
+		t.Errorf("defaults = %d, %d", cfg.MaxLineLength, cfg.MaxReplyBytes)
+	}
+	t.Setenv("OPENGROK_MCP_MAX_LINE_LENGTH", "500")
+	t.Setenv("OPENGROK_MCP_MAX_REPLY_BYTES", "50000")
+	if cfg := FromEnv(); cfg.MaxLineLength != 500 || cfg.MaxReplyBytes != 50_000 {
+		t.Errorf("limits = %d, %d", cfg.MaxLineLength, cfg.MaxReplyBytes)
+	}
+}
+
 func TestFromEnvRetryDefaults(t *testing.T) {
 	cfg := FromEnv()
 	if cfg.RetryMaxAttempts != 2 {

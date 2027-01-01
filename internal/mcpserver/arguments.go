@@ -47,7 +47,7 @@ func (s *Service) checkArguments(ctx context.Context, query, project string, hit
 		}
 		text := definitionText(onLine[i])
 		if hit.Snippet == nil {
-			hit.Snippet = shortSnippet(text)
+			restoreSnippet(hit, onLine[i], matches)
 		}
 		if len(onLine[i]) == 0 || matches == nil {
 			unchecked[i] = true
@@ -70,17 +70,23 @@ func (s *Service) checkArguments(ctx context.Context, query, project string, hit
 
 // restoreSnippets fills in the text of lines that OpenGrok did not send, from the
 // definitions of the file. missing marks those that stay without.
-func (s *Service) restoreSnippets(ctx context.Context, project string, hits []opengrok.Hit) (restored []opengrok.Hit, missing []bool) {
+func (s *Service) restoreSnippets(ctx context.Context, project, query string, hits []opengrok.Hit) (restored []opengrok.Hit, missing []bool) {
 	noText := func(h opengrok.Hit) bool { return h.Snippet == nil && h.LineNumber > 0 }
 	missing = make([]bool, len(hits))
 	if !slices.ContainsFunc(hits, noText) {
 		return hits, missing
 	}
 	restored = slices.Clone(hits)
+	words := plainName.FindAllString(query, -1)
+	searchedWord := func(name string) bool {
+		return slices.ContainsFunc(words, func(word string) bool {
+			return strings.EqualFold(word, name) && !slices.Contains([]string{"AND", "OR", "NOT"}, word)
+		})
+	}
 	onLine := s.definitionsOnLines(ctx, project, hits, noText)
 	for i := range restored {
 		if noText(restored[i]) {
-			restored[i].Snippet = shortSnippet(definitionText(onLine[i]))
+			restoreSnippet(&restored[i], onLine[i], searchedWord)
 			missing[i] = restored[i].Snippet == nil
 		}
 	}
@@ -90,21 +96,40 @@ func (s *Service) restoreSnippets(ctx context.Context, project string, hits []op
 // definitionText returns the source line of definitions on the same line, without
 // its indentation. OpenGrok only sends it for those that are not arguments.
 func definitionText(onLine []opengrok.Definition) string {
-	for _, d := range onLine {
-		if d.Type != "argument" && d.Text != "" {
-			return d.Text
-		}
-	}
-	return ""
+	text, _ := definitionOf(onLine)
+	return text
 }
 
-// shortSnippet returns nil for a text that is not known.
-func shortSnippet(text string) *string {
-	if text == "" {
-		return nil
+// definitionOf returns that line, and the name that it is known for.
+func definitionOf(onLine []opengrok.Definition) (text, symbol string) {
+	for _, d := range onLine {
+		if d.Type != "argument" && d.Text != "" {
+			return d.Text, d.Symbol
+		}
 	}
-	text = strings.ToValidUTF8(text[:min(len(text), maxLocatedSnippetBytes)], "")
-	return &text
+	return "", ""
+}
+
+// restoreSnippet sets the source line of a hit from the definitions on it, if it is known.
+// Its match is the first name that matches, or else what the line defines.
+func restoreSnippet(hit *opengrok.Hit, onLine []opengrok.Definition, matches func(string) bool) {
+	text, symbol := definitionOf(onLine)
+	if text == "" {
+		return
+	}
+	hit.Snippet = &text
+	if i := strings.Index(text, symbol); i >= 0 {
+		hit.MatchStart, hit.MatchEnd = i, i+len(symbol)
+	}
+	if matches == nil {
+		return
+	}
+	for _, at := range plainName.FindAllStringIndex(text, -1) {
+		if matches(text[at[0]:at[1]]) {
+			hit.MatchStart, hit.MatchEnd = at[0], at[1]
+			return
+		}
+	}
 }
 
 // definitionsOnLines returns the definitions on the line of each hit that want

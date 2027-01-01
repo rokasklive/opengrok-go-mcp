@@ -130,6 +130,9 @@ type Result struct {
 	Metadata             map[string]any `json:"metadata,omitempty"`
 	// OtherFiles has the other files on this page that the commit in Snippet changed.
 	OtherFiles []string `json:"other_files,omitempty"`
+
+	match lineMatch // start of the match in the snippet
+	cut   bool      // the snippet is only a part of the line
 }
 
 type Citation struct {
@@ -182,6 +185,7 @@ type FileContextInput struct {
 	After              int     `json:"after,omitempty" jsonschema:"lines after line_number; 0 uses the default of context_budget"`
 	StartLine          int     `json:"start_line,omitempty" jsonschema:"first line to read, instead of the whole file"`
 	EndLine            int     `json:"end_line,omitempty" jsonschema:"last line to read; default is the end of the file"`
+	StartColumn        int     `json:"start_column,omitempty" jsonschema:"first character of each line to return, to read on in a line that was cut; default 1"`
 	LineNumbers        *bool   `json:"line_numbers,omitempty" jsonschema:"false leaves out the line number and | that start each line of content"`
 	IncludeAnnotations bool    `json:"include_annotations,omitempty" jsonschema:"true adds blame: the commit that last changed each returned line; can take seconds"`
 	IncludeLinks       *bool   `json:"include_links,omitempty" jsonschema:"whether to return display_url and raw_url; {include_links}"`
@@ -195,6 +199,7 @@ type ReadFileInput struct {
 	FilePath           string  `json:"file_path" jsonschema:"REQUIRED. Project-relative path, such as the file_path of a search result"`
 	StartLine          int     `json:"start_line,omitempty" jsonschema:"first line to read, instead of the whole file"`
 	EndLine            int     `json:"end_line,omitempty" jsonschema:"last line to read; default is the end of the file"`
+	StartColumn        int     `json:"start_column,omitempty" jsonschema:"first character of each line to return, to read on in a line that was cut; default 1"`
 	LineNumbers        *bool   `json:"line_numbers,omitempty" jsonschema:"false leaves out the line number and | that start each line of content"`
 	Cursor             *string `json:"cursor,omitempty" jsonschema:"next_cursor from the previous response; repeat the other arguments"`
 	IncludeAnnotations bool    `json:"include_annotations,omitempty" jsonschema:"true adds blame: the commit that last changed each returned line; can take seconds"`
@@ -516,6 +521,8 @@ type SearchAndReadResult struct {
 	RawURL            *string  `json:"raw_url,omitempty"`
 	ResourceURI       string   `json:"resource_uri,omitempty"`
 	OtherFiles        []string `json:"other_files,omitempty"`
+
+	match lineMatch // as in Result
 }
 
 type FindSymbolAndReferencesInput struct {

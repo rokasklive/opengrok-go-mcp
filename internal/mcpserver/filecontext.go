@@ -52,7 +52,8 @@ func (s *Service) GetFileContext(ctx context.Context, input FileContextInput) (F
 	if input.LineNumber > 0 {
 		read = s.windowedFileContext
 	}
-	output, err := read(projects[0], content, input)
+	limits := newWarningSet()
+	output, err := read(projects[0], content, input, limits)
 	if err == nil && input.IncludeAnnotations {
 		output.AnnotationsAvailable = new(bool)
 		if output.EndLine > 0 {
@@ -68,13 +69,14 @@ func (s *Service) GetFileContext(ctx context.Context, input FileContextInput) (F
 	if err != nil {
 		return output, err
 	}
+	warnings := newWarningSet()
 	if cursorValue(input.Cursor) == "" {
 		// Only after a read that worked, so that an expired login is not sent three times.
-		warnings := newWarningSet()
 		s.warnOldCopy(ctx, warnings, projects)
-		warnings.merge(output.WarningFields)
-		output.WarningFields = s.warningFields(warnings)
 	}
+	warnings.merge(output.WarningFields)
+	warnings.items = append(warnings.items, limits.items...)
+	output.WarningFields = s.warningFields(warnings)
 	return output, nil
 }
 
@@ -84,6 +86,8 @@ func validateLineRange(input FileContextInput) error {
 	}
 	message := ""
 	switch {
+	case input.StartColumn < 0:
+		message = "Use a start_column of 1 or more. It counts characters from the start of a line."
 	case input.StartLine == 0 && input.EndLine == 0:
 	case input.LineNumber > 0:
 		message = "Use line_number with before and after, or start_line and end_line, but not both."
@@ -112,10 +116,10 @@ func numberLines(content string, start, end int) string {
 	return b.String()
 }
 
-func (s *Service) windowedFileContext(project string, content string, input FileContextInput) (FileContextOutput, error) {
-	selectedContent, selectedLine, startLine, endLine, capped := fileContextLines(content, input)
-	lines := fileLines(content)
+func (s *Service) windowedFileContext(project string, content string, input FileContextInput, limits *warningSet) (FileContextOutput, error) {
+	lines, selectedLine, startLine, endLine, capped := fileContextLines(content, input)
 	totalLines := len(lines)
+	selectedContent := ""
 	fileLinks := s.links.File(project, input.FilePath, selectedLine)
 	var hint *string
 	if capped {
@@ -124,6 +128,21 @@ func (s *Service) windowedFileContext(project string, content string, input File
 			maxContextWindowLines, startLine, endLine, totalLines,
 		)
 		hint = &hintText
+	}
+	if totalLines > 0 {
+		window := s.readLines(lines[startLine-1:endLine], input.StartColumn)
+		from, to := s.fitLines(window, min(max(selectedLine, startLine), endLine)-startLine)
+		if to-from < len(window) {
+			startLine, endLine, capped = startLine+from, startLine+to-1, true
+			hintText := fmt.Sprintf("Showing lines %d–%d of %d, because the reply would be too large with more. Request another window (a different line_number) to see lines outside it.", startLine, endLine, totalLines)
+			hint = &hintText
+			limits.add(warnReplyLimited, hintText)
+		}
+		selectedContent = strings.Join(window[from:to], "\n")
+		if s.warnCutLines(lines[startLine-1:endLine], startLine, input.StartColumn, limits) && !capped {
+			text := cutLinesHint
+			capped, hint = true, &text
+		}
 	}
 	output := FileContextOutput{
 		Project:     project,
@@ -147,7 +166,7 @@ func (s *Service) windowedFileContext(project string, content string, input File
 	return output, nil
 }
 
-func (s *Service) pagedFileContext(project string, content string, input FileContextInput) (FileContextOutput, error) {
+func (s *Service) pagedFileContext(project string, content string, input FileContextInput, limits *warningSet) (FileContextOutput, error) {
 	startLine, lastLine := max(input.StartLine, 1), input.EndLine
 
 	if input.Cursor != nil && *input.Cursor != "" {
@@ -194,14 +213,18 @@ func (s *Service) pagedFileContext(project string, content string, input FileCon
 
 	endLine := min(startLine+filePageSize-1, lastLine)
 
-	var selectedContent string
-	if startLine == 1 && endLine == totalLines {
-		selectedContent = content
-	} else {
-		selectedContent = strings.Join(lines[startLine-1:endLine], "\n")
+	page := s.readLines(lines[startLine-1:endLine], input.StartColumn)
+	if _, n := s.fitLines(page, 0); n < len(page) {
+		page, endLine = page[:n], startLine+n-1
+		limits.add(warnReplyLimited, fmt.Sprintf("This page ends at line %d, because the reply would be too large with more. Pass next_cursor to read on.", endLine))
+	}
+	selectedContent := strings.Join(page, "\n")
+	if startLine == 1 && endLine == totalLines && strings.HasSuffix(content, "\n") {
+		selectedContent += "\n"
 	}
 
-	truncated := endLine < lastLine
+	moreLines := endLine < lastLine
+	linesCut := s.warnCutLines(lines[startLine-1:endLine], startLine, input.StartColumn, limits)
 
 	citedLine := 0
 	if input.StartLine > 0 {
@@ -211,7 +234,7 @@ func (s *Service) pagedFileContext(project string, content string, input FileCon
 
 	var nextCursor *string
 	var hint *string
-	if truncated {
+	if moreLines {
 		encoded, err := cursor.EncodeFile(s.cursorScope, cursor.FileState{
 			Project:   project,
 			FilePath:  input.FilePath,
@@ -228,6 +251,9 @@ func (s *Service) pagedFileContext(project string, content string, input FileCon
 			hintText = fmt.Sprintf("Showing lines %d–%d of the range up to %d. Pass next_cursor to read the rest of it.", startLine, endLine, lastLine)
 		}
 		hint = &hintText
+	} else if linesCut {
+		text := cutLinesHint
+		hint = &text
 	}
 
 	output := FileContextOutput{
@@ -237,7 +263,7 @@ func (s *Service) pagedFileContext(project string, content string, input FileCon
 		StartLine:   startLine,
 		EndLine:     endLine,
 		TotalLines:  totalLines,
-		Truncated:   truncated,
+		Truncated:   moreLines || linesCut,
 		Content:     selectedContent,
 		DisplayURL:  fileLinks.DisplayURL,
 		RawURL:      fileLinks.RawURL,
@@ -253,28 +279,22 @@ func (s *Service) pagedFileContext(project string, content string, input FileCon
 	return output, nil
 }
 
-func fileContextLines(content string, input FileContextInput) (string, int, int, int, bool) {
-	lines := fileLines(content)
+// fileContextLines returns the lines of the file, and which of them a window shows.
+func fileContextLines(content string, input FileContextInput) (lines []string, selectedLine, startLine, endLine int, capped bool) {
+	lines = fileLines(content)
 	totalLines := len(lines)
-	if input.LineNumber <= 0 {
-		if totalLines == 0 {
-			return content, 0, 0, 0, false
-		}
-
-		return content, 0, 1, totalLines, false
-	}
 	if totalLines == 0 {
-		return "", 0, 0, 0, false
+		return lines, 0, 0, 0, false
 	}
 
 	before := contextWindow(input.Before, defaultBefore)
 	after := contextWindow(input.After, defaultAfter)
-	selectedLine := min(input.LineNumber, totalLines)
+	selectedLine = min(input.LineNumber, totalLines)
 	// The window is anchored on the requested line, so a line_number past EOF
 	// yields only the clamped last line rather than a window before it.
-	startLine, endLine, capped := windowBounds(totalLines, input.LineNumber, before, after)
+	startLine, endLine, capped = windowBounds(totalLines, input.LineNumber, before, after)
 
-	return strings.Join(lines[startLine-1:endLine], "\n"), selectedLine, startLine, endLine, capped
+	return lines, selectedLine, startLine, endLine, capped
 }
 
 // maxContextWindowLines bounds every line_number-centred window — the same
@@ -325,14 +345,10 @@ func contextWindow(value int, defaultValue int) int {
 	return value
 }
 
-func extractWindow(content string, lineNumber int, before int, after int) ResultContext {
-	window, _ := extractCappedWindow(content, lineNumber, before, after)
-	return window
-}
-
 // extractCappedWindow extracts a window for an indexed line. An absent anchor
-// yields an empty window. The boolean reports a cap on a valid window.
-func extractCappedWindow(content string, lineNumber int, before int, after int) (ResultContext, bool) {
+// yields an empty window. The boolean reports a cap on a valid window. match is the
+// text of the line that must be in it.
+func (s *Service) extractCappedWindow(content string, lineNumber, before, after int, match lineMatch, warnings *warningSet) (ResultContext, bool) {
 	lines := fileLines(content)
 	totalLines := len(lines)
 	if lineNumber <= 0 || lineNumber > totalLines {
@@ -340,7 +356,7 @@ func extractCappedWindow(content string, lineNumber int, before int, after int) 
 	}
 	startLine, endLine, capped := windowBounds(totalLines, lineNumber, before, after)
 	return ResultContext{
-		Content:   numberLines(strings.Join(lines[startLine-1:endLine], "\n"), startLine, endLine),
+		Content:   s.sourceWindow(lines, startLine, endLine, map[int]lineMatch{lineNumber: match}, warnings),
 		StartLine: startLine,
 		EndLine:   endLine,
 	}, capped

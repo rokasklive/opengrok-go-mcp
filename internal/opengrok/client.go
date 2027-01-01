@@ -160,6 +160,8 @@ type Hit struct {
 	FilePath             string
 	LineNumber           int
 	Snippet              *string // nil if OpenGrok did not send the source text
+	MatchStart           int     // offset of the first match in Snippet, or 0
+	MatchEnd             int     // where it ends
 	Tag                  string
 	AttributionUncertain bool
 	AttributionWarning   string
@@ -758,11 +760,14 @@ func (r searchResponse) toResult(projects []string, defaultProject string) Searc
 			attributionWarning = "OpenGrok result path did not match any requested project; pass an explicit project or narrow the query."
 		}
 		for _, hit := range hits {
+			snippet, matchStart, matchEnd := cleanSnippet(hit.Line)
 			result.Hits = append(result.Hits, Hit{
 				Project:              project,
 				FilePath:             filePath,
 				LineNumber:           int(hit.LineNumber),
-				Snippet:              cleanSnippet(hit.Line),
+				Snippet:              snippet,
+				MatchStart:           matchStart,
+				MatchEnd:             matchEnd,
 				Tag:                  hit.Tag,
 				AttributionUncertain: uncertain,
 				AttributionWarning:   attributionWarning,
@@ -802,12 +807,21 @@ var snippetMarkup = strings.NewReplacer("<b>", "", "</b>", "", "<br/>", " ")
 // Tags go before entities are decoded: a literal `<b>` in the source must
 // survive, and OpenGrok marks matches after escaping, so a symbol named "lt"
 // turns `&lt;` into `&<b>lt</b>;`.
-func cleanSnippet(line string) *string {
+//
+// start and end are the offsets of the first match in the plain text.
+func cleanSnippet(line string) (text *string, start, end int) {
 	if strings.HasPrefix(line, "<html>") {
-		return nil
+		return nil, 0, 0
 	}
 	snippet := html.UnescapeString(snippetMarkup.Replace(line))
-	return &snippet
+	if before, after, marked := strings.Cut(line, "<b>"); marked {
+		match, _, _ := strings.Cut(after, "</b>")
+		// Cutting inside an entity can give a longer text than the whole line has.
+		length := func(text string) int { return min(len(html.UnescapeString(snippetMarkup.Replace(text))), len(snippet)) }
+		start = length(before)
+		end = max(start, length(before+match))
+	}
+	return &snippet, start, end
 }
 
 func normalizePath(path string, projects []string, defaultProject string) (string, string, string, bool) {

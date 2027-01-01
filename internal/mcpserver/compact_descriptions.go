@@ -108,7 +108,7 @@ func compactReadDescription(cfg config.Config) string {
 		content = joinDescriptionParts(
 			"Use project + file_path (and line_number for context) from a prior search/symbol result",
 			"Each line of content starts with its number and |, as in 12|text; cite that number",
-			"For a part of a file, use operation=file with start_line and end_line, or operation=context (there is no offset/limit); if truncated=true, pass next_cursor as cursor",
+			"For a part of a file, use operation=file with start_line and end_line, or operation=context (there is no offset/limit); if there is a next_cursor, pass it as cursor",
 			"Do not WebFetch display_url/raw_url — this tool sends configured auth and falls back to /raw",
 			"Cite the file as [path:line](citation.url)",
 		)

@@ -96,7 +96,7 @@ func (s *Service) SearchAndRead(ctx context.Context, input SearchAndReadInput) (
 			readResults = append(readResults, compoundSearchHit(result, ResultContext{}))
 			continue
 		}
-		window, capped, stale := s.searchHitWindow(&result, read.content, before, after)
+		window, capped, stale := s.searchHitWindow(&result, read.content, before, after, warnings)
 		if stale {
 			warnings.addStaleSearchHit()
 		}
@@ -106,7 +106,8 @@ func (s *Service) SearchAndRead(ctx context.Context, input SearchAndReadInput) (
 		readResults = append(readResults, compoundSearchHit(result, window))
 	}
 
-	joinWindows(readResults, fetched)
+	s.joinWindows(readResults, fetched, warnings)
+	s.limitReadResults(readResults, searchOutput.Project, searchOutput.compact, warnings, searchOutput.Query, searchOutput.NextCursor, searchOutput.Projects)
 
 	if failedReads > 0 {
 		unit := "file"
@@ -152,7 +153,7 @@ func (s *Service) SearchAndRead(ctx context.Context, input SearchAndReadInput) (
 
 // joinWindows returns lines that several results of a file have in common only once.
 // Windows that overlap become one, in the first of the results.
-func joinWindows(results []SearchAndReadResult, fetched map[fileKey]fileFetchResult) {
+func (s *Service) joinWindows(results []SearchAndReadResult, fetched map[fileKey]fileFetchResult, warnings *warningSet) {
 	files := map[fileKey][]int{}
 	for i, r := range results {
 		if r.StartLine > 0 {
@@ -170,13 +171,14 @@ func joinWindows(results []SearchAndReadResult, fetched map[fileKey]fileFetchRes
 			}
 			if n > 1 {
 				first := slices.Min(indexes[:n])
+				matches := map[int]lineMatch{}
 				for _, i := range indexes[:n] {
 					r := &results[i]
+					matches[r.LineNumber] = r.match
 					r.StartLine, r.EndLine = start, end
 					r.Content, r.SameContentAsLine = "", results[first].LineNumber
 				}
-				lines := fileLines(fetched[key].content)[start-1 : end]
-				results[first].Content = numberLines(strings.Join(lines, "\n"), start, end)
+				results[first].Content = s.sourceWindow(fileLines(fetched[key].content), start, end, matches, warnings)
 				results[first].SameContentAsLine = 0
 			}
 			indexes = indexes[n:]
@@ -204,6 +206,7 @@ func compoundSearchHit(result Result, window ResultContext) SearchAndReadResult 
 		RawURL:               result.RawURL,
 		ResourceURI:          result.ResourceURI,
 		OtherFiles:           result.OtherFiles,
+		match:                result.match,
 	}
 }
 
@@ -309,7 +312,7 @@ func (s *Service) FindSymbolAndReferences(ctx context.Context, input FindSymbolA
 			if err != nil {
 				warnings.add(warnFileReadFailed, "Could not read the definition file. The indexed definition is included without a source window. Verify the current source before citing the line.")
 			} else {
-				window, _, staleDefinition = s.searchHitWindow(&defResult, content, budget.ContextBefore, budget.ContextAfter)
+				window, _, staleDefinition = s.searchHitWindow(&defResult, content, budget.ContextBefore, budget.ContextAfter, warnings)
 			}
 		}
 		def := compoundSearchHit(defResult, window)
@@ -358,6 +361,19 @@ func (s *Service) FindSymbolAndReferences(ctx context.Context, input FindSymbolA
 		warnings.add(warnFewFiles, fewFilesWarning(refOutput, input.PathExclude))
 	}
 	warnings.merge(refOutput.WarningFields)
+	s.limitFound(definition, others, refOutput.Results, refOutput.Project, refOutput.compact, warnings, input.Symbol, refOutput.NextCursor, refOutput.Projects)
+	// Of the warnings about the definitions, those count that are about the ones returned.
+	returned := candidates[:min(len(candidates), maxOtherDefinitions+1)]
+	if slices.ContainsFunc(returned, func(r Result) bool { return r.cut }) {
+		s.warnLinesShortened(warnings)
+	}
+	if slices.ContainsFunc(returned, func(r Result) bool { return r.Snippet == nil }) {
+		for _, w := range defOutput.Warnings {
+			if w.Code == warnReplyLimited {
+				warnings.addOnce(w.Code, w.Message)
+			}
+		}
+	}
 	if staleDefinition {
 		warnings.addStaleSearchHit()
 	}

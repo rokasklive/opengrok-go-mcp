@@ -80,8 +80,9 @@ change before a stable release.
 
 - **The index time covers the whole server.** `index_updated_at`, in the project list and in
   `opengrok://capabilities`, is when OpenGrok last finished indexing. It does not say when a
-  single project was last updated or whether its source was fetched before that. It can be a
-  minute old, and is missing if OpenGrok does not report it.
+  single project was last updated or whether its source was fetched before that. It can be
+  older than a minute after a pause, because a call returns the last known time and asks for
+  a new one in the background. It is missing if OpenGrok does not report it.
 
 - **The age of a project is that of its newest commit.** `newest_commit_at` cannot tell an old copy
   from a project without recent changes. It is missing for lists of more than 10 projects, and, with the warning `NEWEST_COMMIT_UNKNOWN`, for projects without history.
@@ -197,8 +198,10 @@ change before a stable release.
   through to the `none` source. The resolved list is a startup snapshot — projects
   added after startup are rejected as unknown until restart.
 
-- **The tool list can change shortly after startup.** The server lists every tool
-  before it has checked OpenGrok, and removes those that do not work afterwards. A
+- **The tool list can change shortly after startup.** The first list waits up to 300 ms
+  for the check of OpenGrok. If that takes longer, or fails, for example because a login
+  is missing, the server lists every tool and removes those that do not work afterwards.
+  With several servers, all tools are always listed. A
   client that ignores `tools/list_changed` keeps showing them; calling one returns
   `TOOL_UNAVAILABLE`. Once a check has succeeded, the list stays as it is until
   restart, even if one of the probes failed only for a moment.
@@ -269,6 +272,15 @@ change before a stable release.
   responses exceeding this bound fail explicitly. Narrow searches or
   directory listings, and avoid requesting very large files through the raw
   fallback.
+
+- **Long lines are cut, and replies have a maximum size.** A line has at most 2,000
+  characters and a reply 500,000 bytes by default. `LINES_SHORTENED` and
+  `REPLY_SIZE_LIMITED` say what is missing. If OpenGrok does not mark the match in a long
+  line, its start is returned, and the match may not be visible. See
+  [long lines and large replies](tool-contracts.md#long-lines-and-large-replies).
+
+- **Snippets can end before the line does.** OpenGrok ends a line some characters after the last match, often about 100,
+  and does not say so. Read the line to see all of it.
 
 - **Automatic context expansion is bounded and best-effort.** Search results may
   include fetched source context, but only within the configured context budget,

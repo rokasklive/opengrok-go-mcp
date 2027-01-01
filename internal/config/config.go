@@ -88,6 +88,8 @@ type Config struct {
 	AgentProfile            string
 	PageSizeDefault         int
 	PageSizeMax             int
+	MaxLineLength           int // characters
+	MaxReplyBytes           int
 	IncludeLinksDefault     bool
 	EnableRawLinks          bool
 	ReadTimeout             time.Duration
@@ -132,6 +134,8 @@ func Default() Config {
 		},
 		PageSizeDefault:         20,
 		PageSizeMax:             100,
+		MaxLineLength:           2000,
+		MaxReplyBytes:           500_000,
 		IncludeLinksDefault:     true,
 		EnableRawLinks:          true,
 		ReadTimeout:             10 * time.Second,
@@ -211,6 +215,8 @@ func FromEnv() Config {
 	env.number(&cfg.ContextAfter, "OPENGROK_MCP_CONTEXT_AFTER", 0)
 	env.number(&cfg.MaxExpandedResults, "OPENGROK_MCP_MAX_EXPANDED_RESULTS", 0)
 	env.number(&cfg.MaxExpandedFiles, "OPENGROK_MCP_MAX_EXPANDED_FILES", 0)
+	env.number(&cfg.MaxLineLength, "OPENGROK_MCP_MAX_LINE_LENGTH", 500)
+	env.number(&cfg.MaxReplyBytes, "OPENGROK_MCP_MAX_REPLY_BYTES", 50_000)
 	env.number(&cfg.ContextFetchConcurrency, "OPENGROK_MCP_CONTEXT_FETCH_CONCURRENCY", 1)
 	env.number(&cfg.RetryMaxAttempts, "OPENGROK_MCP_RETRY_MAX_ATTEMPTS", 1)
 	env.duration(&cfg.RetryBaseDelay, "OPENGROK_MCP_RETRY_BASE_DELAY")

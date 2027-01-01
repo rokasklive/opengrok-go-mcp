@@ -18,8 +18,9 @@ type compactOperationSchema struct {
 
 // composeDiscriminatedSchema builds a top-level schema discriminated by operation,
 // with one oneOf branch per enabled operation. Each branch pins operation via const
-// and has the names of the fields that the operation accepts and requires. Their
-// types and descriptions are only at the top level, to send them once.
+// and has the names and types of the fields that the operation accepts and requires.
+// Some clients read only the branches, and others only the top level. Descriptions are
+// only at the top level, to send them once.
 func composeDiscriminatedSchema(operations []compactOperationSchema) (*jsonschema.Schema, error) {
 	if len(operations) == 0 {
 		return nil, fmt.Errorf("composeDiscriminatedSchema: no operations")
@@ -143,14 +144,22 @@ func (f *fieldTexts) join() string {
 	return strings.Join(parts, ". ")
 }
 
+// typeOnly returns a schema with nothing but the type, and that of the items of a list.
+func typeOnly(schema *jsonschema.Schema) *jsonschema.Schema {
+	if schema == nil {
+		return nil
+	}
+	return &jsonschema.Schema{Type: schema.Type, Types: schema.Types, Items: typeOnly(schema.Items)}
+}
+
 func operationBranch(operation string, inputSchema *jsonschema.Schema) *jsonschema.Schema {
 	opConst := any(operation)
 	properties := map[string]*jsonschema.Schema{
 		"operation": {Const: &opConst},
 	}
-	for name := range inputSchema.Properties {
+	for name, prop := range inputSchema.Properties {
 		if name != "operation" {
-			properties[name] = &jsonschema.Schema{}
+			properties[name] = typeOnly(prop)
 		}
 	}
 

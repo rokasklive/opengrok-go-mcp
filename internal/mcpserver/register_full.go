@@ -122,7 +122,7 @@ func registerFullTools(server *mcp.Server, tools *toolSet, service *Service, cfg
 		addTool(server, tools, &mcp.Tool{
 			Name: "read_file",
 			Description: joinDescriptionParts(
-				"Read a file from OpenGrok, or its lines from start_line to end_line. Each line of content starts with its number and |, as in 12|text; line_numbers=false leaves that out. Returns up to 500 lines per call; if truncated is true, pass next_cursor to read the next section. total_lines is always returned. Use project and file_path from search results; omit project otherwise unless the user explicitly names one. Do not use WebFetch on display_url/raw_url; this tool sends configured auth and falls back to /raw. For a targeted line window use get_file_context with line_number. When summarizing a class or file, cite it as [path:line](citation.url) in the final answer.",
+				"Read a file from OpenGrok, or its lines from start_line to end_line. Each line of content starts with its number and |, as in 12|text; line_numbers=false leaves that out. Returns up to 500 lines per call; if there is a next_cursor, pass it as cursor to read on. total_lines is always returned. Use project and file_path from search results; omit project otherwise unless the user explicitly names one. Do not use WebFetch on display_url/raw_url; this tool sends configured auth and falls back to /raw. For a targeted line window use get_file_context with line_number. When summarizing a class or file, cite it as [path:line](citation.url) in the final answer.",
 				compactEconomyHint,
 			),
 			Annotations: readOnlyToolAnnotations,

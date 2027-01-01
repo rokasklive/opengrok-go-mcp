@@ -76,7 +76,7 @@ func NewRouter(cfg config.Config, version string, open OpenFunc, first Login, ma
 	}
 	r.all.serve(newMCPServer(cfg, nil, version))
 	r.notify()
-	r.client.AddReceivingMiddleware(r.middleware)
+	r.client.AddReceivingMiddleware(replyLimitMiddleware(cfg.MaxReplyBytes), r.middleware)
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if err := r.sync(); err != nil {
@@ -293,11 +293,11 @@ func (r *router) middleware(next mcp.MethodHandler) mcp.MethodHandler {
 		switch result := result.(type) {
 		case *mcp.InitializeResult:
 			if result != nil {
-				result.Instructions = r.instructions()
+				result.Instructions = r.instructions(ctx)
 			}
 		case *mcp.DiscoverResult:
 			if result != nil {
-				result.Instructions = r.instructions()
+				result.Instructions = r.instructions(ctx)
 			}
 		}
 		return result, err
@@ -320,9 +320,12 @@ func (r *router) lists() (*Runtime, []config.SavedServer) {
 	return r.all, append([]config.SavedServer{}, r.servers...)
 }
 
-func (r *router) instructions() string {
+func (r *router) instructions(ctx context.Context) string {
 	source, servers := r.lists()
 	if servers == nil {
+		if source.settle != nil {
+			source.settle(ctx)
+		}
 		text, _ := source.instructions.Load().(string)
 		return text
 	}
@@ -573,7 +576,7 @@ func toolWithServer(tool *mcp.Tool, servers []config.SavedServer) (*mcp.Tool, er
 	branches, _ := input["oneOf"].([]any)
 	for _, branch := range branches {
 		if branch, ok := branch.(map[string]any); ok {
-			addProperty(branch, map[string]any{}) // each refuses fields that it does not have
+			addProperty(branch, map[string]any{"type": "string"}) // each refuses fields that it does not have
 			requireServer(branch)
 		}
 	}

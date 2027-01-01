@@ -194,7 +194,7 @@ func TestNewestCommitKeepsLookupsThatAreAboutToStart(t *testing.T) {
 	cfg := testConfig()
 	cfg.Capabilities = allCapabilities()
 	service := NewService(cfg, &fakeBackend{})
-	starting, old := &checkedTime{}, &checkedTime{checked: time.Now().Add(-indexTimeTTL)}
+	starting, old := &checkedTime{}, &checkedTime{checked: time.Now().Add(-newestCommitKept)}
 	service.newestCommits = map[string]*checkedTime{"starting": starting, "old": old}
 	service.newestCommit(context.Background(), "other", time.Now().Add(time.Second))
 	if service.newestCommits["starting"] != starting || service.newestCommits["old"] != nil {
@@ -245,8 +245,12 @@ func TestNewestCommitShowsAgeOfProject(t *testing.T) {
 
 		time.Sleep(indexTimeTTL)
 		backend.err = &opengrok.StatusError{Code: 500}
-		if got, _ := service.newestCommit(ctx, "platform", time.Now().Add(indexTimeTimeout)); got != "" || backend.calls != 2 {
-			t.Errorf("date = %q after %d requests, want none after a failure", got, backend.calls)
+		if got, _ := service.newestCommit(ctx, "platform", time.Now().Add(indexTimeTimeout)); got != date {
+			t.Errorf("date = %q, want the last one without waiting", got)
+		}
+		synctest.Wait()
+		if got, _ := service.newestCommit(ctx, "platform", time.Now().Add(indexTimeTimeout)); got != date || backend.calls != 2 {
+			t.Errorf("date = %q after %d requests, want the last one after a failure", got, backend.calls)
 		}
 		service.cfg.Capabilities.FileHistory = false
 		if service.newestCommit(ctx, "infra", time.Now().Add(indexTimeTimeout)); backend.calls != 2 {
@@ -505,4 +509,46 @@ type historyErrorBackend struct {
 
 func (b historyErrorBackend) History(context.Context, string, string, int, int, bool) (opengrok.History, error) {
 	return opengrok.History{}, b.err
+}
+
+// peakHistory records how many lookups run at once.
+type peakHistory struct {
+	*fakeBackend
+	mu        sync.Mutex
+	now, peak int
+}
+
+func (b *peakHistory) History(context.Context, string, string, int, int, bool) (opengrok.History, error) {
+	b.mu.Lock()
+	b.now++
+	b.peak = max(b.peak, b.now)
+	b.mu.Unlock()
+	time.Sleep(100 * time.Millisecond)
+	b.mu.Lock()
+	b.now--
+	b.mu.Unlock()
+	return opengrok.History{Entries: []opengrok.HistoryEntry{{Revision: "a1", Date: 1}}}, nil
+}
+
+func TestRefreshKeepsToTheConcurrency(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		cfg := testConfig()
+		cfg.Capabilities = allCapabilities()
+		cfg.ContextFetchConcurrency = 1
+		cfg.Projects = []string{"a", "b", "c", "d", "e"}
+		backend := &peakHistory{fakeBackend: &fakeBackend{}}
+		service := NewService(cfg, backend)
+		for _, want := range []time.Duration{500 * time.Millisecond, 0} {
+			start := time.Now()
+			if list, err := service.ListProjects(context.Background(), ListProjectsInput{}); err != nil || list.Projects[4].NewestCommitAt == "" || time.Since(start) != want {
+				t.Errorf("list after %v, err = %v, want %v", time.Since(start), err, want)
+			}
+			time.Sleep(indexTimeTTL)
+		}
+		backend.mu.Lock()
+		defer backend.mu.Unlock()
+		if backend.peak != 1 {
+			t.Errorf("%d lookups at once, want 1", backend.peak)
+		}
+	})
 }

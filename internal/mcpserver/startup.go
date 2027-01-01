@@ -33,6 +33,11 @@ const (
 // the default HTTP write timeout, so that the error still reaches the client.
 const maxConnectWait = 5 * time.Second
 
+// maxListWait limits how long the first lists of tools wait for OpenGrok, from the start
+// of the server. Some clients read them only once, so they should have what works. It is
+// short, because a client can start many servers and wait for each.
+const maxListWait = 300 * time.Millisecond
+
 // ConnectFunc checks OpenGrok and returns the configuration with the resolved
 // projects and capabilities. It returns an *Error to tell the agent what to fix.
 type ConnectFunc func() (config.Config, error)
@@ -57,12 +62,13 @@ type Login interface {
 }
 
 // NewStartingMCPServer returns a server that answers clients before OpenGrok
-// does. It lists every tool at first, and only those that work once connect
-// succeeds. Until then each call returns the reason and starts another attempt,
+// does. It lists only the tools that work if connect succeeds within maxListWait, and
+// otherwise every tool until it does. Until then each call returns the reason and starts another attempt,
 // so OpenGrok can come back without a restart. If login is not nil, a call that
 // needs a login offers it to the user.
 func NewStartingMCPServer(cfg config.Config, backend Backend, version string, connect ConnectFunc, login Login) *mcp.Server {
 	server, _ := newStartingMCPServer(cfg, backend, version, connect, login, func() {})
+	server.AddReceivingMiddleware(replyLimitMiddleware(cfg.MaxReplyBytes))
 	return server
 }
 
@@ -101,7 +107,9 @@ func newStartingMCPServer(cfg config.Config, backend Backend, version string, co
 	server.AddReceivingMiddleware(gate.middleware)
 	gate.mu.Lock()
 	gate.start()
+	gate.first, gate.listsBy = gate.attempt, time.Now().Add(maxListWait)
 	gate.mu.Unlock()
+	tools.settle = gate.settle
 	return server, tools
 }
 
@@ -140,6 +148,8 @@ type startupGate struct {
 	calls   sync.RWMutex    // held by calls, so that apply does not change what they use
 	removed map[string]bool // set by apply
 	asking  sync.Mutex      // held while a client shows the link
+	first   <-chan struct{} // closed when the first attempt ends
+	listsBy time.Time       // when lists stop waiting for it
 
 	mu      sync.Mutex
 	ready   bool
@@ -233,8 +243,27 @@ func (g *startupGate) middleware(next mcp.MethodHandler) mcp.MethodHandler {
 			body, _ := g.problemBody(problem)
 			return nil, errors.New(body.ErrorCode + ": " + toolErrorText(body))
 		}
-		g.refresh() // a list
+		switch req.(type) {
+		case *mcp.ListToolsRequest, *mcp.ListResourcesRequest, *mcp.ListResourceTemplatesRequest:
+			g.settle(ctx)
+		default:
+			if method == "initialize" || method == "server/discover" { // they have the instructions
+				g.settle(ctx)
+			}
+		}
+		g.refresh()
 		return next(ctx, method, req)
+	}
+}
+
+// settle waits until the first attempt ends, or until lists must be sent without it.
+func (g *startupGate) settle(ctx context.Context) {
+	timer := time.NewTimer(time.Until(g.listsBy))
+	defer timer.Stop()
+	select {
+	case <-g.first:
+	case <-timer.C:
+	case <-ctx.Done():
 	}
 }
 

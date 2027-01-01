@@ -241,6 +241,21 @@ func (s *Service) ListFiles(ctx context.Context, input ListFilesInput) (ListFile
 	}, nil
 }
 
+// entrySummary returns the first line of the commit message in the description of an
+// entry. Some versions of OpenGrok send the message alone, others as in annotationSummary,
+// starting with the changeset.
+func entrySummary(description string) string {
+	line, _, _ := strings.Cut(strings.TrimSpace(description), "\n")
+	if m := annotationSummary.FindStringSubmatch(description); m != nil && strings.HasPrefix(description, "changeset: ") {
+		line = m[1]
+	}
+	line = strings.TrimSpace(withoutEmails(line))
+	if _, long := shorten(line, maxSummaryLength); long {
+		line, _ = shorten(line, maxSummaryLength-1) // and …
+	}
+	return line
+}
+
 func (s *Service) GetProjectOverview(ctx context.Context, input ProjectOverviewInput) (ProjectOverviewOutput, error) {
 	projects, err := s.resolveProjects(input.Project, nil, false)
 	if err != nil {
@@ -335,7 +350,7 @@ func (s *Service) GetProjectOverview(ctx context.Context, input ProjectOverviewI
 			NumLines:    f.NumLines,
 			Loc:         f.Loc,
 			Size:        f.Size,
-			Description: withoutEmails(f.Description),
+			Description: entrySummary(f.Description),
 			ResourceURI: s.links.File(project, f.Path, 0).ResourceURI,
 		})
 	}
@@ -350,7 +365,7 @@ func (s *Service) GetProjectOverview(ctx context.Context, input ProjectOverviewI
 			NumLines:    d.NumLines,
 			Loc:         d.Loc,
 			Size:        d.Size,
-			Description: withoutEmails(d.Description),
+			Description: entrySummary(d.Description),
 			ResourceURI: s.links.File(project, d.Path, 0).ResourceURI,
 		})
 	}

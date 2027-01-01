@@ -118,7 +118,7 @@ func sortByPath(hits []opengrok.Hit) []opengrok.Hit {
 func (s *Service) results(
 	hits []opengrok.Hit,
 	defaultProject string,
-	symbol string,
+	req searchRequest,
 	includeLinks bool,
 	warnings *warningSet,
 ) []Result {
@@ -138,8 +138,8 @@ func (s *Service) results(
 		}
 
 		var resultSymbol *string
-		if symbol != "" {
-			value := symbol
+		if req.symbol != "" {
+			value := req.symbol
 			resultSymbol = &value
 		}
 		var attributionWarning *string
@@ -148,7 +148,17 @@ func (s *Service) results(
 			attributionWarning = &value
 		}
 
+		snippet, match, cut := hit.Snippet, lineMatch{}, false
+		if snippet != nil && (hit.LineNumber > 0 || !isCommit(req, snippet)) { // commits have their own limit
+			match = lineMatch{column: hit.MatchStart, text: (*snippet)[hit.MatchStart:max(hit.MatchStart, hit.MatchEnd)]}
+			text := *snippet
+			text, cut = shortenSnippet(text, hit.MatchStart, s.lineLimit())
+			snippet = &text
+		}
+
 		result := Result{
+			match:                match,
+			cut:                  cut,
 			ResultID:             project + ":" + hit.FilePath + ":" + strconv.Itoa(hit.LineNumber),
 			Project:              project,
 			FilePath:             hit.FilePath,
@@ -159,7 +169,7 @@ func (s *Service) results(
 			ColumnNumber:         nil,
 			Kind:                 hit.Tag,
 			Symbol:               resultSymbol,
-			Snippet:              hit.Snippet,
+			Snippet:              snippet,
 			DisplayTitle:         displayTitle(hit.FilePath, hit.LineNumber),
 			Citation:             hitCitation,
 			ResourceURI:          fileLinks.ResourceURI,
@@ -246,7 +256,7 @@ func (s *Service) expandResultContextsWithDiagnostics(ctx context.Context, resul
 		if !ok || file.err != nil {
 			continue
 		}
-		window, _, stale := s.searchHitWindow(result, file.content, budget.ContextBefore, budget.ContextAfter)
+		window, _, stale := s.searchHitWindow(result, file.content, budget.ContextBefore, budget.ContextAfter, warnings)
 		if stale {
 			warnings.addStaleSearchHit()
 		}
@@ -263,8 +273,8 @@ func (s *Service) expandResultContextsWithDiagnostics(ctx context.Context, resul
 
 // searchHitWindow keeps indexed coordinates for identification and drops line
 // anchors from the evidence links when the current file lacks the indexed line.
-func (s *Service) searchHitWindow(result *Result, content string, before, after int) (window ResultContext, capped, stale bool) {
-	window, capped = extractCappedWindow(content, result.LineNumber, before, after)
+func (s *Service) searchHitWindow(result *Result, content string, before, after int, warnings *warningSet) (window ResultContext, capped, stale bool) {
+	window, capped = s.extractCappedWindow(content, result.LineNumber, before, after, result.match, warnings)
 	stale = result.LineNumber > 0 && window.StartLine == 0
 	if stale {
 		fileLinks := s.links.File(result.Project, result.FilePath, 0)

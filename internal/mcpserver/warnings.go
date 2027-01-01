@@ -60,6 +60,8 @@ const (
 	warnBestEffortImpl       = "BEST_EFFORT_IMPLEMENTATION"
 	warnNoResults            = "NO_RESULTS"
 	warnFileTypeNoMatch      = "FILE_TYPE_NO_MATCH"
+	warnLinesShortened       = "LINES_SHORTENED"
+	warnReplyLimited         = "REPLY_SIZE_LIMITED"
 	warnContextWindowCapped  = "CONTEXT_WINDOW_CAPPED"
 	warnFirstMatchOnly       = "FIRST_MATCH_ONLY"
 	warnLineNumberUnknown    = "LINE_NUMBER_UNKNOWN"
@@ -109,7 +111,11 @@ func (w *warningSet) totalResults(n int) *int {
 
 func (w *warningSet) merge(other WarningFields) {
 	if len(other.Warnings) > 0 {
-		w.items = append(w.items, other.Warnings...)
+		for _, warning := range other.Warnings {
+			if !slices.Contains(w.items, warning) { // two parts of a reply can say the same
+				w.items = append(w.items, warning)
+			}
+		}
 		return
 	}
 	if other.Warning != nil && *other.Warning != "" {

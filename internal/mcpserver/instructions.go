@@ -77,11 +77,11 @@ func serverInstructions(cfg config.Config) string {
 	var steps []string
 	switch {
 	case cfg.DefaultProject != "" && c.ListProjects:
-		steps = append(steps, fmt.Sprintf("Without project, calls use %s. For other code, find its project with %s.", defaultProject, listProjects))
+		steps = append(steps, fmt.Sprintf("Without project, calls use %s. For other code, name its project. If you do not know it, find it with %s.", defaultProject, listProjects))
 	case cfg.DefaultProject != "":
 		steps = append(steps, fmt.Sprintf("Without project, calls use %s.", defaultProject))
 	case c.ListProjects:
-		steps = append(steps, fmt.Sprintf("Find the project with %s. Do not guess it from the name of the local repository.", listProjects))
+		steps = append(steps, fmt.Sprintf("If you know the project, from the user or an earlier result, skip this step. Otherwise find it with %s. Do not guess it from the name of the local repository.", listProjects))
 	}
 	switch {
 	case c.SearchCode && c.SearchSymbolDefinitions:
@@ -107,7 +107,7 @@ func serverInstructions(cfg config.Config) string {
 func severalInstructions(cfg config.Config, servers []config.SavedServer) string {
 	defaults, general := defaultProjects(servers), serverInstructions(cfg)
 	if defaults != "" {
-		general = strings.Replace(general, "1. Find the project with", "1. Unless the user names a project or a default is meant, find the project with", 1)
+		general = strings.Replace(general, "1. If you know the project, from", "1. If a default is meant, or you know the project from", 1)
 	}
 	return fmt.Sprintf("Saved OpenGrok servers: %s. Every call to OpenGrok needs server. Use the one that the user names, and ask if that is unclear. "+
 		"Do not try one after the other.%s\n%s", cmp.Or(config.ServerNames(servers), "none"), defaults, general)

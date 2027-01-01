@@ -1274,7 +1274,7 @@ func TestCleanSnippet(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := cleanSnippet(tt.in); got == nil || *got != tt.want {
+			if got, _, _ := cleanSnippet(tt.in); got == nil || *got != tt.want {
 				t.Errorf("cleanSnippet(%q) = %v, want %q", tt.in, got, tt.want)
 			}
 		})
@@ -1283,7 +1283,7 @@ func TestCleanSnippet(t *testing.T) {
 
 // OpenGrok sends the names of a field and its struct, not the source line.
 func TestCleanSnippetDropsTextThatIsNotSource(t *testing.T) {
-	if got := cleanSnippet("<html>Transportconfig.<b>Config</b>"); got != nil {
+	if got, _, _ := cleanSnippet("<html>Transportconfig.<b>Config</b>"); got != nil {
 		t.Errorf("cleanSnippet() = %q, want nil", *got)
 	}
 }

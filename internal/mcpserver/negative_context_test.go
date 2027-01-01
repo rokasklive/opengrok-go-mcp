@@ -43,7 +43,7 @@ func TestSearchAndReadNegativeContextDoesNotPanic(t *testing.T) {
 }
 
 func TestExtractWindowClampsNegativeSpans(t *testing.T) {
-	got := extractWindow("one\ntwo\nthree\n", 1, -5, -5)
+	got, _ := NewService(testConfig(), nil).extractCappedWindow("one\ntwo\nthree\n", 1, -5, -5, lineMatch{}, newWarningSet())
 	if got.Content != "1|one" || got.StartLine != 1 || got.EndLine != 1 {
 		t.Fatalf("extractWindow = %+v, want only line 1", got)
 	}
