@@ -119,7 +119,7 @@ before you raise it. `page_size` and `response_mode` state the configured defaul
 
 ## Instructions
 
-The server sends instructions of less than 1,000 characters when a client connects, because some clients
+The server sends instructions of less than 1,000 characters (more with [several servers](#several-servers)) when a client connects, because some clients
 load only them and the tool names at first. They say when to use OpenGrok, the order that works, the
 default project and the main limit. They name only tools of the active surface. Until OpenGrok has
 answered for the first time, they can name a tool that turns out not to be available. Every tool has a `title`.
@@ -130,7 +130,7 @@ This applies if two or more servers are saved in the [settings file](configurati
 `OPENGROK_MCP_BASE_URL`, nothing below is visible.
 
 - Every tool that calls OpenGrok requires `server`, the name of a saved server. Its description and the server instructions list the
-  names. In the gateway surface it goes next to `operation`, not into `payload`. `opengrok_discover` and the memory tools have no `server`.
+  names, and the instructions also name the default project that the user saved for a server, up to 300 bytes in all, as it was when the client connected. A call can use another one: if OpenGrok has only one project, it uses that. `project` in the result says which. In the gateway surface it goes next to `operation`, not into `payload`. `opengrok_discover` and the memory tools have no `server`.
 - `SERVER_REQUIRED` and `UNKNOWN_SERVER` list the names in `message` and `details.servers`. Nothing is sent to any server. Use the
   server that the user named, and ask if it is unclear.
 - Results and errors have `server` as the first field. The text of an error starts with `Server <name>:`.
@@ -211,7 +211,8 @@ OpenGrok mixes up the others; the history of the project has all. If there are m
 A page has 10 commits by default and 100 at most; pass
 `next_cursor` for more. Here `total_hits` counts commits. Messages are cut at 500
 characters with `COMMIT_MESSAGES_SHORTENED`. The email addresses of authors are
-removed, also from trailers such as `Co-Authored-By`; others in a message stay. `NO_HISTORY` means that OpenGrok has none for this path. The
+removed, also from trailers such as `Co-Authored-By`; others in a message stay. `NO_HISTORY` means that OpenGrok has none for this path. If OpenGrok answers 404 to the history of a whole
+project, the error says that dates and authors are not available for it and, if the list of projects is unknown, that the project may not exist. The
 operation is hidden if `/history` failed the same check at startup.
 
 **Source in `content`** has the line number and `|` before each line, as in `12|text`, in file reads,

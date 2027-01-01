@@ -23,6 +23,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Several OpenGrok servers in one MCP server: `setup <address> --name work` saves each with a name and its own login, and tool calls
   choose one with `server`. A change of the settings file counts from the next call, without a restart. With one server, the tools stay as
   they are (#98).
+- With several servers, the instructions name the default project of each (#169), and the schema of each operation requires `server` (#171).
 - `opengrok-go-mcp servers` opens a page on the user's computer to add, test, rename, edit and remove saved servers, and to log in and out of
   each. While none is saved, a tool call over stdio offers a link that can only add the first one (#98).
 - `setup` opens the login page if OpenGrok requires a login. Variables that belong to one address, such as `OPENGROK_MCP_API_TOKEN`, are
@@ -130,6 +131,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- The error for the history of a whole project no longer asks to check a file path or query that the call did not have (#170).
 - A commit search for several words only returns commits that have all of them, with the new warning
   `COMMITS_WITHOUT_ALL_WORDS`. Before, one word was enough (#151).
 - Simultaneous project lists no longer look up the newest commit of a project twice now and then.

@@ -509,7 +509,7 @@ func toolWithServer(tool *mcp.Tool, servers []config.SavedServer) (*mcp.Tool, er
 	named := *tool
 	named.Description = strings.NewReplacer(
 		capabilitiesReference, config.ServerResourceRoot+"{server}/capabilities",
-		noDefaultProject, "Default project: depends on the server, so pass project",
+		noDefaultProject, "Default project: see the instructions, or pass project",
 	).Replace(tool.Description)
 
 	input, err := schemaCopy(tool.InputSchema)
@@ -518,20 +518,18 @@ func toolWithServer(tool *mcp.Tool, servers []config.SavedServer) (*mcp.Tool, er
 	}
 	addProperty(input, map[string]any{
 		"type":        "string",
-		"description": fmt.Sprintf("The OpenGrok server that the user means: %s.", cmp.Or(config.ServerNames(servers), "none is saved now")),
+		"description": fmt.Sprintf("OpenGrok server that the user means: %s.", cmp.Or(config.ServerNames(servers), "none is saved now")),
 	})
 	properties, _ := input["properties"].(map[string]any)
-	if operation, _ := properties["operation"].(map[string]any); operation != nil {
-		if text, _ := operation["description"].(string); text != "" {
-			operation["description"] = strings.Replace(text, "enabled operations", "operations, of which a server can have fewer", 1)
-		}
+	if operation, _ := properties["operation"].(map[string]any); operation != nil && input["oneOf"] != nil { // the enum names them
+		operation["description"] = "A server can lack some."
 	}
-	required, _ := input["required"].([]any)
-	input["required"] = append([]any{serverField}, required...)
+	requireServer(input)
 	branches, _ := input["oneOf"].([]any)
 	for _, branch := range branches {
 		if branch, ok := branch.(map[string]any); ok {
 			addProperty(branch, map[string]any{}) // each refuses fields that it does not have
+			requireServer(branch)
 		}
 	}
 	named.InputSchema = input
@@ -545,6 +543,11 @@ func toolWithServer(tool *mcp.Tool, servers []config.SavedServer) (*mcp.Tool, er
 		named.OutputSchema = output
 	}
 	return &named, nil
+}
+
+func requireServer(schema map[string]any) {
+	required, _ := schema["required"].([]any)
+	schema["required"] = append([]any{serverField}, required...)
 }
 
 func addProperty(schema, property map[string]any) {

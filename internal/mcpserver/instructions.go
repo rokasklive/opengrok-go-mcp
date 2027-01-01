@@ -6,6 +6,7 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -104,8 +105,44 @@ func serverInstructions(cfg config.Config) string {
 
 // severalInstructions are the instructions for a process with several servers.
 func severalInstructions(cfg config.Config, servers []config.SavedServer) string {
+	defaults, general := defaultProjects(servers), serverInstructions(cfg)
+	if defaults != "" {
+		general = strings.Replace(general, "1. Find the project with", "1. Unless the user names a project or a default is meant, find the project with", 1)
+	}
 	return fmt.Sprintf("Saved OpenGrok servers: %s. Every call to OpenGrok needs server. Use the one that the user names, and ask if that is unclear. "+
-		"Do not try one after the other.\n%s", cmp.Or(config.ServerNames(servers), "none"), serverInstructions(cfg))
+		"Do not try one after the other.%s\n%s", cmp.Or(config.ServerNames(servers), "none"), defaults, general)
+}
+
+// maxDefaultProjectsBytes keeps the instructions short with many servers.
+const maxDefaultProjectsBytes = 300
+
+// defaultProjects names the default project that is saved for each server. A call
+// can use another one: if OpenGrok has only one project, or after a later change.
+func defaultProjects(servers []config.SavedServer) string {
+	render := func(named []string, left int) string {
+		text := ""
+		if len(named) > 0 {
+			text = " Without project, calls use the saved default: " + strings.Join(named, ", ") + ". Check project in the result."
+		}
+		if left > 0 {
+			text += fmt.Sprintf(" Servers with a default project that is not shown here: %d.", left)
+		}
+		return text
+	}
+	var named []string
+	left := 0
+	for _, server := range servers {
+		if server.DefaultProject == "" {
+			continue
+		}
+		more := append(slices.Clone(named), server.Name+" "+strconv.Quote(server.DefaultProject))
+		if len(render(more, len(servers))) > maxDefaultProjectsBytes {
+			left++
+			continue
+		}
+		named = more
+	}
+	return render(named, left)
 }
 
 // instructionsMiddleware adds the current instructions when a client connects. They

@@ -216,14 +216,15 @@ func (s *Service) fileError(ctx context.Context, project, path string, err error
 		if !errors.As(err, &status) {
 			return &Error{Code: mapped.ErrorCode, Message: mapped.Message}
 		}
-		if path == "" {
-			if status.Path == "/history" {
-				return &Error{
-					Code:    mapped.ErrorCode,
-					Message: fmt.Sprintf("OpenGrok has no history for project %s. The project may not exist, or the server may not offer history.", project),
-				}
-			}
+		if path == "" && status.Path != "/history" {
 			return &Error{Code: mapped.ErrorCode, Message: mapped.Message}
+		}
+		if path == "" {
+			message := fmt.Sprintf("OpenGrok returned no history for the project %q, so the dates and authors of its changes are not available. Other projects can have a history.", project)
+			if len(s.cfg.Projects) == 0 { // otherwise the project is one of them
+				message += " It is also possible that the project does not exist. " + s.knownProjects()
+			}
+			return &Error{Code: mapped.ErrorCode, Message: message}
 		}
 		message := fmt.Sprintf("OpenGrok has no file %s in its copy of %s, or it is a directory.", path, project)
 		if status.Path == "/history" {

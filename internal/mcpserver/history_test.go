@@ -69,6 +69,33 @@ func (noSuchPath) History(context.Context, string, string, int, int, bool) (open
 	return opengrok.History{}, &opengrok.StatusError{Code: 404, Path: "/history"}
 }
 
+func TestMissingHistoryOfAProjectDoesNotBlameAPath(t *testing.T) {
+	for _, projects := range [][]string{nil, {"platform"}} {
+		cfg := testConfig()
+		cfg.Projects = projects
+		_, err := NewService(cfg, noSuchPath{&fakeBackend{}}).GetFileHistory(context.Background(), FileHistoryInput{})
+		if !IsCode(err, codeFileNotFound) || !strings.Contains(err.Error(), `no history for the project "platform", so`) ||
+			strings.Contains(err.Error(), "file_path") || strings.Contains(err.Error(), "query") {
+			t.Errorf("error = %v", err)
+		}
+		if known := projects != nil; strings.Contains(err.Error(), "does not exist") == known {
+			t.Errorf("known project %v: %v", known, err)
+		}
+	}
+}
+
+func TestMissingProjectErrorsFitTheRequest(t *testing.T) {
+	cfg := testConfig()
+	cfg.Projects = nil
+	service := NewService(cfg, &fakeBackend{})
+	if message := service.fileError(t.Context(), "platform", "", &opengrok.StatusError{Code: 404, Path: "/raw/platform/"}).Error(); strings.Contains(message, "history") {
+		t.Errorf("a read got %q", message)
+	}
+	if message := service.fileError(t.Context(), "a\nb", "", &opengrok.StatusError{Code: 404, Path: "/history"}).Error(); strings.Contains(message, "\n") {
+		t.Errorf("the name adds a line: %q", message)
+	}
+}
+
 func TestHistoryOfAnUnknownPathSaysHowToFindIt(t *testing.T) {
 	_, err := NewService(testConfig(), noSuchPath{&fakeBackend{}}).GetFileHistory(context.Background(), FileHistoryInput{FilePath: "a.go"})
 	if !IsCode(err, codeFileNotFound) || !strings.Contains(err.Error(), "no path a.go in its copy of platform") || !strings.Contains(err.Error(), "mode=path") {
@@ -100,7 +127,7 @@ func TestProjectHistoryNotFoundOmitsFilePathAdvice(t *testing.T) {
 			if !result.IsError {
 				t.Fatalf("expected error result, got %q", text)
 			}
-			if !strings.Contains(text, "no history for project platform") || !strings.Contains(text, "may not exist") || !strings.Contains(text, "may not offer history") {
+			if !strings.Contains(text, `no history for the project "platform"`) || !strings.Contains(text, "not available") {
 				t.Errorf("unexpected error message: %s", text)
 			}
 			if strings.Contains(text, "file_path") || strings.Contains(text, "query") {
