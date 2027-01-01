@@ -258,6 +258,10 @@ with the one that gives up the least:
 | Server supports only TLS 1.0 or 1.1, or only RSA key exchange | `OPENGROK_MCP_ALLOW_LEGACY_TLS=true` |
 | Expired certificate, or one without a subject alternative name | Have the certificate replaced. Last resort: `OPENGROK_MCP_INSECURE_SKIP_TLS_VERIFY=true` |
 
+On the page for servers (`opengrok_servers` or `opengrok-go-mcp servers`), a test that fails on the certificate
+or on outdated TLS offers to connect anyway, after a warning. The server is then saved with that setting, and
+the list shows "Certificate not checked".
+
 Without verification, anyone on the network path can pose as OpenGrok and read the login.
 A server with both problems needs both settings. They apply to every request to OpenGrok:
 the API, raw files and project discovery.

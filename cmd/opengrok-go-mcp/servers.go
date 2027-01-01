@@ -44,7 +44,8 @@ func (s *savedServers) open(entry config.SavedServer, saved *config.Saved, chang
 	if err != nil {
 		log.Printf("opengrok-go-mcp: server %s: %v", entry.Name, err)
 		runtime := mcpserver.NewRuntime(cfg, nil, version, func() (config.Config, error) {
-			return cfg, inSavedTerms(saved, configProblem(err))
+			cfg.Saved, cfg.Transport = saved, s.shared.Transport // also if the settings are wrong
+			return cfg, inSavedTerms(cfg, configProblem(err))
 		}, nil, changed)
 		runtime.Retry = true
 		return runtime
@@ -84,7 +85,8 @@ const callAgain = " Then call the tool again; no restart is needed."
 
 // inSavedTerms changes a message about variables, which do not count for a
 // saved server.
-func inSavedTerms(saved *config.Saved, err error) error {
+func inSavedTerms(cfg config.Config, err error) error {
+	saved := cfg.Saved
 	var problem *mcpserver.Error
 	if !errors.As(err, &problem) {
 		return err
@@ -93,17 +95,23 @@ func inSavedTerms(saved *config.Saved, err error) error {
 	changed.Message = strings.NewReplacer(
 		"The OpenGrok MCP server has a wrong setting", "The saved OpenGrok server "+saved.Name()+" has a wrong setting",
 	).Replace(inSetupTerms(problem.Message))
-	command := setupCommand(saved.Name())
+	where := " with the command " + setupCommand(saved.Name()) + "."
+	settings := strings.TrimSuffix(inSetupTerms(problem.Suggestion), retryWithoutRestart)
+	logIn := "the command \"opengrok-go-mcp login " + saved.Name() + "\" saves one."
+	if cfg.Transport == config.TransportStdio {
+		logIn = "they can log in on the same page."
+		where = " on the page that the tool opengrok_servers opens."
+		settings = onThePage.Replace(settings)
+	}
 	switch problem.Code {
 	case mcpserver.CodeConfigInvalid:
-		changed.Suggestion = "Ask the user to correct it with the command " + command + "." + callAgain
+		changed.Suggestion = "Ask the user to correct it" + where + callAgain
 	case mcpserver.CodeAPINotFound:
 		changed.Suggestion = "Ask the user to check the address. It is that of the OpenGrok start page (such as https://opengrok.example.com/source). " +
-			"The command " + command + " tests and saves another one." + callAgain +
-			" If the address is right, a sign-in page may be in front of OpenGrok. If OpenGrok accepts a login or token there, the command \"opengrok-go-mcp login " + saved.Name() + "\" saves one."
+			"They can test and save another one" + where + callAgain +
+			" If the address is right, a sign-in page may be in front of OpenGrok. If OpenGrok accepts a login or token there, " + logIn
 	default:
-		changed.Suggestion = strings.TrimSuffix(inSetupTerms(problem.Suggestion), retryWithoutRestart) +
-			" The command " + command + " changes the address and these settings." + callAgain
+		changed.Suggestion = settings + " They can change the address and these settings" + where + callAgain
 	}
 	return &changed
 }

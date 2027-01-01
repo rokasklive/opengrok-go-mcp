@@ -53,7 +53,7 @@ type manager struct {
 type testResult struct {
 	seen                        string // what was tested
 	works, rejected, needsLogin bool
-	text                        string
+	text, offer                 string
 }
 
 // leftoverLogin is not used any more, but still in the credential store.
@@ -165,7 +165,11 @@ func (m *manager) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	i := slices.IndexFunc(servers, func(s config.SavedServer) bool { return s.ID == r.URL.Query().Get("id") })
 	switch {
 	case i >= 0 && action == "edit":
-		m.form(w, http.StatusOK, servers[i], servers[i], login.ServersPage{})
+		page := login.ServersPage{}
+		if result := m.tested[servers[i].ID]; result.seen == fingerprint(servers[i]) && result.offer != "" {
+			page.Error, page.Offer = result.text, result.offer
+		}
+		m.form(w, http.StatusOK, servers[i], servers[i], page)
 	case i >= 0 && action == "login":
 		m.loginForm(w, http.StatusOK, servers[i], login.ServersPage{})
 	case i >= 0 && action == "remove":
@@ -256,7 +260,7 @@ func (m *manager) list(w http.ResponseWriter, status int, servers []config.Saved
 	m.storeErr = nil // it can work again, for example once it is unlocked
 	for _, server := range servers {
 		row := login.ServerRow{ID: server.ID, Seen: fingerprint(server), Name: server.Name, Address: server.Address, Project: server.DefaultProject,
-			Login: m.kind(server), Status: "Not tested here yet", HasLogin: server.Login != "", HasHTTPLogin: server.HTTPLogin != ""}
+			Login: m.kind(server), Status: "Not tested here yet", HasLogin: server.Login != "", Insecure: server.InsecureSkipTLSVerify, HasHTTPLogin: server.HTTPLogin != ""}
 		if result := m.tested[server.ID]; result.seen == row.Seen {
 			row.Tested, row.Works, row.NeedsLogin, row.Details = true, result.works, result.needsLogin, result.text
 			switch {
@@ -490,6 +494,7 @@ func (m *manager) save(w http.ResponseWriter, r *http.Request, entry config.Save
 		}
 		return
 	} else if err != nil {
+		page.Offer = offer(err)
 		again(m.explain(err))
 		return
 	}
@@ -612,7 +617,7 @@ func (m *manager) test(entry config.SavedServer) bool {
 	case needsLogin(err):
 		result.needsLogin = true
 	default:
-		result.text = m.explain(err)
+		result.text, result.offer = m.explain(err), offer(err)
 	}
 	m.tested[entry.ID] = result
 	return true
@@ -639,16 +644,12 @@ func (m *manager) explain(err error) string {
 	text := sentence(err)
 	var problem *mcpserver.Error
 	if errors.As(err, &problem) {
-		text = problem.Message + " " + testSuggestion(problem)
+		text = problem.Message + " " + strings.Replace(testSuggestion(problem), lastResort, "", 1) // the page offers that
 	}
 	if m.out != nil {
 		text = strings.Replace(text, detailsInLog, "the terminal has the details", 1)
 	}
 	return strings.NewReplacer(
-		"--web-base-url", "\"Web address\"",
-		"--ca-file", "\"Certificate file\"",
-		"--allow-legacy-tls", "\"Allow outdated TLS\"",
-		"--insecure-skip-tls-verify", "\"Do not check the certificate\"",
 		"Ask the user whether to set", "Try",
 		"Ask the user to check", "Check",
 		"Ask the user to set", "Set",
@@ -656,7 +657,29 @@ func (m *manager) explain(err error) string {
 		"Ask the user to add", "Add",
 		"Ask the user to get", "Get",
 		"Ask the user to have", "Have",
-	).Replace(inSetupTerms(text))
+	).Replace(onThePage.Replace(inSetupTerms(text)))
+}
+
+// onThePage gives the arguments of setup the names of the fields on the page.
+var onThePage = strings.NewReplacer(
+	"--web-base-url", "\"Web address\"",
+	"--ca-file", "\"Certificate file\"",
+	"--allow-legacy-tls", "\"Allow outdated TLS\"",
+	"--insecure-skip-tls-verify", "\"Do not check the certificate\"",
+)
+
+// offer names the check that the page can leave out to connect anyway.
+func offer(err error) string {
+	var problem *mcpserver.Error
+	switch {
+	case !errors.As(err, &problem):
+		return ""
+	case strings.Contains(problem.Suggestion, "OPENGROK_MCP_ALLOW_LEGACY_TLS=true"):
+		return "legacy"
+	case strings.Contains(problem.Suggestion, lastResort):
+		return "insecure"
+	}
+	return ""
 }
 
 // sentence makes a sentence of an error.

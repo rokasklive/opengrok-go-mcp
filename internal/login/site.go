@@ -105,6 +105,7 @@ type ServersPage struct {
 	User       string // entered before
 	OpenGrok   string // address that gets the login
 	FormIsOpen bool   // the settings that few need
+	Offer      string // field of the check to leave out, after it failed: insecure or legacy
 }
 
 // ServerRow is one server in the list.
@@ -112,7 +113,7 @@ type ServerRow struct {
 	ID, Seen, Name, Address, Project, Login string
 	Status, Details                         string // of the last test
 	Tested, Works, NeedsLogin               bool
-	HasLogin, HasHTTPLogin                  bool
+	HasLogin, HasHTTPLogin, Insecure        bool
 }
 
 // ServerForm has the fields of the form for one server. Seen tells if the server
