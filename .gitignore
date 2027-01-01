@@ -39,3 +39,6 @@ go.work.sum
 /evals/report.md
 /evals/token_report.json
 /evals/token_report.md
+
+# Local npm package build
+/npm-dist/

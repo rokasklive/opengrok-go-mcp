@@ -23,9 +23,8 @@ baselines with `./scripts/update-eval-results.sh` and commit
 1. Move `[Unreleased]` in `CHANGELOG.md` under `[vX.Y.Z] - DATE`, bump the
    README `@vX.Y.Z` pins, commit `chore: release vX.Y.Z`.
 2. `git tag -a vX.Y.Z -m vX.Y.Z && git push origin vX.Y.Z`
-3. The release workflow tests, scans, and publishes via GoReleaser. Do not
-   create the GitHub Release by hand. Paste the changelog section into its
-   description afterwards.
+3. The release workflow tests, scans, and publishes via GoReleaser. The `npm` job then publishes the npm packages
+   from the same archives; its one-time setup is in [docs/npm.md](docs/npm.md). Do not create the GitHub Release by hand. Paste the changelog section into its description afterwards.
 
 Breaking changes need a changelog migration note. `-beta.N` tags publish as
 prereleases.

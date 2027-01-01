@@ -1,0 +1,8 @@
+[
+  { "platform": "darwin", "cpu": "arm64" },
+  { "platform": "darwin", "cpu": "x64" },
+  { "platform": "linux", "cpu": "arm64" },
+  { "platform": "linux", "cpu": "x64" },
+  { "platform": "win32", "cpu": "arm64" },
+  { "platform": "win32", "cpu": "x64" }
+]

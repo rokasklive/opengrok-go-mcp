@@ -1,0 +1,40 @@
+{
+  "name": "opengrok-go-mcp",
+  "version": "0.0.0",
+  "description": "MCP server for OpenGrok: search, navigate and read indexed source code. Installs the release binary for your operating system and CPU.",
+  "license": "Apache-2.0",
+  "homepage": "https://github.com/rokasklive/opengrok-go-mcp#readme",
+  "bugs": {
+    "url": "https://github.com/rokasklive/opengrok-go-mcp/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/rokasklive/opengrok-go-mcp.git"
+  },
+  "bin": {
+    "opengrok-go-mcp": "bin/opengrok-go-mcp.js"
+  },
+  "files": [
+    "bin/opengrok-go-mcp.js",
+    "platforms.json",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "opengrok",
+    "code-search",
+    "source-code"
+  ],
+  "optionalDependencies": {
+    "@opengrok-go-mcp/darwin-arm64": "0.0.0",
+    "@opengrok-go-mcp/darwin-x64": "0.0.0",
+    "@opengrok-go-mcp/linux-arm64": "0.0.0",
+    "@opengrok-go-mcp/linux-x64": "0.0.0",
+    "@opengrok-go-mcp/win32-arm64": "0.0.0",
+    "@opengrok-go-mcp/win32-x64": "0.0.0"
+  }
+}

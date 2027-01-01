@@ -49,6 +49,15 @@ jobs:
             test -s "$report" || { echo "::error::Missing or empty $report"; exit 1; }
           done
 
+      - name: Set up Node
+        uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+          package-manager-cache: false
+
+      - name: Test npm package build and launcher
+        run: node --test "npm/test/*.test.mjs"
+
       - name: Upload eval reports
         uses: actions/upload-artifact@v7
         with:
@@ -181,3 +190,48 @@ jobs:
             args+=(--prerelease)
           fi
           gh release create "$RELEASE_TAG" "${args[@]}" release-assets/*
+
+  npm:
+    name: Publish npm packages
+    needs: release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Node
+        uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+          package-manager-cache: false
+
+      - name: Upgrade npm for trusted publishing
+        run: |
+          npm install -g npm@latest
+          node --version
+          npm --version
+
+      - name: Download verified release assets
+        uses: actions/download-artifact@v8
+        with:
+          name: release-assets
+          path: release-assets
+
+      - name: Build npm packages
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: node scripts/npm-packages.mjs --dist release-assets --out npm-dist --version "${RELEASE_TAG#v}"
+
+      - name: Publish to npm
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          version="${RELEASE_TAG#v}"
+          tag=latest
+          case "$version" in *-*) tag=next ;; esac
+          for dir in npm-dist/platforms/* npm-dist/opengrok-go-mcp; do
+            echo "Publishing $dir"
+            npm publish "$dir" --access public --tag "$tag"
+          done

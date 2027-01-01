@@ -16,6 +16,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- An npm package, `npx -y opengrok-go-mcp@0.8.0`, runs the release binary for the computer without Go. One small
+  optional package per OS and CPU is published from the release workflow, from the same archives as the GitHub
+  release, with provenance and trusted publishing instead of a token (#89).
 - Log in with the browser: if OpenGrok requires a login, tool calls offer a link to a page on the user's computer. No restart is needed,
   the login does not go through the AI, and it can be remembered in the credential store of the system. `opengrok-go-mcp login`
   opens the same page and `--remove` deletes a saved login. In HTTP mode the page warns that everyone who can reach the server shares the

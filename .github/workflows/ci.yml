@@ -54,3 +54,18 @@ jobs:
             evals/token_report.json
             evals/token_report.md
           if-no-files-found: ignore
+
+  npm:
+    name: npm package
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Node
+        uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+          package-manager-cache: false
+
+      - name: Test npm package build and launcher
+        run: node --test "npm/test/*.test.mjs"
