@@ -32,6 +32,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - File reads have `PROJECT_COPY_MAY_BE_OLD` too, on their first page (#174).
 - `NEWEST_COMMIT_UNKNOWN` names projects without `newest_commit_at` in the project overview and in lists of up to 10 projects. Searches, symbol lists and file reads have it if their project has no history (#175).
 - The history of a file no longer says that the path is missing if the project has no history.
+- Searches in several projects list them in `projects`, and `project` is empty instead of the first one (#177).
+- `NO_RESULTS` says if only the default project was searched, and names others (#178).
+- The error for `operation=files` or `overview`, if they are off, says how to find files with a search (#179).
 - The history of a directory or project has the `files` that each commit changed, up to 10, with `files_total` and
   `COMMIT_FILES_OMITTED` if there are more (#156). For a directory, these are the files in it.
 - `PROJECT_COPY_MAY_BE_OLD` names projects in the project list whose newest commit is more than 30 days older than the index (#157).

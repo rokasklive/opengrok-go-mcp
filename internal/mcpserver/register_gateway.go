@@ -234,9 +234,13 @@ func registerGatewayTools(server *mcp.Server, tools *toolSet, service *Service, 
 				enabledOps = append(enabledOps, name)
 			}
 			sort.Strings(enabledOps)
+			message := fmt.Sprintf("unknown operation %q; enabled operations: %v. The resource opengrok://capabilities says why others are off.", input.Operation, enabledOps)
+			if _, ok := registry["search.code"]; ok && (input.Operation == "files.list" || input.Operation == "project.overview") {
+				message += " To find files, use search.code with mode=path."
+			}
 			return nil, GatewayCallOutput{}, &Error{
 				Code:    codeUnknownOperation,
-				Message: fmt.Sprintf("unknown operation %q; enabled operations: %v. The resource opengrok://capabilities says why others are off.", input.Operation, enabledOps),
+				Message: message,
 			}
 		}
 		result, err := op.Call(ctx, input.Payload)

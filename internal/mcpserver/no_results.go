@@ -59,9 +59,39 @@ func knownFileType(fileType string) bool {
 	return slices.Contains(analyzerNames, strings.ToLower(strings.TrimSpace(fileType)))
 }
 
+// maxNamedProjects caps the names of projects in the explanation of an empty search.
+const maxNamedProjects = 5
+
+// searchedProjects says which projects an empty search covered, if that is not clear
+// from a request with one project.
+func (s *Service) searchedProjects(projects []string, byDefault bool) string {
+	names := func(projects []string) string {
+		text := strings.Join(projects[:min(len(projects), maxNamedProjects)], ", ")
+		if more := len(projects) - maxNamedProjects; more > 0 {
+			text += fmt.Sprintf(" and %d more", more)
+		}
+		return text
+	}
+	if !byDefault {
+		if len(projects) < 2 {
+			return ""
+		}
+		return fmt.Sprintf(" Searched the projects %s.", names(projects))
+	}
+	others := slices.DeleteFunc(slices.Clone(s.cfg.Projects), func(name string) bool { return name == s.cfg.DefaultProject })
+	switch {
+	case len(others) > 0:
+		return fmt.Sprintf(" Only the default project %s was searched, not %s. To search another one, pass project.", s.cfg.DefaultProject, names(others))
+	case len(s.cfg.Projects) == 0: // unknown
+		return fmt.Sprintf(" Only the default project %s was searched. If the server has others, pass project to search them.", s.cfg.DefaultProject)
+	}
+	return ""
+}
+
 // warnNoMatches explains an empty search: how old the index is, and what in the
-// request may be too strict. projects are those that were searched.
-func (s *Service) warnNoMatches(ctx context.Context, warnings *warningSet, projects []string, mode, query, pathPrefix, pathExclude, fileType string) {
+// request may be too strict. projects are those that were searched, byDefault if the
+// request named none.
+func (s *Service) warnNoMatches(ctx context.Context, warnings *warningSet, projects []string, byDefault bool, mode, query, pathPrefix, pathExclude, fileType string) {
 	// OpenGrok does not reject an unknown analyzer name. It just finds nothing.
 	if fileType != "" && !knownFileType(fileType) {
 		warnings.add(warnFileTypeNoMatch, fmt.Sprintf(
@@ -133,7 +163,7 @@ func (s *Service) warnNoMatches(ctx context.Context, warnings *warningSet, proje
 	if len(projects) == 1 {
 		age = s.copyAge(ctx, projects[0])
 	}
-	message := found
+	message := found + s.searchedProjects(projects, byDefault)
 	if indexed := s.indexTime(ctx); indexed != "" {
 		message += fmt.Sprintf(" OpenGrok last updated its index at %s, but the copy of a project in it can be older.", indexed)
 	} else {

@@ -148,6 +148,11 @@ func projectSourceLabel(source string) string {
 	return source
 }
 
+// usesDefaultProject reports whether a request with these fields searches the default project.
+func (s *Service) usesDefaultProject(project string, projects []string, allowAllProjects bool) bool {
+	return project == "" && len(projects) == 0 && !allowAllProjects && s.cfg.DefaultProject != ""
+}
+
 func firstProject(projects []string) string {
 	if len(projects) == 0 {
 		return ""
