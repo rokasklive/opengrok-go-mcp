@@ -325,7 +325,7 @@ func TestSearchCodeCursorPageSizeIsCapped(t *testing.T) {
 	cfg.DefaultProject = "platform"
 	cfg.PageSizeMax = 50
 	service := NewService(cfg, backend)
-	encodedCursor, err := cursor.Encode(cursor.State{
+	encodedCursor, err := cursor.Encode("", cursor.State{
 		Project:  "platform",
 		Projects: []string{"platform"},
 		Query:    "Engine",
@@ -593,7 +593,7 @@ func TestFindSymbolAndReferencesRejectsResponseModeBeforeInvalidCursor(t *testin
 }
 
 func TestFindSymbolAndReferencesRejectsMismatchedCursorBeforeDefinitionWork(t *testing.T) {
-	mismatchedCursor, err := cursor.Encode(cursor.State{
+	mismatchedCursor, err := cursor.Encode("", cursor.State{
 		Project:  "platform",
 		Projects: []string{"platform"},
 		Query:    "DifferentEngine",

@@ -67,7 +67,7 @@ func (s *Service) GetFileHistory(ctx context.Context, input FileHistoryInput) (F
 		filePath = ""
 	}
 	cursorKey := "history:" + filePath
-	offset, pageSize, err := pageOf(input.Cursor, project, cursorKey, input.PageSize, historyPageSize, historyPageSizeMax)
+	offset, pageSize, err := s.pageOf(input.Cursor, project, cursorKey, input.PageSize, historyPageSize, historyPageSizeMax)
 	if err != nil {
 		return FileHistoryOutput{}, err
 	}
@@ -132,7 +132,7 @@ func (s *Service) GetFileHistory(ctx context.Context, input FileHistoryInput) (F
 	total := max(history.Total, offset+len(entries))
 	var nextCursor *string
 	if len(commits) > 0 {
-		if nextCursor, err = nextPage(project, cursorKey, offset+len(commits), pageSize, total); err != nil {
+		if nextCursor, err = s.nextPage(project, cursorKey, offset+len(commits), pageSize, total); err != nil {
 			return FileHistoryOutput{}, err
 		}
 	}

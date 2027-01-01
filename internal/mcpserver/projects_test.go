@@ -474,7 +474,7 @@ func TestListProjectsForgedPageSizeCursorDoesNotPanic(t *testing.T) {
 	cfg.Projects = projects
 	service := NewService(cfg, &fakeBackend{})
 
-	forged, err := cursor.EncodeProjects(cursor.ProjectsState{Offset: 1, PageSize: math.MaxInt})
+	forged, err := cursor.EncodeProjects("", cursor.ProjectsState{Offset: 1, PageSize: math.MaxInt})
 	if err != nil {
 		t.Fatalf("EncodeProjects error: %v", err)
 	}

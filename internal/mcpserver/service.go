@@ -67,6 +67,8 @@ type Service struct {
 	backend    Backend
 	links      links.Builder
 	memoryBank *MemoryBank
+	// cursorScope ties cursors to a saved server.
+	cursorScope string
 	// wildcardsRejected is set once OpenGrok turns out to reject a leading
 	// wildcard, so that later searches do not have to try it first.
 	wildcardsRejected atomic.Bool
@@ -108,9 +110,10 @@ func IsCode(err error, code string) bool {
 
 func NewService(cfg config.Config, backend Backend) *Service {
 	return &Service{
-		cfg:        cfg,
-		backend:    backend,
-		links:      links.NewBuilder(cfg.OpenGrokWebBaseURL, cfg.EnableRawLinks),
-		memoryBank: NewMemoryBank(),
+		cfg:         cfg,
+		backend:     backend,
+		links:       links.NewBuilder(cfg.OpenGrokWebBaseURL, cfg.EnableRawLinks).WithResourceRoot(cfg.Saved.ResourceRoot),
+		memoryBank:  NewMemoryBank(),
+		cursorScope: cfg.CursorScope(),
 	}
 }

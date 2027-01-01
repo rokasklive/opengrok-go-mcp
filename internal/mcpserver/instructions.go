@@ -3,6 +3,7 @@
 package mcpserver
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"strconv"
@@ -99,6 +100,12 @@ func serverInstructions(cfg config.Config) string {
 	parts = append(parts, strings.Join(steps, "\n"),
 		"It is text search plus ctags symbols, not a call graph, and the indexed copy can be older than the code.")
 	return strings.Join(parts, "\n")
+}
+
+// severalInstructions are the instructions for a process with several servers.
+func severalInstructions(cfg config.Config, servers []config.SavedServer) string {
+	return fmt.Sprintf("Saved OpenGrok servers: %s. Every call to OpenGrok needs server. Use the one that the user names, and ask if that is unclear. "+
+		"Do not try one after the other.\n%s", cmp.Or(config.ServerNames(servers), "none"), serverInstructions(cfg))
 }
 
 // instructionsMiddleware adds the current instructions when a client connects. They

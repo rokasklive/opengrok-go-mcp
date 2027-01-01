@@ -3,6 +3,7 @@
 package mcpserver
 
 import (
+	"fmt"
 	"maps"
 	"slices"
 
@@ -247,6 +248,21 @@ func gatedCapabilities(cfg config.Config) []config.GatedCapability {
 		default:
 			g.reason = "LOGIN_REFUSED"
 			g.remediation = "OpenGrok refused the current login for this check, or for one before it. The login probably lacks a permission if other requests work. Restart the MCP server after the login or its permissions have changed."
+		}
+		if cfg.Saved != nil && g.reason != "LOGIN_REFUSED" { // variables with a login or a file do not count
+			cause := "This check failed."
+			if g.reason == "LOGIN_REQUIRED" {
+				cause = "OpenGrok did not allow this without a login."
+			}
+			command := "opengrok-go-mcp login "
+			if cfg.Transport == config.TransportHTTP {
+				command += "--http "
+			}
+			g.remediation = fmt.Sprintf("%s The user can log in with the command \"%s%s\"; no restart is needed for that. "+
+				"If a login does not help, OpenGrok does not offer it, or the checked file does not exist any more. Restart the MCP server to check again.", cause, command, cfg.Saved.Name())
+			if cfg.OpenGrokAuthHeader != "" { // logged in, and the login was not refused
+				g.remediation = "This check failed, but not because of the login. OpenGrok does not offer it, or the checked file does not exist any more. Restart the MCP server to check again."
+			}
 		}
 		if g.name == "ListFiles" && cfg.Capabilities.SearchCode {
 			g.remediation += " Until then there is no file list or project overview, but a search with mode=path finds files."

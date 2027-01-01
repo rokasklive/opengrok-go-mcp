@@ -17,6 +17,11 @@ registered tools, gated families with remediation, active `agent_profile`, and
 `project_catalog` including `project_required` when no default project). Tool
 `operation` enums from `ListTools` must match the manifest.
 
+**Several servers:** if the tools have a field `server`, more than one OpenGrok is saved. Add `server` to every call in the
+patterns below. Take the name from the user, or from instructions that say what each name stands for; otherwise ask. Do not try one server
+after the other: a result from the wrong one looks right. To compare two, make one call for each. Cursors, links and resources belong to the server that returned them.
+The resource is then `opengrok://server/<server>/capabilities`.
+
 ---
 
 ## 1. Symbol Investigation: find → read context → follow references

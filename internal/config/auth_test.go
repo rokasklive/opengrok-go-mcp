@@ -189,12 +189,12 @@ func TestRejectsLoginInURL(t *testing.T) {
 	}
 	const clean = "https://host/source/api/v1"
 
-	assertRejected := func(t *testing.T, err error, variable string) {
+	assertRejected := func(t *testing.T, err error, variable string, advice ...string) {
 		t.Helper()
 		if err == nil {
 			t.Fatal("error = nil, want login in URL rejected")
 		}
-		for _, want := range []string{variable, "OPENGROK_MCP_API_TOKEN", "both the API and the web address", "%40", "without percent-encoding"} {
+		for _, want := range append(advice, variable, "%40") {
 			if !strings.Contains(err.Error(), want) {
 				t.Errorf("error = %q, want it to name %s", err, want)
 			}
@@ -208,23 +208,18 @@ func TestRejectsLoginInURL(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			api := Default()
 			api.OpenGrokAPIBaseURL = value
-			assertRejected(t, api.Validate(), "OPENGROK_MCP_BASE_URL")
+			assertRejected(t, api.Validate(), "OPENGROK_MCP_BASE_URL", "OPENGROK_MCP_API_TOKEN", "both the API and the web address", "without percent-encoding")
 
 			web := Default()
 			web.OpenGrokAPIBaseURL = clean
 			web.OpenGrokWebBaseURL = value
-			assertRejected(t, web.Validate(), "OPENGROK_MCP_WEB_BASE_URL")
+			assertRejected(t, web.Validate(), "OPENGROK_MCP_WEB_BASE_URL", "OPENGROK_MCP_API_TOKEN", "both the API and the web address", "without percent-encoding")
 
 			tempHome(t)
-			path := save(t, SavedServer{Address: value})
-			_, err := load(t)
-			assertRejected(t, err, "the address saved in "+path)
-			save(t, SavedServer{Address: clean, WebAddress: value})
-			_, err = load(t)
-			assertRejected(t, err, "the web address saved in "+path)
-			if _, err := load(t, "--web-base-url", "https://host/source"); err != nil {
-				t.Errorf("a flag does not replace the saved web address: %v", err)
+			if _, _, _, err := PutServer(SavedServer{Name: "work", Address: clean, WebAddress: value}, nil); err == nil {
+				t.Error("the login was saved in the settings file")
 			}
+			assertRejected(t, checkServers([]SavedServer{{Name: "work", Address: value}}), `the address of the server "work"`, "login page")
 		})
 	}
 }
@@ -259,4 +254,19 @@ func TestUsageDoesNotShowAddresses(t *testing.T) {
 			t.Errorf("err = %v, want it refused without repeating the login", err)
 		}
 	}
+}
+
+// load does what the server does at startup with an address from a variable or flag.
+func load(t *testing.T, args ...string) (Config, error) {
+	t.Helper()
+	cfg := FromEnv()
+	flags := flag.NewFlagSet("test", flag.ContinueOnError)
+	if err := cfg.RegisterFlags(flags); err != nil {
+		t.Fatal(err)
+	}
+	if err := flags.Parse(args); err != nil {
+		t.Fatal(err)
+	}
+	cfg.DropEnvReplacedBy(flags)
+	return cfg, cfg.Validate()
 }

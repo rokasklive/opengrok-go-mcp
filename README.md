@@ -70,7 +70,8 @@ go run github.com/rokasklive/opengrok-go-mcp/cmd/opengrok-go-mcp@v0.8.0 setup ht
 ```
 
 It tests the connection, lists the projects and says what to change if something fails. Then
-leave `OPENGROK_MCP_BASE_URL` out of the blocks below. A login is never saved; see
+leave `OPENGROK_MCP_BASE_URL` out of the blocks below. If OpenGrok requires a login, a page opens in your browser. With
+`--name work` you can save [several servers](docs/configuration.md#several-servers); see also
 [Settings File](docs/configuration.md#settings-file).
 
 See [docs/configuration.md](docs/configuration.md) for every environment variable.

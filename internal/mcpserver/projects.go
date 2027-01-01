@@ -34,7 +34,7 @@ func (s *Service) ListProjects(ctx context.Context, input ListProjectsInput) (Li
 	pageSize := projectsPageSize
 
 	if input.Cursor != nil && *input.Cursor != "" {
-		state, err := cursor.DecodeProjects(*input.Cursor)
+		state, err := cursor.DecodeProjects(s.cursorScope, *input.Cursor)
 		if err != nil {
 			return ListProjectsOutput{}, invalidCursorError()
 		}
@@ -75,7 +75,7 @@ func (s *Service) ListProjects(ctx context.Context, input ListProjectsInput) (Li
 
 	var nextCursor *string
 	if offset+pageSize < total {
-		encoded, err := cursor.EncodeProjects(cursor.ProjectsState{
+		encoded, err := cursor.EncodeProjects(s.cursorScope, cursor.ProjectsState{
 			Offset:   offset + pageSize,
 			PageSize: pageSize,
 		})
@@ -124,7 +124,7 @@ func (s *Service) ListFiles(ctx context.Context, input ListFilesInput) (ListFile
 	}
 
 	if input.Cursor != nil && *input.Cursor != "" {
-		state, err := cursor.DecodeFileList(*input.Cursor)
+		state, err := cursor.DecodeFileList(s.cursorScope, *input.Cursor)
 		if err != nil {
 			return ListFilesOutput{}, invalidCursorError()
 		}
@@ -210,7 +210,7 @@ func (s *Service) ListFiles(ctx context.Context, input ListFilesInput) (ListFile
 
 	var nextCursor *string
 	if offset+pageSize < total {
-		encoded, err := cursor.EncodeFileList(cursor.FileListState{
+		encoded, err := cursor.EncodeFileList(s.cursorScope, cursor.FileListState{
 			Project:  project,
 			Path:     dir,
 			Offset:   offset + pageSize,

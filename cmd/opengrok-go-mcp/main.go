@@ -61,7 +61,7 @@ func run() error {
 	fs.Usage = func() {
 		fmt.Fprint(fs.Output(), "Usage: opengrok-go-mcp [flags]\n"+
 			"       opengrok-go-mcp setup <address> [flags]   test and save a connection; see setup --help\n"+
-			"       opengrok-go-mcp login [address] [flags]   log in with the browser; see login --help\n\n")
+			"       opengrok-go-mcp login [name or address]   log in with the browser; see login --help\n\n")
 		fs.PrintDefaults()
 	}
 	if err := cfg.RegisterFlags(fs); err != nil {
@@ -78,8 +78,8 @@ func run() error {
 		return nil
 	}
 	cfg.DropEnvReplacedBy(fs)
-	if err := cfg.ApplySettingsFile(); err != nil {
-		return reportInvalidConfig(cfg, err)
+	if strings.TrimSpace(cfg.OpenGrokAPIBaseURL) == "" {
+		return serveSaved(cfg)
 	}
 	if err := cfg.Validate(); err != nil {
 		return reportInvalidConfig(cfg, err)
@@ -98,12 +98,46 @@ func run() error {
 		return serveStdio(mcpServer)
 	}
 
-	return serve(newHTTPServer(cfg.Listen, newHTTPHandler(cfg, mcpServer, userLogin), cfg.ReadTimeout, cfg.WriteTimeout))
+	var loginPage http.Handler
+	if userLogin != nil {
+		loginPage = userLogin.page
+	}
+	return serve(newHTTPServer(cfg.Listen, newHTTPHandler(cfg, mcpServer, loginPage), cfg.ReadTimeout, cfg.WriteTimeout))
+}
+
+// serveSaved serves the servers in the settings file.
+func serveSaved(cfg config.Config) error {
+	ignored := cfg.IgnoredForSaved()
+	cfg = cfg.ForSaved()
+	if err := cfg.ValidateShared(); err != nil {
+		return reportInvalidConfig(cfg, err)
+	}
+	if err := initCursorSecret(cfg); err != nil {
+		return err
+	}
+	log.Printf("startup config: OPENGROK_MCP_BASE_URL is not set, so the servers come from %s", cfg.SettingsFile)
+	if len(ignored) > 0 {
+		log.Printf("WARNING: not used, because it belongs to an address in OPENGROK_MCP_BASE_URL: %s", strings.Join(ignored, ", "))
+	}
+	if cfg.Transport == config.TransportStdio {
+		server, _ := newSavedServers(cfg)
+		return serveStdio(server)
+	}
+	// Whoever runs an HTTP server reads its exit, so it does not wait for a first server.
+	servers, err := config.LoadServers()
+	if err != nil {
+		return err
+	}
+	if len(servers) == 0 {
+		return fmt.Errorf("validate config: %w", config.ErrNoAddress)
+	}
+	server, loginPages := newSavedServers(cfg)
+	return serve(newHTTPServer(cfg.Listen, newHTTPHandler(cfg, server, loginPages), cfg.ReadTimeout, cfg.WriteTimeout))
 }
 
 // newHTTPHandler returns the handler for HTTP mode. It includes the login page
 // only if the user set an address for it.
-func newHTTPHandler(cfg config.Config, mcpServer *mcp.Server, userLogin *userLogin) http.Handler {
+func newHTTPHandler(cfg config.Config, mcpServer *mcp.Server, loginPage http.Handler) http.Handler {
 	// HTTP mode has no inbound client auth, so origin verification is the only
 	// thing standing between a browser page and tool execution (CVE-2026-33252).
 	// The SDK stopped applying this by default in v1.6.0; set it explicitly.
@@ -116,8 +150,8 @@ func newHTTPHandler(cfg config.Config, mcpServer *mcp.Server, userLogin *userLog
 
 	mux := http.NewServeMux()
 	mux.Handle("/mcp", handler)
-	if cfg.LoginPageURL != "" && userLogin != nil {
-		mux.Handle("/login/", userLogin.page)
+	if cfg.LoginPageURL != "" && loginPage != nil {
+		mux.Handle("/login/", loginPage)
 	}
 	return mux
 }
@@ -126,9 +160,6 @@ func newHTTPHandler(cfg config.Config, mcpServer *mcp.Server, userLogin *userLog
 // exit. A stdio client hides that, so there the tools say what to correct.
 func reportInvalidConfig(cfg config.Config, err error) error {
 	err = fmt.Errorf("validate config: %w", err)
-	if cfg.SettingsFile != "" && !strings.Contains(err.Error(), cfg.SettingsFile) {
-		err = fmt.Errorf("%w (the address, and settings that no variable or flag sets, come from %s)", err, cfg.SettingsFile)
-	}
 	if cfg.Transport != config.TransportStdio {
 		return err
 	}
@@ -755,8 +786,8 @@ func logStartupDiagnostics(cfg config.Config, cacheStats string) {
 		log.Printf("startup config: project scrape=disabled")
 	}
 
-	if cfg.SettingsFile != "" {
-		log.Printf("startup config: settings file=%s", cfg.SettingsFile)
+	if cfg.Saved != nil {
+		log.Printf("startup config: server=%s settings file=%s", cfg.Saved.Name(), cfg.SettingsFile)
 	}
 
 	// Explicit overrides

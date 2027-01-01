@@ -100,6 +100,19 @@ func (p *Page) Open() (address string, done <-chan struct{}, err error) {
 	return opened.url, opened.done, nil
 }
 
+// Expire ends the link, because the login would be for something that changed.
+func (p *Page) Expire() {
+	if p == nil {
+		return
+	}
+	p.mu.Lock()
+	open := p.link
+	p.mu.Unlock()
+	if open != nil {
+		p.close(open)
+	}
+}
+
 // close ends the link, if it is still the open one.
 func (p *Page) close(closing *link) {
 	p.mu.Lock()
@@ -217,6 +230,17 @@ func (p *Page) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		header.Set("Allow", "GET, HEAD, POST")
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 	}
+}
+
+// ServePages lets the page that has the code in the link answer the request.
+func ServePages(w http.ResponseWriter, r *http.Request, pages []*Page) {
+	for _, page := range pages {
+		if page.find(path.Base(r.URL.Path)) != nil {
+			page.ServeHTTP(w, r)
+			return
+		}
+	}
+	new(Page).ServeHTTP(w, r) // a picture, or a link that does not work any more
 }
 
 func (p *Page) find(code string) *link {

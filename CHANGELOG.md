@@ -20,7 +20,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   the login does not go through the AI, and it can be remembered in the credential store of the system. `opengrok-go-mcp login`
   opens the same page and `--remove` deletes a saved login. In HTTP mode the page warns that everyone who can reach the server shares the
   login, and `OPENGROK_MCP_LOGIN_PAGE_URL` offers the page to other computers (#98).
-- A login is not sent on when OpenGrok redirects from `https://` to `http://` (#98).
+- Several OpenGrok servers in one MCP server: `setup <address> --name work` saves each with a name and its own login, and tool calls
+  choose one with `server`. A change of the settings file counts from the next call, without a restart. With one server, the tools stay as
+  they are (#98).
+- `setup` opens the login page if OpenGrok requires a login. Variables that belong to one address, such as `OPENGROK_MCP_API_TOKEN`, are
+  not used for saved servers (#98).
+- A login is only sent below the address it belongs to. After a redirect to another host, port, path or from `https://` to `http://`, the request has no login (#98).
 - The history of a directory or project has the `files` that each commit changed, up to 10, with `files_total` and
   `COMMIT_FILES_OMITTED` if there are more (#156). For a directory, these are the files in it.
 - `PROJECT_COPY_MAY_BE_OLD` names projects in the project list whose newest commit is more than 30 days older than the index (#157).
@@ -63,7 +68,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `opengrok-go-mcp setup <address>` tests the connection and login, lists the projects and
   saves the address, default project, certificate and TLS settings in
   `~/.config/opengrok-go-mcp/config.json`, which the server then reads in every MCP client.
-  It asks no questions and never saves a login. It is optional: if `OPENGROK_MCP_BASE_URL` is
+  It never writes a login to the file. It is optional: if `OPENGROK_MCP_BASE_URL` is
   set, the file is not read (#82).
 - `--version` prints the version. It is the release number with `go run ...@version` and
   `go install` too, which reported `dev` before (#82).

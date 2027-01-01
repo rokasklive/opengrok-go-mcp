@@ -1013,7 +1013,7 @@ func TestInitCursorSecretRejectsUnsignedCursors(t *testing.T) {
 	t.Cleanup(func() { cursor.Secret = "" })
 
 	cursor.Secret = ""
-	unsigned, err := cursor.Encode(cursor.State{Project: "platform", Query: "engine", Mode: "full_text", Offset: 10, PageSize: 25})
+	unsigned, err := cursor.Encode("", cursor.State{Project: "platform", Query: "engine", Mode: "full_text", Offset: 10, PageSize: 25})
 	if err != nil {
 		t.Fatalf("encode unsigned cursor: %v", err)
 	}
@@ -1022,15 +1022,15 @@ func TestInitCursorSecretRejectsUnsignedCursors(t *testing.T) {
 	if err := initCursorSecret(config.Config{Transport: config.TransportHTTP}); err != nil {
 		t.Fatalf("initCursorSecret: %v", err)
 	}
-	if _, err := cursor.Decode(unsigned); err == nil {
+	if _, err := cursor.Decode("", unsigned); err == nil {
 		t.Fatal("unsigned cursor decoded successfully under a generated key; want rejection")
 	}
 
-	signed, err := cursor.Encode(cursor.State{Project: "platform", Query: "engine", Mode: "full_text", Offset: 10, PageSize: 25})
+	signed, err := cursor.Encode("", cursor.State{Project: "platform", Query: "engine", Mode: "full_text", Offset: 10, PageSize: 25})
 	if err != nil {
 		t.Fatalf("encode signed cursor: %v", err)
 	}
-	if _, err := cursor.Decode(signed); err != nil {
+	if _, err := cursor.Decode("", signed); err != nil {
 		t.Fatalf("signed cursor rejected under its own key: %v", err)
 	}
 }

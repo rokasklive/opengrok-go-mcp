@@ -124,6 +124,26 @@ load only them and the tool names at first. They say when to use OpenGrok, the o
 default project and the main limit. They name only tools of the active surface. Until OpenGrok has
 answered for the first time, they can name a tool that turns out not to be available. Every tool has a `title`.
 
+## Several Servers
+
+This applies if two or more servers are saved in the [settings file](configuration.md#several-servers). With one, or with
+`OPENGROK_MCP_BASE_URL`, nothing below is visible.
+
+- Every tool that calls OpenGrok requires `server`, the name of a saved server. Its description and the server instructions list the
+  names. In the gateway surface it goes next to `operation`, not into `payload`. `opengrok_discover` and the memory tools have no `server`.
+- `SERVER_REQUIRED` and `UNKNOWN_SERVER` list the names in `message` and `details.servers`. Nothing is sent to any server. Use the
+  server that the user named, and ask if it is unclear.
+- Results and errors have `server` as the first field. The text of an error starts with `Server <name>:`.
+- All tools stay listed. If one server lacks a function, the call returns `TOOL_UNAVAILABLE`, or `UNKNOWN_OPERATION` for an operation.
+- A cursor belongs to one server and its address. Any other use returns `INVALID_CURSOR`. This also ends cursors when the address
+  of the only saved server changes.
+- Resources are below `opengrok://server/{server}/`: `capabilities`, `projects`, `project/{project}` and
+  `project/{project}/files/{+path}`. The forms without a server return an error that names the new one.
+- The list of servers is read with each call. `tools/list_changed` and `resources/list_changed` are sent when it changes.
+- After a process has had several servers, it keeps requiring `server` until it ends, also if one or none is left.
+
+With one saved server, a call may contain its name in `server`. Another name returns `UNKNOWN_SERVER`.
+
 ## Outputs
 
 **Search and paginated responses** always carry:
@@ -351,15 +371,15 @@ Concrete error conditions that must fail with a clear message:
   request is sent until the server restarts, or until the user logs in again on the
   [login page](configuration.md#login-page).
 - **OpenGrok not usable yet** — the server connects to its client before it has
-  checked OpenGrok. Until a check succeeds, every tool, memory tools included, fails
+  checked OpenGrok. Until a check succeeds, every tool, memory tools included (except with saved servers), fails
   with one of these codes. `message` gives the cause and `suggestion` the setting to
   change. Reading a resource fails with the same text.
 
   | `error_code` | Cause | What helps |
   | --- | --- | --- |
-  | `CONFIG_INVALID` | A setting is missing or wrong | Correct it and restart |
+  | `CONFIG_INVALID` | A setting is missing or wrong, or no server is configured | Correct it and restart; for saved servers no restart |
   | `OPENGROK_UNREACHABLE` | No connection, no answer yet, an untrusted certificate, or HTTP 5xx | Fix the network or VPN and call again; no restart |
-  | `OPENGROK_API_NOT_FOUND` | The address answers, but not as the OpenGrok API | Correct `OPENGROK_MCP_BASE_URL` and restart |
+  | `OPENGROK_API_NOT_FOUND` | The address answers, but not as the OpenGrok API | Correct `OPENGROK_MCP_BASE_URL` and restart; for a saved server run `setup` again, no restart |
   | `AUTH_REQUIRED` | OpenGrok wants a login and none is set, or the login may not search | Log in on the page, no restart; or set `OPENGROK_MCP_API_TOKEN` and restart |
 
   A call waits at most 5 seconds for the check. After a failed check the next call

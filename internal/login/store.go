@@ -5,12 +5,12 @@
 package login
 
 import (
+	"encoding/json"
 	"errors"
-	"net/url"
-	"strings"
 	"sync"
 	"time"
 
+	"github.com/rokasklive/opengrok-go-mcp/internal/config"
 	"github.com/zalando/go-keyring"
 )
 
@@ -30,6 +30,8 @@ var errStoreSlow = errors.New("the credential store of this computer did not ans
 // to a file.
 type Store struct {
 	service, account string
+	// api and web are set for a named login, which is saved with them.
+	api, web string
 
 	mu      sync.Mutex
 	pending chan loaded // a Load that has not been answered yet
@@ -44,26 +46,30 @@ type loaded struct {
 // NewStore returns the store for the login of an OpenGrok with these addresses.
 // The login is sent to both, so it belongs to the pair.
 func NewStore(apiAddress, webAddress string, shared bool) *Store {
-	store := &Store{service: personalService, account: normalize(webAddress)}
+	store := &Store{service: personalService, account: config.NormalizeAddress(webAddress)}
 	if shared {
 		store.service = sharedService
 	}
-	if api := normalize(apiAddress); api != store.account+"/api/v1" {
+	if api := config.NormalizeAddress(apiAddress); api != store.account+"/api/v1" {
 		store.account = api + " " + store.account
 	}
 	return store
 }
 
-func normalize(address string) string {
-	parsed, err := url.Parse(strings.TrimRight(address, "/"))
-	if err != nil {
-		return address
-	}
-	parsed.Scheme, parsed.Host = strings.ToLower(parsed.Scheme), strings.ToLower(parsed.Host)
-	if port := map[string]string{"http": ":80", "https": ":443"}[parsed.Scheme]; port != "" {
-		parsed.Host = strings.TrimSuffix(parsed.Host, port)
-	}
-	return parsed.String()
+// namedLogin is a login of a saved server. The settings file names it, and can be
+// edited by hand, so the addresses it is for are saved with it.
+type namedLogin struct {
+	Header string `json:"header"`
+	API    string `json:"api"`
+	Web    string `json:"web"`
+}
+
+// NewNamedStore returns the store for one login of a saved server. Without a
+// name there is no login, but Load still finds out if the store can be used.
+func NewNamedStore(name, apiAddress, webAddress string, shared bool) *Store {
+	store := NewStore(apiAddress, webAddress, shared)
+	store.account, store.api, store.web = "login "+name, config.NormalizeAddress(apiAddress), config.NormalizeAddress(webAddress)
+	return store
 }
 
 // Load returns the saved Authorization header, or "" if there is none. After an
@@ -80,7 +86,7 @@ func (s *Store) Load() (string, error) {
 		s.pending = pending
 		go func() {
 			header, err := keyring.Get(s.service, s.account)
-			pending <- loaded{header, err}
+			pending <- loaded{s.decode(header), err}
 		}()
 	}
 	select {
@@ -96,8 +102,28 @@ func (s *Store) Load() (string, error) {
 	}
 }
 
+// decode returns the Authorization header in a saved value, or "" if it is for
+// another address.
+func (s *Store) decode(value string) string {
+	if s.web == "" {
+		return value
+	}
+	var saved namedLogin
+	if json.Unmarshal([]byte(value), &saved) != nil || saved.API != s.api || saved.Web != s.web {
+		return ""
+	}
+	return saved.Header
+}
+
 // Save replaces the saved login.
 func (s *Store) Save(header string) error {
+	if s.web != "" {
+		value, err := json.Marshal(namedLogin{Header: header, API: s.api, Web: s.web})
+		if err != nil {
+			return err
+		}
+		header = string(value)
+	}
 	return keyring.Set(s.service, s.account, header)
 }
 

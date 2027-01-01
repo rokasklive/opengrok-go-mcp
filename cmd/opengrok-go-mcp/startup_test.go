@@ -325,15 +325,8 @@ func TestSeparateWebAddressNeedsTheFullAPIAddress(t *testing.T) {
 }
 
 func TestInvalidSettingSaysWhereToCorrectIt(t *testing.T) {
-	for _, file := range []string{"", "/home/ada/.config/opengrok-go-mcp/config.json"} {
-		cfg := startupConfig("https://reader:hunter2@host/source")
-		cfg.SettingsFile = file
-		body, raw := searchCompact(t, connectClient(t, cfg))
-		if body.ErrorCode != mcpserver.CodeConfigInvalid || strings.Contains(raw, "hunter2") {
-			t.Errorf("result = %s, want CONFIG_INVALID without the login", raw)
-		}
-		if got := strings.Contains(raw, "opengrok-go-mcp setup"); got != (file != "") {
-			t.Errorf("settings file %q: setup is suggested = %t: %s", file, got, raw)
-		}
+	body, raw := searchCompact(t, connectClient(t, startupConfig("https://reader:hunter2@host/source")))
+	if body.ErrorCode != mcpserver.CodeConfigInvalid || strings.Contains(raw, "hunter2") || !strings.Contains(raw, "MCP client's configuration") {
+		t.Errorf("result = %s, want CONFIG_INVALID without the login", raw)
 	}
 }

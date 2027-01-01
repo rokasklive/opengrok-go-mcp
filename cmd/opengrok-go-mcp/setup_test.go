@@ -18,6 +18,7 @@ import (
 	"testing"
 
 	"github.com/rokasklive/opengrok-go-mcp/internal/config"
+	"github.com/zalando/go-keyring"
 )
 
 // setupHome isolates the settings file and returns its path.
@@ -57,29 +58,23 @@ func TestSetupThenServerWorksWithoutVariables(t *testing.T) {
 		}
 	}
 
-	cfg := config.FromEnv()
-	if err := cfg.ApplySettingsFile(); err != nil {
-		t.Fatal(err)
-	}
-	if body, text := searchCompact(t, connectClient(t, cfg)); body.ErrorCode != "" {
-		t.Errorf("search failed: %s", text)
-	}
+	wantResult(t, savedSession(t, nil))
 }
 
-func TestSetupNeverSavesTheLogin(t *testing.T) {
+func TestSetupAsksForTheLogin(t *testing.T) {
+	grok := newLockedOpenGrok(t)
 	path := setupHome(t)
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if _, password, _ := r.BasicAuth(); password != "s3cret" {
-			w.WriteHeader(http.StatusUnauthorized)
-			return
+	t.Setenv("OPENGROK_MCP_API_TOKEN", "Basic amFuZTpzM2NyZXQ=") // it would work, but clients do not use it for a saved server
+	asked := 0
+	useBrowser(t, func(link string) {
+		asked++
+		if grok.rejected.Load() != 0 {
+			t.Error("setup sent a login before it asked for one")
 		}
-		workingOpenGrok(w, r)
-	}))
-	defer server.Close()
-	t.Setenv("OPENGROK_MCP_API_TOKEN", "Basic jane:s3cret")
-
+		postLogin(t, link, "s3cret", false)
+	})
 	var out bytes.Buffer
-	if err := setup([]string{server.URL + "/source"}, &out); err != nil {
+	if err := setup([]string{grok.URL + "/source", "--name", "work"}, &out); err != nil {
 		t.Fatal(err)
 	}
 	data, err := os.ReadFile(path)
@@ -91,8 +86,70 @@ func TestSetupNeverSavesTheLogin(t *testing.T) {
 			t.Errorf("%q in the file or output:\n%s\n%s", secret, data, out.String())
 		}
 	}
-	if !strings.Contains(out.String(), "The login was not saved: set OPENGROK_MCP_API_TOKEN") {
-		t.Errorf("output does not say where the login goes:\n%s", out.String())
+	for _, want := range []string{"requires a login", "name: work", "login: in the credential store", "OPENGROK_MCP_API_TOKEN is set here, but"} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("output lacks %q:\n%s", want, out.String())
+		}
+	}
+	wantResult(t, savedSession(t, nil))
+
+	// The login stays with the address, and another address does not get it.
+	if err := setup([]string{grok.URL + "/source/", "--default-project", "platform"}, &out); err != nil || asked != 1 {
+		t.Errorf("error %v, asked %d times, want 1", err, asked)
+	}
+	other := newRecordingOpenGrok(t, "other")
+	if err := setup([]string{other.URL + "/source"}, &out); err != nil {
+		t.Fatal(err)
+	}
+	if got := other.logins(); got != "" {
+		t.Errorf("the other address received %q", got)
+	}
+	if err := setup([]string{grok.URL + "/source"}, &out); err != nil || asked != 2 {
+		t.Errorf("the old login came back with the address: %v, asked %d times", err, asked)
+	}
+}
+
+func TestSetupReplacesARejectedLogin(t *testing.T) {
+	grok := newLockedOpenGrok(t)
+	password := "s3cret"
+	useBrowser(t, func(link string) { postLogin(t, link, password, false) })
+	if err := setup([]string{grok.URL + "/source"}, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	password = "changed"
+	grok.password.Store(password)
+	var out bytes.Buffer
+	if err := setup([]string{grok.URL + "/source"}, &out); err != nil || !strings.Contains(out.String(), "rejected the saved login") {
+		t.Errorf("error %v, output:\n%s", err, out.String())
+	}
+	if got := grok.rejected.Load(); got != 1 {
+		t.Errorf("the old login was sent %d times, want 1", got)
+	}
+	wantResult(t, savedSession(t, nil))
+}
+
+func TestSetupNeedsANameForASecondServer(t *testing.T) {
+	setupHome(t)
+	server := httptest.NewServer(http.HandlerFunc(workingOpenGrok))
+	defer server.Close()
+	run := func(args ...string) (string, error) {
+		var out bytes.Buffer
+		err := setup(append([]string{server.URL + "/source"}, args...), &out)
+		return out.String(), err
+	}
+	for _, args := range [][]string{nil, {"--name", "work"}} {
+		if _, err := run(args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := run(); err == nil || !strings.Contains(err.Error(), "default, work") || !strings.Contains(err.Error(), "--name") {
+		t.Errorf("error = %v", err)
+	}
+	if _, err := run("--name", "My Server"); err == nil || !strings.Contains(err.Error(), "a-z") {
+		t.Errorf("error = %v", err)
+	}
+	if out, err := run("--name", "work"); err != nil || !strings.Contains(out, "Saved servers: default, work.") {
+		t.Errorf("error %v, output:\n%s", err, out)
 	}
 }
 
@@ -127,13 +184,10 @@ func TestFailedSetupSaysWhatToChangeAndSavesNothing(t *testing.T) {
 	for name, test := range map[string]struct {
 		handler  http.HandlerFunc
 		tls      bool
-		token    string
 		args     []string
 		want     []string
 		requests int32
 	}{
-		"login required":   {handler: status(401), want: []string{"requires a login", "opengrok-go-mcp login http", "set OPENGROK_MCP_API_TOKEN"}},
-		"login rejected":   {handler: status(401), token: "Bearer nope", want: []string{"rejected the login", "lock the account"}, requests: 1},
 		"wrong path":       {handler: status(404), want: []string{"no OpenGrok API", "start page"}},
 		"untrusted":        {handler: workingOpenGrok, tls: true, want: []string{"cannot be reached", "--ca-file", "--insecure-skip-tls-verify"}},
 		"no connection":    {args: []string{"--allow-legacy-tls"}, want: []string{"cannot be reached", "check the network or VPN, and the address."}},
@@ -143,7 +197,6 @@ func TestFailedSetupSaysWhatToChangeAndSavesNothing(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			path := setupHome(t)
-			t.Setenv("OPENGROK_MCP_API_TOKEN", test.token)
 			start := httptest.NewServer
 			if test.tls {
 				start = httptest.NewTLSServer
@@ -228,20 +281,14 @@ func TestLongProjectListIsCut(t *testing.T) {
 	}
 }
 
-func TestErrorNamesTheSettingsFile(t *testing.T) {
+func TestErrorNamesTheCommandForASavedServer(t *testing.T) {
 	setupHome(t)
 	server := httptest.NewServer(http.NotFoundHandler())
 	defer server.Close()
-	path, err := config.SaveServer(config.SavedServer{Address: server.URL})
-	if err != nil {
-		t.Fatal(err)
-	}
-	cfg := config.FromEnv()
-	if err := cfg.ApplySettingsFile(); err != nil {
-		t.Fatal(err)
-	}
-	if body, text := searchCompact(t, connectClient(t, cfg)); body.ErrorCode != "OPENGROK_API_NOT_FOUND" || !strings.Contains(text, path) {
-		t.Errorf("want an error that names %s, got %s", path, text)
+	saveServer(t, config.SavedServer{Name: "work", Address: server.URL})
+	body, text := searchCompact(t, savedSession(t, nil))
+	if body.ErrorCode != "OPENGROK_API_NOT_FOUND" || !strings.Contains(body.Suggestion, "opengrok-go-mcp setup <address> --name work") || strings.Contains(text, "OPENGROK_MCP_") {
+		t.Errorf("got %s", text)
 	}
 }
 
@@ -280,12 +327,16 @@ func TestSetupSaysWhatTheLoginMayNotDo(t *testing.T) {
 		workingOpenGrok(w, r)
 	}))
 	defer server.Close()
+	keyring.MockInit()
 	for token, want := range map[string]string{
 		"Basic jane:s3cret": "refused this login, so these are missing or limited: file lists and project overviews, file outlines, file history.", // the last was skipped
 		"":                  "these are missing or limited without a login: file lists and project overviews, file outlines.",
 	} {
 		path := setupHome(t)
-		t.Setenv("OPENGROK_MCP_API_TOKEN", token)
+		if token != "" {
+			saved := saveServer(t, config.SavedServer{Address: server.URL + "/source"})
+			saveServerLogin(t, saved, token)
+		}
 		var out bytes.Buffer
 		if err := setup([]string{server.URL + "/source", "--default-project", "platform"}, &out); err != nil {
 			t.Fatal(err)
@@ -304,7 +355,6 @@ func TestSetupSaysWhatTheLoginMayNotDo(t *testing.T) {
 
 func TestSetupSaysThatTheProjectListWasRefused(t *testing.T) {
 	setupHome(t)
-	t.Setenv("OPENGROK_MCP_API_TOKEN", "Basic jane:s3cret")
 	for _, refused := range []string{"/source/api/v1/projects/indexed", "/source/"} {
 		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			switch {
@@ -318,7 +368,7 @@ func TestSetupSaysThatTheProjectListWasRefused(t *testing.T) {
 		}))
 		defer server.Close()
 		var out bytes.Buffer
-		if err := setup([]string{server.URL + "/source"}, &out); err != nil || !strings.Contains(out.String(), "missing or limited: the project list.") {
+		if err := setup([]string{server.URL + "/source"}, &out); err != nil || !strings.Contains(out.String(), "missing or limited without a login: the project list.") {
 			t.Errorf("%s refused: error = %v, output:\n%s", refused, err, out.String())
 		}
 	}

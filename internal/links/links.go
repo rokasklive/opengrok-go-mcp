@@ -22,6 +22,7 @@ type FileLinks struct {
 type Builder struct {
 	webBaseURL    string
 	enableRawLink bool
+	resourceRoot  func() string // nil means opengrok://
 }
 
 // NewBuilder returns a Builder with a normalized web base URL.
@@ -32,13 +33,27 @@ func NewBuilder(webBaseURL string, enableRawLink bool) Builder {
 	}
 }
 
+// WithResourceRoot returns a Builder whose resource URIs start with what root
+// returns. It is asked each time, because the name of a saved server can change.
+func (b Builder) WithResourceRoot(root func() string) Builder {
+	b.resourceRoot = root
+	return b
+}
+
+func (b Builder) root() string {
+	if b.resourceRoot == nil {
+		return "opengrok://"
+	}
+	return b.resourceRoot()
+}
+
 // File builds links for a file in an OpenGrok project.
 func (b Builder) File(project string, filePath string, lineNumber int) FileLinks {
 	escapedProject := url.PathEscape(project)
 	escapedFilePath := escapePathSegments(filePath)
 
 	displayURL := b.webBaseURL + "/xref/" + escapedProject + "/" + escapedFilePath
-	resourceURI := "opengrok://project/" + escapedProject + "/files/" + escapedFilePath
+	resourceURI := b.root() + "project/" + escapedProject + "/files/" + escapedFilePath
 	if lineNumber > 0 {
 		line := strconv.Itoa(lineNumber)
 		displayURL += "#" + line
@@ -83,7 +98,7 @@ func shortRevision(revision string) string {
 
 // Project builds an MCP resource URI for an OpenGrok project.
 func (b Builder) Project(project string) string {
-	return "opengrok://project/" + url.PathEscape(project)
+	return b.root() + "project/" + url.PathEscape(project)
 }
 
 // Search builds a browser URL for an OpenGrok search.

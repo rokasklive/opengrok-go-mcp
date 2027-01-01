@@ -53,7 +53,7 @@ func (s *Service) ListSymbols(ctx context.Context, input ListSymbolsInput) (List
 	}
 
 	if hasCursor {
-		state, err := cursor.Decode(*input.Cursor)
+		state, err := cursor.Decode(s.cursorScope, *input.Cursor)
 		if err != nil {
 			return ListSymbolsOutput{Symbols: []SymbolItem{}}, invalidCursorError()
 		}

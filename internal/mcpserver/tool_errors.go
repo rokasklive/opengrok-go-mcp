@@ -222,7 +222,11 @@ func (s *Service) fileError(ctx context.Context, project, path string, err error
 		}
 		message += s.copyAge(ctx, project) + s.pathAdvice()
 		if strings.HasPrefix(status.Path, "/raw/") {
-			message += fmt.Sprintf(" If every read fails, check OPENGROK_MCP_WEB_BASE_URL (request: %s).", status.Path)
+			setting := "OPENGROK_MCP_WEB_BASE_URL"
+			if s.cfg.Saved != nil {
+				setting = "the web address of the saved server, which the command setup changes with --web-base-url"
+			}
+			message += fmt.Sprintf(" If every read fails, check %s (request: %s).", setting, status.Path)
 		}
 		return &Error{Code: mapped.ErrorCode, Message: message}
 	case codeUpstreamHTTP:

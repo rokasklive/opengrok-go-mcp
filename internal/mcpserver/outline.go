@@ -59,7 +59,7 @@ func (s *Service) GetFileOutline(ctx context.Context, input FileOutlineInput) (F
 		return FileOutlineOutput{}, err
 	}
 	cursorKey := "outline:" + input.Kind + ":" + filePath
-	offset, pageSize, err := pageOf(input.Cursor, project, cursorKey, input.PageSize, outlinePageSize, outlinePageSizeMax)
+	offset, pageSize, err := s.pageOf(input.Cursor, project, cursorKey, input.PageSize, outlinePageSize, outlinePageSizeMax)
 	if err != nil {
 		return FileOutlineOutput{}, err
 	}
@@ -86,7 +86,7 @@ func (s *Service) GetFileOutline(ctx context.Context, input FileOutlineInput) (F
 		}
 		items = append(items, item)
 	}
-	nextCursor, err := nextPage(project, cursorKey, start+len(page), pageSize, total)
+	nextCursor, err := s.nextPage(project, cursorKey, start+len(page), pageSize, total)
 	if err != nil {
 		return FileOutlineOutput{}, err
 	}
@@ -172,9 +172,9 @@ func requiredFilePath(filePath string) (string, error) {
 
 // pageOf returns the offset and size of the requested page. key ties a cursor
 // to the operation and its arguments.
-func pageOf(value *string, project, key string, requested, defaultSize, maxSize int) (offset, size int, err error) {
+func (s *Service) pageOf(value *string, project, key string, requested, defaultSize, maxSize int) (offset, size int, err error) {
 	if value != nil && *value != "" {
-		state, err := cursor.DecodeFileList(*value)
+		state, err := cursor.DecodeFileList(s.cursorScope, *value)
 		if err != nil || state.Project != project || state.Path != key {
 			return 0, 0, invalidCursorError()
 		}
@@ -187,11 +187,11 @@ func pageOf(value *string, project, key string, requested, defaultSize, maxSize 
 }
 
 // nextPage returns the cursor for the page at offset, or nil after the last one.
-func nextPage(project, key string, offset, size, total int) (*string, error) {
+func (s *Service) nextPage(project, key string, offset, size, total int) (*string, error) {
 	if offset >= total {
 		return nil, nil
 	}
-	encoded, err := cursor.EncodeFileList(cursor.FileListState{Project: project, Path: key, Offset: offset, PageSize: size})
+	encoded, err := cursor.EncodeFileList(s.cursorScope, cursor.FileListState{Project: project, Path: key, Offset: offset, PageSize: size})
 	if err != nil {
 		return nil, fmt.Errorf("next page cursor: %w", err)
 	}
