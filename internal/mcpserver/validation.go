@@ -189,7 +189,7 @@ func (v *compactValidator) validate(params *mcp.CallToolParamsRaw) (ToolErrorBod
 	}
 	op, ok := tool.operations[operation]
 	if !ok {
-		return unknownOperationBody(params.Name, operation, tool.enabled), true
+		return v.unknownOperationBody(params.Name, operation), true
 	}
 	delete(args, "operation")
 	return op.validate(operation, args, tool.operations)
@@ -484,17 +484,56 @@ func (op operationValidation) fixes(operation string, unknownFields []string, ot
 	return strings.Join(fixes, " ") + " "
 }
 
-func unknownOperationBody(tool string, operation string, enabled []string) ToolErrorBody {
+// operationAlternative is an enabled operation that does what an operation
+// that is off would do, where OpenGrok offers no such function.
+type operationAlternative struct {
+	tool      string
+	operation string
+	text      string
+}
+
+// operationAlternatives maps an operation that a server can have off to one
+// that can do the same. The alternative is named only when the server has it.
+var operationAlternatives = map[string]map[string]operationAlternative{
+	"opengrok_projects": {
+		"files": {
+			tool:      "opengrok_search",
+			operation: "code",
+			text:      "Use opengrok_search with operation=code and mode=path to find files.",
+		},
+	},
+}
+
+// alternativeForOff names an enabled operation that does the same as one that
+// is off, or returns "" when none is enabled.
+func (v *compactValidator) alternativeForOff(tool, operation string) string {
+	alternative, ok := operationAlternatives[tool][operation]
+	if !ok {
+		return ""
+	}
+	if !slices.Contains(v.tools[alternative.tool].enabled, alternative.operation) {
+		return ""
+	}
+
+	return alternative.text
+}
+
+func (v *compactValidator) unknownOperationBody(tool string, operation string) ToolErrorBody {
+	enabled := v.tools[tool].enabled
 	message := fmt.Sprintf("Operation %q is not valid for %s.", operation, tool)
+	alternative := ""
 	if _, known := compactOperationBlurbs[tool][operation]; known {
 		message = fmt.Sprintf("Operation %q of %s is off on this server.", operation, tool)
+		if text := v.alternativeForOff(tool, operation); text != "" {
+			alternative = text + " "
+		}
 	}
 	return ToolErrorBody{
 		ErrorCode: codeUnknownOperation,
 		Message:   message,
 		Suggestion: fmt.Sprintf(
-			"Enabled operations: %s. The resource opengrok://capabilities says why others are off and how to enable them.",
-			strings.Join(enabled, ", "),
+			"Enabled operations: %s. %sThe resource opengrok://capabilities says why others are off and how to enable them.",
+			strings.Join(enabled, ", "), alternative,
 		),
 		Details: map[string]any{
 			"tool":               tool,

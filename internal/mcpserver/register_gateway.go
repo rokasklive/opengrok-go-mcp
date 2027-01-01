@@ -18,6 +18,21 @@ type gatewayOperation struct {
 	Call     func(context.Context, json.RawMessage) (any, error)
 }
 
+// gatewayAlternative is an operation that does what one that is off would do.
+type gatewayAlternative struct {
+	operation string
+	text      string
+}
+
+// gatewayOperationAlternatives maps an operation that a server can have off to
+// one that can do the same. The alternative is named only when it is enabled.
+var gatewayOperationAlternatives = map[string]gatewayAlternative{
+	"files.list": {
+		operation: "search.code",
+		text:      "Use search.code with mode=path to find files.",
+	},
+}
+
 func buildGatewayRegistry(service *Service, cfg config.Config) map[string]gatewayOperation {
 	registry := make(map[string]gatewayOperation)
 
@@ -234,9 +249,15 @@ func registerGatewayTools(server *mcp.Server, tools *toolSet, service *Service, 
 				enabledOps = append(enabledOps, name)
 			}
 			sort.Strings(enabledOps)
+			message := fmt.Sprintf("unknown operation %q; enabled operations: %v. The resource opengrok://capabilities says why others are off.", input.Operation, enabledOps)
+			if alternative, ok := gatewayOperationAlternatives[input.Operation]; ok {
+				if _, enabled := registry[alternative.operation]; enabled {
+					message += " " + alternative.text
+				}
+			}
 			return nil, GatewayCallOutput{}, &Error{
 				Code:    codeUnknownOperation,
-				Message: fmt.Sprintf("unknown operation %q; enabled operations: %v. The resource opengrok://capabilities says why others are off.", input.Operation, enabledOps),
+				Message: message,
 			}
 		}
 		result, err := op.Call(ctx, input.Payload)

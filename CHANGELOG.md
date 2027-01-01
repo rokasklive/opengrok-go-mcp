@@ -134,6 +134,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- The error for an operation that is off on the server now names an enabled operation that does the same, such as `opengrok_search` with `mode=path` for `files` (#179).
 - The error for the history of a whole project no longer asks to check a file path or query that the call did not have (#170).
 - A commit search for several words only returns commits that have all of them, with the new warning
   `COMMITS_WITHOUT_ALL_WORDS`. Before, one word was enough (#151).

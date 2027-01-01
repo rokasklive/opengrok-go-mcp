@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/rokasklive/opengrok-go-mcp/internal/config"
 )
 
@@ -39,6 +40,43 @@ func TestGatewayHasNoMemoryOperations(t *testing.T) {
 		if strings.HasPrefix(name, "memory") {
 			t.Errorf("gateway has %s", name)
 		}
+	}
+}
+
+// An operation that is off names an enabled operation that does the same, and
+// names none when the gateway has no such operation either.
+func TestGatewayOffOperationNamesAnEnabledAlternative(t *testing.T) {
+	for _, tt := range []struct {
+		name   string
+		search bool
+		want   bool
+	}{
+		{"search is on", true, true},
+		{"search is off", false, false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			cfg := testConfig()
+			cfg.ToolSurface = config.ToolSurfaceGateway
+			cfg.Capabilities = config.Capabilities{ListProjects: true, SearchCode: tt.search}
+			session, cleanup := connectMCPServer(t, NewMCPServer(cfg, &fakeBackend{}, "test"))
+			defer cleanup()
+
+			result, err := session.CallTool(t.Context(), &mcp.CallToolParams{
+				Name:      "opengrok_call",
+				Arguments: map[string]any{"operation": "files.list", "payload": map[string]any{}},
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			text := toolResultText(result)
+			if !result.IsError || !strings.Contains(text, "enabled operations") {
+				t.Fatalf("result = %q, want an unknown-operation error", text)
+			}
+			got := strings.Contains(text, "search.code") && strings.Contains(text, "mode=path")
+			if got != tt.want {
+				t.Errorf("error names an alternative = %t, want %t: %s", got, tt.want, text)
+			}
+		})
 	}
 }
 

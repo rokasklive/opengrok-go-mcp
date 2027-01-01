@@ -409,7 +409,9 @@ Concrete error conditions that must fail with a clear message:
 - **Validation failures** — wrong operation, missing required fields,
   invalid field types, and unknown fields return `UNKNOWN_OPERATION`,
   `MISSING_REQUIRED_FIELD`, `INVALID_FIELD_TYPE`, or `UNKNOWN_FIELD` with a
-  `suggestion`, on every surface. Gateway payloads are checked like the arguments of a tool. If an unknown
+  `suggestion`, on every surface. Gateway payloads are checked like the arguments of a tool. An operation that
+  is off on the server names an enabled operation that does the same when there is one, such as `opengrok_search`
+  with `mode=path` for `files` (the gateway names `search.code`). If an unknown
   field has a known equivalent, the message starts with it, as in `Use page_size instead of limit.`, or
   with the operations that accept it, as in `Only operation=context accepts line_number.` Such names are not accepted as aliases. Errors must not leak a raw JSON Schema `oneOf` failure to agents.
   When a call both omits a required field and passes unrecognized ones,

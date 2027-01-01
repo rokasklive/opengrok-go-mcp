@@ -196,3 +196,35 @@ func TestOperationThatIsOffIsNotCalledInvalid(t *testing.T) {
 		t.Errorf("body = %+v", body)
 	}
 }
+
+// An operation that is off names an enabled operation that does the same, and
+// names none when the server does not have that one either.
+func TestOperationThatIsOffNamesAnEnabledAlternative(t *testing.T) {
+	for _, tt := range []struct {
+		name   string
+		search bool
+		want   bool
+	}{
+		{"search is on", true, true},
+		{"search is off", false, false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			capabilities := allCapabilities()
+			capabilities.ListFiles = false
+			capabilities.SearchCode = tt.search
+			session, _ := compactTestServer(t, capabilities)
+			result, err := session.CallTool(t.Context(), &mcp.CallToolParams{Name: "opengrok_projects", Arguments: map[string]any{"operation": "files"}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			body := mustToolErrorBody(t, result)
+			if body.ErrorCode != codeUnknownOperation {
+				t.Fatalf("error_code = %q, want %q", body.ErrorCode, codeUnknownOperation)
+			}
+			got := strings.Contains(body.Suggestion, "opengrok_search") && strings.Contains(body.Suggestion, "mode=path")
+			if got != tt.want {
+				t.Errorf("suggestion names an alternative = %t, want %t: %s", got, tt.want, body.Suggestion)
+			}
+		})
+	}
+}
