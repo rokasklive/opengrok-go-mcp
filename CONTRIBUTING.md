@@ -21,7 +21,7 @@ baselines with `./scripts/update-eval-results.sh` and commit
 ## Releasing
 
 1. Move `[Unreleased]` in `CHANGELOG.md` under `[vX.Y.Z] - DATE`, bump the
-   README `@vX.Y.Z` pins, commit `chore: release vX.Y.Z`.
+   README `@vX.Y.Z` pins and its version note, commit `chore: release vX.Y.Z`.
 2. `git tag -a vX.Y.Z -m vX.Y.Z && git push origin vX.Y.Z`
 3. The release workflow tests, scans, and publishes via GoReleaser. Do not
    create the GitHub Release by hand. Paste the changelog section into its
