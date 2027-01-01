@@ -1,5 +1,5 @@
 {{define "style"}}<style>
-:root { color-scheme: light; --ink: #0b1520; --paper: #fbfaf1; --accent: #155e63; }
+:root { color-scheme: light; --ink: #0b1520; --paper: #fbfaf1; --accent: #155e63; --quiet: #45555e; }
 * { box-sizing: border-box; }
 body { margin: 0; min-height: 100vh; min-height: 100svh; display: flex; align-items: center; font: 1rem/1.5 system-ui, sans-serif; color: var(--ink); background: #17324d; }
 
@@ -14,31 +14,38 @@ body { margin: 0; min-height: 100vh; min-height: 100svh; display: flex; align-it
   transform-origin: calc(var(--x) * -1 * var(--u)) calc(var(--y) * -1 * var(--u)); transform: translateZ(calc(var(--z) * var(--u))) scale(calc(1 - var(--z) / 100)); }
 
 main { position: relative; width: 25rem; margin: 2rem 0 2rem clamp(1.5rem, 6vw, 8rem); padding: 1.75rem; background: var(--paper); border-radius: 6px; box-shadow: 0 0 0 2px var(--ink), 0 0 0 9px var(--paper), 1px 2px 4px 9px rgb(5 8 12 / .12), 4px 8px 16px 9px rgb(5 8 12 / .1), 10px 22px 48px 9px rgb(5 8 12 / .1); }
-h1 { margin: 0 0 1rem; font-size: 1.75rem; line-height: 1.15; font-weight: 900; color: var(--accent); }
-h1 svg { display: block; width: 100%; height: auto; }
-p { margin: .75rem 0; }
-.address { overflow-wrap: anywhere; font-weight: 600; }
+/* Four levels: title, name, text, and the quiet small print. Addresses and
+   commands are in the fixed-width font, because they are copied as they are. */
+h1 { margin: 0 0 .75rem; font-size: 2rem; line-height: 1.1; font-weight: 900; letter-spacing: -.025em; color: var(--accent); text-wrap: balance; }
+h1 svg { display: block; width: 100%; height: auto; margin-bottom: 1.1rem; }
+p { margin: .75rem 0; text-wrap: pretty; }
+.quiet, .hint { font-size: .875rem; line-height: 1.45; color: var(--quiet); }
+.address, code { overflow-wrap: anywhere; font: 500 .875rem/1.45 ui-monospace, "SF Mono", Menlo, Consolas, monospace; color: var(--ink); }
+.target { margin: 0; font-size: 1rem; }
+.target + .quiet { margin-top: .35rem; }
 .warning, .error { padding: .6rem .75rem; border: 2px solid; border-radius: 4px; }
 .warning { color: #5c3a00; background: #fbe3ab; }
 .error { color: #8c1330; background: #fbe3df; }
-label { display: block; margin-top: 1rem; font-weight: 600; }
-input:not([type=checkbox]) { display: block; width: 100%; margin-top: .25rem; padding: .6rem .7rem; font: inherit; font-weight: 400; color: inherit; background: #fff; border: 2px solid var(--ink); border-radius: 4px; }
+label { display: block; margin-top: 1.25rem; font-size: .9375rem; font-weight: 650; }
+label small { font-size: .875rem; font-weight: 400; color: var(--quiet); }
+input:not([type=checkbox]) { display: block; width: 100%; margin-top: .35rem; padding: .6rem .7rem; font: 400 1rem/1.5 system-ui, sans-serif; color: inherit; background: #fff; border: 2px solid var(--ink); border-radius: 4px; }
 .check { display: flex; gap: .6rem; font-weight: 400; }
 input[type=checkbox] { flex: none; width: 1.15rem; height: 1.15rem; margin: .2rem 0 0; accent-color: var(--accent); }
 details { margin-top: 1rem; }
-summary { cursor: pointer; color: var(--accent); font-weight: 600; }
+summary { cursor: pointer; font-size: .9375rem; color: var(--accent); font-weight: 600; }
 button { width: 100%; margin-top: 1.5rem; padding: .75rem; font: inherit; font-weight: 700; color: #fff; background: var(--accent); border: 2px solid var(--ink); border-radius: 4px; cursor: pointer; }
 button:hover { background: #0f4a4e; }
 button:active { background: #0a3538; }
 :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 .hidden, .login > input[type=radio] { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .login { display: grid; grid-template-columns: 1fr 1fr; margin: 1.25rem 0 0; padding: 0; border: 0; min-width: 0; }
-.login legend { padding: 0 0 .25rem; font-weight: 600; }
+.login legend { padding: 0 0 .35rem; font-size: .9375rem; font-weight: 650; }
 .login > label { margin: 0; padding: .5rem .6rem; text-align: center; color: var(--ink); background: #fff; border: 2px solid var(--ink); cursor: pointer; }
 .login > label:hover { background: #dcebe6; }
 .login > label[for=by-password] { border-right: 0; border-radius: 4px 0 0 4px; }
 .login > label[for=by-token] { border-radius: 0 4px 4px 0; }
-.login > :checked + label { color: #fff; background: var(--accent); }
+.login > label { font-weight: 500; }
+.login > :checked + label { font-weight: 700; color: #fff; background: var(--accent); }
 .login > :focus-visible + label { outline: 3px solid var(--accent); outline-offset: 2px; z-index: 1; }
 .login > div { grid-column: 1 / -1; }
 #by-password:checked ~ .token, #by-token:checked ~ .password { display: none; }

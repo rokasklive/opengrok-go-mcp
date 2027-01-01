@@ -505,7 +505,7 @@ func (m *manager) put(w http.ResponseWriter, r *http.Request, server, entry conf
 		notice += " Its login was for the old address, so it is not used any more."
 	}
 	if m.first {
-		login.RenderServers(w, http.StatusOK, login.ServersPage{View: "added", Notice: notice + " It works. " + m.tested[saved.ID].text})
+		login.RenderServers(w, http.StatusOK, login.ServersPage{View: "added", Notice: notice + " It works."})
 		m.site.Close()
 		return
 	}
@@ -521,11 +521,14 @@ func (m *manager) works(server config.SavedServer, resolved config.Config) {
 	text := ""
 	switch count := len(resolved.Projects); {
 	case count == 1:
-		text = "1 project."
+		text = "1 project"
 	case count > 1:
-		text = fmt.Sprintf("%d projects.", count)
+		text = fmt.Sprintf("%d projects", count)
 	}
 	if len(resolved.Capabilities.Refused) > 0 {
+		if text != "" {
+			text += "."
+		}
 		if resolved.OpenGrokAuthHeader == "" {
 			text += " Missing or limited without a login: " + refusedFunctions(resolved) + "."
 		} else {

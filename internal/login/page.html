@@ -16,15 +16,16 @@
 <p>You can close this page and go back to your chat.</p>
 {{else if .OpenGrok}}
 <h1><svg viewBox="0 0 368 80" role="img" aria-label="Log in to OpenGrok" fill="currentColor"><path d="M0 0h26v55h32v25H0zM100 0a40 40 0 1 1 0 80a40 40 0 1 1 0-80zm0 29a11 11 0 1 0 0 22a11 11 0 1 0 0-22zM188 0a40 40 0 0 1 33 17L202 33a15 15 0 1 0 0 15h-16V32h42v8a40 40 0 1 1-40-40zM264 0h26v80h-26zM298 0h24l22 36V0h24v80h-24l-22-36v36h-24z"/></svg></h1>
-<p>The OpenGrok MCP server (opengrok-go-mcp) needs your login for <span class="address">{{.OpenGrok}}</span>. The AI does not see it.</p>
+<p class="address target">{{.OpenGrok}}</p>
+<p class="quiet">The OpenGrok MCP server (opengrok-go-mcp) needs your login for this address. The AI does not see it.</p>
 {{range .Warnings}}<p class="warning">{{.}}</p>{{end}}
 {{with .Error}}<p class="error" role="alert" id="problem">{{.}}</p>{{end}}
 {{if .Form}}
 <form method="post">
 {{template "login" .}}
 {{if .Ask}}<label class="check"><input name="remember" type="checkbox" value="yes"{{if .Ticked}} checked{{end}}> <span>Remember in the credential store of the computer that runs the MCP server</span></label>
-{{else if .Never}}<p>This login works until the MCP server stops. It cannot be remembered, because the computer that runs the server has no usable credential store.</p>
-{{else}}<p>The login will be saved in the credential store of this computer.</p>{{end}}
+{{else if .Never}}<p class="quiet">This login works until the MCP server stops. It cannot be remembered, because the computer that runs the server has no usable credential store.</p>
+{{else}}<p class="quiet">The login will be saved in the credential store of this computer.</p>{{end}}
 <button>Log in</button>
 </form>
 {{end}}
