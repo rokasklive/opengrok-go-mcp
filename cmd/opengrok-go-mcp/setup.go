@@ -107,38 +107,55 @@ with the next call. They need no restart.
 		server.Address = cfg.OpenGrokWebBaseURL
 	}
 	server.DefaultProject = strings.TrimSpace(server.DefaultProject)
-	if server.DefaultProject != "" && len(cfg.Projects) > 0 && !slices.Contains(cfg.Projects, server.DefaultProject) {
-		return fmt.Errorf("nothing was saved: OpenGrok has no project %q. Projects: %s", server.DefaultProject, listProjects(cfg.Projects))
+	if err := checkDefaultProject(server, cfg); err != nil {
+		return fmt.Errorf("nothing was saved: %w", err)
 	}
+	saved, path, loginErr, err := saveTested(server, cfg, header, func(server config.SavedServer) (config.SavedServer, []string, string, error) {
+		return config.PutServer(server, &old)
+	})
+	if errors.Is(err, config.ErrChanged) {
+		return errors.New("nothing was saved: the settings of this server were changed since setup started. Run it again")
+	}
+	if err != nil {
+		return fmt.Errorf("the connection works, but it could not be saved: %w", err)
+	}
+	if loginErr != nil {
+		saved.Login = ""
+		fmt.Fprintf(out, "The login could not be saved (%v), so each MCP client asks for it again.\n", loginErr)
+	}
+	servers, _ = config.LoadServers()
+	report(out, saved, cfg, path, servers)
+	return nil
+}
 
-	loginSaved := true
+func checkDefaultProject(server config.SavedServer, cfg config.Config) error {
+	if server.DefaultProject != "" && len(cfg.Projects) > 0 && !slices.Contains(cfg.Projects, server.DefaultProject) {
+		return fmt.Errorf("OpenGrok has no project %q. Projects: %s", server.DefaultProject, listProjects(cfg.Projects))
+	}
+	return nil
+}
+
+type putFunc func(config.SavedServer) (saved config.SavedServer, dropped []string, path string, err error)
+
+// saveTested saves a server that works with header, the login that the user
+// entered for it, if any. loginErr is the reason if only the login was not saved.
+func saveTested(server config.SavedServer, cfg config.Config, header string, put putFunc) (saved config.SavedServer, path string, loginErr, err error) {
 	if header != "" {
 		server.Login = rand.Text() // also if it cannot be saved, so that no server sends the old one again
-		if err := login.NewNamedStore(server.Login, cfg.OpenGrokAPIBaseURL, cfg.OpenGrokWebBaseURL, false).Save(header); err != nil {
-			loginSaved = false
-			fmt.Fprintf(out, "The login could not be saved (%v), so each MCP client asks for it again.\n", err)
-		}
+		loginErr = login.NewNamedStore(server.Login, cfg.OpenGrokAPIBaseURL, cfg.OpenGrokWebBaseURL, false).Save(header)
 	}
-	saved, dropped, path, err := config.PutServer(server, &old)
+	saved, dropped, path, err := put(server)
 	if err != nil {
-		if server.Login != "" {
+		if header != "" {
 			deleteLogin(server.Login, cfg, false)
 		}
-		if errors.Is(err, config.ErrChanged) {
-			return errors.New("nothing was saved: the settings of this server were changed since setup started. Run it again")
-		}
-		return fmt.Errorf("the connection works, but it could not be saved: %w", err)
+		return config.SavedServer{Login: server.Login}, path, nil, err // for another attempt to delete it
 	}
 	for _, name := range dropped {
 		deleteLogin(name, cfg, false)
 		deleteLogin(name, cfg, true)
 	}
-	if !loginSaved {
-		saved.Login = ""
-	}
-	servers, _ = config.LoadServers()
-	report(out, saved, cfg, path, servers)
-	return nil
+	return saved, path, loginErr, nil
 }
 
 // parseAddress accepts flags before and after the address, and returns "" if
@@ -172,21 +189,40 @@ func cleanAddress(name, address string) (string, error) {
 	return strings.TrimSpace(address), nil
 }
 
-// testConnection does what a server does at startup, with only the settings
-// that will be saved. If OpenGrok needs a login, it asks for one on a page and
-// returns it.
-func testConnection(out io.Writer, server, old config.SavedServer) (cfg config.Config, header string, err error) {
+// newTest returns the connection for a test with only the settings that will be
+// saved, and with the login of old if that is for the same address.
+func newTest(server, old config.SavedServer) (config.Config, *http.Client, error) {
 	server.DefaultProject = "" // checked after the test
-	cfg, err = config.Default().ForServer(server, config.NewSaved("", server.Name))
+	cfg, err := config.Default().ForServer(server, config.NewSaved("", server.Name))
 	if err != nil {
-		return cfg, "", err
+		return cfg, nil, err
 	}
 	httpClient, err := newHTTPClient(cfg)
 	if err != nil {
-		return cfg, "", err
+		return cfg, nil, err
 	}
 	if old.Login != "" && server.SameAddress(old) {
 		cfg.OpenGrokAuthHeader, _ = login.NewNamedStore(old.Login, cfg.OpenGrokAPIBaseURL, cfg.OpenGrokWebBaseURL, false).Load()
+	}
+	return cfg, httpClient, nil
+}
+
+// runTest does what a server does at startup.
+func runTest(cfg config.Config, httpClient *http.Client) (config.Config, error) {
+	client := opengrok.NewClient(cfg.OpenGrokAPIBaseURL, httpClient, opengrokOptions(cfg)...)
+	resolved, err := connect(cfg, client, client)
+	if rejection := client.AuthRejection(); rejection != nil {
+		err = rejection
+	}
+	return resolved, err
+}
+
+// testConnection tests a server. If OpenGrok needs a login, it asks for one on a
+// page and returns it.
+func testConnection(out io.Writer, server, old config.SavedServer) (cfg config.Config, header string, err error) {
+	cfg, httpClient, err := newTest(server, old)
+	if err != nil {
+		return cfg, "", err
 	}
 
 	// The startup log would bury the outcome, so it is shown only if needed.
@@ -195,11 +231,7 @@ func testConnection(out io.Writer, server, old config.SavedServer) (cfg config.C
 	log.SetOutput(&startupLog)
 	defer log.SetOutput(logOutput)
 
-	client := opengrok.NewClient(cfg.OpenGrokAPIBaseURL, httpClient, opengrokOptions(cfg)...)
-	resolved, err := connect(cfg, client, client)
-	if rejection := client.AuthRejection(); rejection != nil {
-		err = rejection
-	}
+	resolved, err := runTest(cfg, httpClient)
 	if needsLogin(err) {
 		if opengrok.IsAuthRejection(err) {
 			fmt.Fprintf(out, "OpenGrok at %s rejected the saved login.\n", cfg.APIAddress())
@@ -222,13 +254,17 @@ func testConnection(out io.Writer, server, old config.SavedServer) (cfg config.C
 		_, _ = startupLog.WriteTo(logOutput)
 		problem.Message = strings.Replace(problem.Message, detailsInLog, "the lines above have the details", 1)
 	}
-	suggestion := strings.TrimSuffix(problem.Suggestion, retryWithoutRestart)
+	return cfg, "", errors.New(problem.Message + " " + testSuggestion(problem))
+}
+
+// testSuggestion is for somebody who can try another address at once.
+func testSuggestion(problem *mcpserver.Error) string {
 	if problem.Code == mcpserver.CodeAPINotFound {
-		suggestion = "Check the address: it must be that of the OpenGrok start page, such as https://opengrok.example.com/source. " +
+		return "Check the address: it must be that of the OpenGrok start page, such as https://opengrok.example.com/source. " +
 			"If that is right, a sign-in page of a proxy may be in front of OpenGrok. " +
 			"If the API has an address of its own, give that one, including /api/v1, and the start page with --web-base-url."
 	}
-	return cfg, "", errors.New(problem.Message + " " + suggestion)
+	return strings.TrimSuffix(problem.Suggestion, retryWithoutRestart)
 }
 
 // inSetupTerms names the arguments of setup in a message written for a server,

@@ -15,6 +15,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -834,19 +835,22 @@ func TestEditsDuringCalls(t *testing.T) {
 	}
 	session := savedSession(t, func(cfg *config.Config) { cfg.CacheEnabled = true })
 	var group sync.WaitGroup
+	var edited atomic.Bool
 	for name := range groks {
 		for range 4 {
 			group.Go(func() {
-				for range 15 {
+				for !edited.Load() {
 					body, raw := call(t, session, "opengrok_search", map[string]any{"operation": "code", "query": "x", "allow_all_projects": true, "server": name})
 					if body.ErrorCode == "" && !strings.Contains(raw, "only "+name) {
 						t.Errorf("%s: %s", name, raw)
 					}
+					time.Sleep(time.Millisecond)
 				}
 			})
 		}
 	}
 	group.Go(func() {
+		defer edited.Store(true)
 		for i := range 30 {
 			editServers(t, func(servers []config.SavedServer) []config.SavedServer {
 				for j := range servers {
@@ -873,6 +877,10 @@ func TestEditsDuringCalls(t *testing.T) {
 	})
 	group.Wait()
 	for name, grok := range groks {
+		// During the edits, a slow computer may never see one of the names.
+		if _, raw := call(t, session, "opengrok_search", map[string]any{"operation": "code", "query": "x", "allow_all_projects": true, "server": name}); !strings.Contains(raw, "only "+name) {
+			t.Errorf("%s after the edits: %s", name, raw)
+		}
 		if got := grok.logins(); got != "Bearer for-"+name {
 			t.Errorf("%s received %q", name, got)
 		}

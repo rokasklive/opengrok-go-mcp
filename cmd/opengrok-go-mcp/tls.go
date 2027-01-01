@@ -62,8 +62,15 @@ func warnUnencrypted(cfg config.Config) {
 	}
 }
 
+// maxCAFile is far above the size of all public authorities together.
+const maxCAFile = 10 << 20
+
 // loadRoots returns the system's trusted roots plus the certificates in path.
 func loadRoots(path string) (*x509.CertPool, error) {
+	info, err := os.Stat(path)
+	if err == nil && (!info.Mode().IsRegular() || info.Size() > maxCAFile) {
+		return nil, fmt.Errorf("OPENGROK_MCP_CA_FILE %q is not a file with certificates: it must be a regular file of at most 10 MB", path)
+	}
 	pem, err := os.ReadFile(path)
 	if err != nil {
 		return nil, fmt.Errorf("OPENGROK_MCP_CA_FILE cannot be read: %w", err)

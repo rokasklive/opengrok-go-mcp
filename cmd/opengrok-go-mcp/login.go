@@ -4,7 +4,6 @@ package main
 
 import (
 	"cmp"
-	"context"
 	"crypto/rand"
 	"errors"
 	"flag"
@@ -16,11 +15,9 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
-	"os/signal"
 	"runtime"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 
 	"github.com/rokasklive/opengrok-go-mcp/internal/config"
@@ -293,6 +290,7 @@ func (u *userLogin) submitSaved(header string, remember bool) (string, error) {
 			return "", errors.New("The settings of this OpenGrok server changed, so the login was not saved. Ask your AI client to call the tool again.")
 		} else if err != nil {
 			log.Printf("the login could not be saved: %v", err)
+			name = ""
 			note = strings.TrimSpace("The login could not be saved, so it works only until the MCP server stops. " + note)
 		}
 	}
@@ -322,6 +320,7 @@ func (u *userLogin) submitSaved(header string, remember bool) (string, error) {
 }
 
 // saveLogin saves a login of a saved server under a new name, which it returns.
+// If only the settings could not be changed, it returns the name with the error.
 func saveLogin(entry config.SavedServer, cfg config.Config, shared bool, header string) (string, error) {
 	name := rand.Text()
 	store := login.NewNamedStore(name, cfg.OpenGrokAPIBaseURL, cfg.OpenGrokWebBaseURL, shared)
@@ -330,7 +329,7 @@ func saveLogin(entry config.SavedServer, cfg config.Config, shared bool, header 
 	}
 	if err := config.SetLogin(entry, shared, name); err != nil {
 		_, _ = store.Delete()
-		return "", err
+		return name, err
 	}
 	if old := entry.LoginName(shared); old != "" {
 		deleteLogin(old, cfg, shared)
@@ -757,22 +756,8 @@ func askForLogin(out io.Writer, cfg config.Config, httpClient *http.Client, shar
 		return fmt.Errorf("the login page could not be opened: %w", err)
 	}
 	fmt.Fprintf(out, "Log in on this page, in a browser on this computer:\n  %s\n", link)
-	opened := make(chan error, 1) // some systems return only when the browser is closed
-	go func() { opened <- openBrowser(link) }()
-
-	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
-	defer stop()
-	for waiting := true; waiting; {
-		select {
-		case <-ctx.Done():
-			return errors.New("stopped; no login was saved")
-		case err := <-opened:
-			if err != nil {
-				fmt.Fprintln(out, "The browser could not be opened. Open the page yourself.")
-			}
-		case <-done:
-			waiting = false
-		}
+	if err := waitForPage(out, link, done); err != nil {
+		return errors.New("stopped; no login was saved")
 	}
 	if !saved {
 		return errors.New("no login was saved: the page was open too long, or too many logins failed. Run the command again")

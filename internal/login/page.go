@@ -82,13 +82,7 @@ func (p *Page) Open() (address string, done <-chan struct{}, err error) {
 		if err != nil {
 			return "", nil, err
 		}
-		base = "http://" + listener.Addr().String()
-		opened.server = &http.Server{
-			Handler:           onlyHost(listener.Addr().String(), p),
-			ReadHeaderTimeout: 10 * time.Second,
-			ReadTimeout:       30 * time.Second,
-		}
-		go func() { _ = opened.server.Serve(listener) }()
+		base, opened.server = serveLocal(listener, p)
 	}
 	opened.url = base + "/login/" + opened.code
 	opened.timer = time.AfterFunc(LinkLifetime, func() {
@@ -124,13 +118,29 @@ func (p *Page) close(closing *link) {
 	closing.timer.Stop()
 	close(closing.done)
 	if closing.server != nil {
-		// Shutdown waits for running requests, and one of them can be the caller.
-		go func() {
-			ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
-			defer cancel()
-			_ = closing.server.Shutdown(ctx)
-		}()
+		shutDown(closing.server)
 	}
+}
+
+// serveLocal answers requests on a loopback listener until the server is shut down.
+func serveLocal(listener net.Listener, handler http.Handler) (base string, server *http.Server) {
+	server = &http.Server{
+		Handler:           onlyHost(listener.Addr().String(), handler),
+		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       30 * time.Second,
+	}
+	go func() { _ = server.Serve(listener) }()
+	return "http://" + listener.Addr().String(), server
+}
+
+// shutDown waits for running requests in the background, because one of them
+// can be the caller.
+func shutDown(server *http.Server) {
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+		defer cancel()
+		_ = server.Shutdown(ctx)
+	}()
 }
 
 // onlyHost refuses requests under another name, which a website can point at
@@ -146,14 +156,14 @@ func onlyHost(host string, next http.Handler) http.Handler {
 }
 
 var (
-	//go:embed page.html
-	pageHTML string
+	//go:embed *.html
+	pageHTML embed.FS
 	//go:embed page.js
 	pageScript string
 	//go:embed art/*.webp
 	pageArt embed.FS
 
-	pageTemplate = template.Must(template.New("page").Parse(pageHTML))
+	pageTemplate = template.Must(template.ParseFS(pageHTML, "*.html"))
 	// The policy allows only this script, and nothing it could send data with.
 	pagePolicy = "default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; script-src 'sha256-" + scriptHash() +
 		"'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
@@ -173,17 +183,27 @@ type pageData struct {
 	Done     bool
 	Remember Remember
 	User     string // entered before, like Ticked
+	Method   string // of the login: password or token
 	Ticked   bool
 }
 
-// Script is not escaped, because the policy has the hash of these exact bytes.
-func (pageData) Script() template.HTML { return template.HTML("<script>" + pageScript + "</script>") }
+// FocusLogin is false if there is a message to read first.
+func (d pageData) FocusLogin() bool { return d.Error == "" && len(d.Warnings) == 0 }
 
-// Picture returns the address of a picture. The last page has the pictures in
-// it, because the server stops as soon as that page is sent.
-func (d pageData) Picture(name string) (template.URL, error) {
+// Scene returns what is around the card of the page.
+func (d pageData) Scene() scene { return scene{last: d.OpenGrok != "" && !d.Form} }
+
+// scene is the moving picture behind a page. After the last page the server
+// stops, so that one has the pictures in it.
+type scene struct{ last bool }
+
+// Script is not escaped, because the policy has the hash of these exact bytes.
+func (scene) Script() template.HTML { return template.HTML("<script>" + pageScript + "</script>") }
+
+// Picture returns the address of a picture.
+func (s scene) Picture(name string) (template.URL, error) {
 	name += ".webp"
-	if d.OpenGrok == "" || d.Form {
+	if !s.last {
 		return template.URL(name), nil
 	}
 	art, err := pageArt.ReadFile("art/" + name)
@@ -195,23 +215,10 @@ func (d pageData) Never() bool { return d.Remember == RememberNever }
 
 // ServeHTTP handles /login/<code>. A proxy may have cut a prefix before that.
 func (p *Page) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	header := w.Header()
-	header.Set("Content-Type", "text/html; charset=utf-8")
-	header.Set("Cache-Control", "no-store")
-	header.Set("Content-Security-Policy", pagePolicy)
-	header.Set("X-Content-Type-Options", "nosniff")
-	// Without a referrer, browsers also hide the origin that sameOrigin checks.
-	header.Set("Referrer-Policy", "same-origin")
-
-	name := path.Base(r.URL.Path)
-	if art, err := pageArt.ReadFile("art/" + name); err == nil {
-		header.Set("Content-Type", "image/webp")
-		header.Set("Cache-Control", "private, max-age=3600")
-		header.Set("Content-Length", strconv.Itoa(len(art)))
-		_, _ = w.Write(art)
+	if servePicture(w, r) {
 		return
 	}
-	open := p.find(name)
+	open := p.find(path.Base(r.URL.Path))
 	if open == nil {
 		render(w, http.StatusNotFound, pageData{})
 		return
@@ -227,9 +234,31 @@ func (p *Page) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		p.submit(w, r, open, data)
 	default:
-		header.Set("Allow", "GET, HEAD, POST")
+		w.Header().Set("Allow", "GET, HEAD, POST")
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 	}
+}
+
+// servePicture sets the headers of every page, and answers a request for one of
+// the pictures.
+func servePicture(w http.ResponseWriter, r *http.Request) bool {
+	header := w.Header()
+	header.Set("Content-Type", "text/html; charset=utf-8")
+	header.Set("Cache-Control", "no-store")
+	header.Set("Content-Security-Policy", pagePolicy)
+	header.Set("X-Content-Type-Options", "nosniff")
+	// Without a referrer, browsers also hide the origin that sameOrigin checks.
+	header.Set("Referrer-Policy", "same-origin")
+
+	art, err := pageArt.ReadFile("art/" + path.Base(r.URL.Path))
+	if err != nil {
+		return false
+	}
+	header.Set("Content-Type", "image/webp")
+	header.Set("Cache-Control", "private, max-age=3600")
+	header.Set("Content-Length", strconv.Itoa(len(art)))
+	_, _ = w.Write(art)
+	return true
 }
 
 // ServePages lets the page that has the code in the link answer the request.
@@ -272,8 +301,8 @@ func (p *Page) submit(w http.ResponseWriter, r *http.Request, open *link, data p
 	// The write timeout of HTTP mode can be shorter than the test of the login.
 	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(time.Minute))
 	r.Body = http.MaxBytesReader(w, r.Body, maxFormSize)
-	authorization, err := readForm(r)
-	data.User, data.Ticked = r.PostFormValue("username"), r.PostFormValue("remember") != ""
+	authorization, err := ReadForm(r)
+	data.User, data.Method, data.Ticked = r.PostFormValue("username"), r.PostFormValue("method"), r.PostFormValue("remember") != ""
 	if err != nil {
 		data.Error = err.Error()
 		render(w, http.StatusBadRequest, data)
@@ -298,13 +327,22 @@ func (p *Page) submit(w http.ResponseWriter, r *http.Request, open *link, data p
 	p.close(open)
 }
 
-// readForm returns the Authorization header for the fields of the form.
-func readForm(r *http.Request) (string, error) {
+// ReadForm returns the Authorization header for the fields of a login form.
+func ReadForm(r *http.Request) (string, error) {
 	if err := r.ParseForm(); err != nil {
 		return "", errors.New("The form could not be read. Enter the login again.")
 	}
 	user, password := strings.TrimSpace(r.PostFormValue("username")), r.PostFormValue("password")
 	token := strings.TrimSpace(r.PostFormValue("token"))
+	switch r.PostFormValue("method") { // the fields of the other one are hidden
+	case "token":
+		user, password = "", ""
+		if token == "" {
+			return "", errors.New("Enter the token.")
+		}
+	case "password":
+		token = ""
+	}
 	switch {
 	case token != "" && (user != "" || password != ""):
 		return "", errors.New("Enter either a user name and password or a token, not both.")
@@ -321,11 +359,17 @@ func readForm(r *http.Request) (string, error) {
 }
 
 func render(w http.ResponseWriter, status int, data pageData) {
+	renderTemplate(w, status, "page.html", data)
+}
+
+func renderTemplate(w http.ResponseWriter, status int, name string, data any) {
 	var page bytes.Buffer
-	if err := pageTemplate.Execute(&page, data); err != nil {
+	if err := pageTemplate.ExecuteTemplate(&page, name, data); err != nil {
 		http.Error(w, "the page could not be shown", http.StatusInternalServerError)
 		return
 	}
+	// A browser that stops reading must not hold up the next request.
+	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(30 * time.Second))
 	w.Header().Set("Content-Length", strconv.Itoa(page.Len()))
 	w.WriteHeader(status)
 	_, _ = w.Write(page.Bytes())

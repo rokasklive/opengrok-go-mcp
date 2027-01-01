@@ -54,12 +54,17 @@ func run() error {
 		return runLogin(os.Args[2:], os.Stdout)
 	}
 
+	if len(os.Args) > 1 && os.Args[1] == "servers" {
+		return runServers(os.Args[2:], os.Stdout)
+	}
+
 	cfg := config.FromEnv()
 
 	fs := flag.NewFlagSet(os.Args[0], flag.ContinueOnError)
 	showVersion := fs.Bool("version", false, "print the version and exit")
 	fs.Usage = func() {
 		fmt.Fprint(fs.Output(), "Usage: opengrok-go-mcp [flags]\n"+
+			"       opengrok-go-mcp servers                   manage the saved OpenGrok servers on a local page\n"+
 			"       opengrok-go-mcp setup <address> [flags]   test and save a connection; see setup --help\n"+
 			"       opengrok-go-mcp login [name or address]   log in with the browser; see login --help\n\n")
 		fs.PrintDefaults()

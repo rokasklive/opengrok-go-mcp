@@ -4,7 +4,7 @@
 
 **Issue** [GitHub #98](https://github.com/rokasklive/opengrok-go-mcp/issues/98), the part about several servers. The browser login is spec 039.
 
-**Status** Several servers are built (tasks 1). The page and OAuth are not.
+**Status** Several servers and the page are built (tasks 1 and 2). OAuth is not.
 
 ## User scenarios and testing
 

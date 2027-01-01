@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{.Title}}</title>
+{{template "style"}}
+<style>
+main { width: 32rem; }
+main > h1 { overflow-wrap: anywhere; }
+header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem; }
+header h1 { margin: 0; }
+ul { margin: 1.25rem 0 0; padding: 0; list-style: none; }
+li { padding: 1.1rem 0; border-top: 1px solid #0b152040; }
+li:last-child { border-bottom: 1px solid #0b152040; }
+li > div { display: flex; align-items: center; gap: .5rem; }
+h2 { min-width: 0; margin: 0; overflow-wrap: anywhere; font-size: 1.25rem; line-height: 1.25; font-weight: 750; letter-spacing: -.01em; }
+li p { margin: .25rem 0 0; }
+.facts { display: flex; flex-wrap: wrap; gap: 0 1.25rem; }
+.reason { font-size: .9375rem; line-height: 1.45; overflow-wrap: anywhere; }
+.status { display: flex; align-items: center; gap: .35rem; margin: 0 auto 0 .4rem; font-size: .875rem; font-weight: 600; color: var(--quiet); white-space: nowrap; }
+.status::before { content: ""; width: .6rem; height: .6rem; border: 2px solid currentColor; border-radius: 50%; }
+.works { color: #17653f; }
+.works::before, .fails::before { background: currentColor; }
+.fails { color: #8c1330; }
+.notice { padding: .6rem .75rem; border: 2px solid var(--accent); border-radius: 4px; background: #e3f0e8; }
+.small { width: auto; white-space: nowrap; margin: 0; padding: .35rem .7rem; font: 600 .875rem/1.4 system-ui, sans-serif; text-decoration: none; color: var(--ink); background: #fff; border: 1px solid var(--ink); border-radius: 4px; cursor: pointer; }
+.small:hover, .more a:hover, .more button:hover { background: #dcebe6; }
+.small:active, .more a:active, .more button:active { background: #c3dcd4; }
+.lead { color: #fff; background: var(--accent); }
+.next { padding: calc(.35rem - 1px) calc(.7rem - 1px); color: var(--accent); border: 2px solid var(--accent); font-weight: 700; }
+.lead:hover { background: #0f4a4e; }
+.lead:active { background: #0a3538; }
+.more { position: relative; margin: 0; }
+.more summary { list-style: none; }
+.more summary::-webkit-details-marker { display: none; }
+.more[open] summary { background: #dcebe6; }
+.more > div { position: absolute; z-index: 1; right: 0; top: calc(100% + .35rem); width: 11rem; padding: .25rem; background: #fff; border: 2px solid var(--ink); border-radius: 4px; box-shadow: 2px 4px 12px rgb(5 8 12 / .25); }
+.more a, .more button { display: block; width: 100%; margin: 0; padding: .5rem .6rem; font: 400 .9375rem/1.4 system-ui, sans-serif; text-align: left; text-decoration: none; color: var(--ink); background: none; border: 0; border-radius: 2px; cursor: pointer; }
+.more .remove { color: #8c1330; }
+.main { display: block; margin-top: 1.5rem; padding: .75rem; font-weight: 700; text-align: center; text-decoration: none; border: 2px solid var(--ink); border-radius: 4px; }
+.second { font-weight: 600; color: var(--ink); background: #fff; }
+.second:hover { background: #dcebe6; }
+.second:active { background: #c3dcd4; }
+.buttons { display: flex; gap: .75rem; margin-top: 1.5rem; }
+.buttons > * { flex: 2; margin: 0; }
+.buttons > .second { flex: 1; }
+.hint { display: block; margin-top: .35rem; }
+footer { display: flex; align-items: center; justify-content: space-between; gap: 1.5rem; margin-top: 1.25rem; }
+footer p { margin: 0; }
+footer .small { padding: .5rem 1.25rem; border-width: 2px; }
+@media (max-width: 50rem) { main { width: auto; margin-top: 25vh; margin-top: 25svh; } }
+@media (max-width: 30rem) {
+  li > div { flex-wrap: wrap; }
+  h2 { flex: 1; }
+  .status { order: 1; flex-basis: 100%; margin: 0; }
+}
+</style>
+</head>
+<body>
+{{template "scene" .Scene}}
+<main>
+{{define "problems"}}{{with .Error}}<p class="error" role="alert" tabindex="-1" id="problem"{{if not $.FocusLogin}} autofocus{{end}}>{{.}}</p>{{end}}{{range $i, $text := .Warnings}}<p class="warning"{{if not (or $i $.Error)}} tabindex="-1" autofocus{{end}}>{{$text}}</p>{{end}}{{end}}
+{{define "which"}}<input type="hidden" name="id" value="{{.ID}}"><input type="hidden" name="seen" value="{{.Seen}}">{{end}}
+{{if eq .View "list"}}
+<header><h1>OpenGrok servers</h1>{{if and .Servers (not .Full)}}<a class="small lead" href="add">Add server</a>{{end}}</header>
+{{template "problems" .}}
+{{with .Notice}}<p class="notice" role="status" tabindex="-1" autofocus>{{.}}</p>{{end}}
+{{if .Leftover}}
+<form method="post" action="retry"><p class="warning">{{if eq .Leftover 1}}A login that is not used any more is{{else}}{{.Leftover}} logins that are not used any more are{{end}} still in the credential store of this computer.</p><button class="second">Try to delete again</button></form>
+{{end}}
+{{if .Servers}}
+<p class="quiet">Tell your agent which server to use by its name. Changes count from its next call.</p>
+<ul>
+{{range .Servers}}
+<li>
+<div>
+<h2>{{.Name}}</h2>
+<p class="status{{if .Tested}} {{if .Works}}works{{else}}fails{{end}}{{end}}">{{.Status}}</p>
+{{if .NeedsLogin}}<a class="small next" href="login?id={{.ID}}">Log in<span class="hidden"> to {{.Name}}</span></a>
+{{else}}<form method="post" action="test">{{template "which" .}}<button class="small">Test<span class="hidden"> {{.Name}}</span></button></form>{{end}}
+<details class="more" name="more">
+<summary class="small">More<span class="hidden"> for {{.Name}}</span></summary>
+<div>
+{{if .NeedsLogin}}<form method="post" action="test">{{template "which" .}}<button>Test again</button></form>
+{{else}}<a href="login?id={{.ID}}">{{if .HasLogin}}Change login{{else}}Log in{{end}}</a>{{end}}
+{{if .HasLogin}}<form method="post" action="logout">{{template "which" .}}<button>Log out</button></form>{{end}}
+<a href="edit?id={{.ID}}">Edit</a>
+<a class="remove" href="remove?id={{.ID}}">Remove</a>
+</div>
+</details>
+</div>
+<p class="address">{{.Address}}</p>
+{{if and .Details (not .Works)}}<p class="reason">{{.Details}}</p>{{end}}
+<p class="quiet facts"><span>Login: {{.Login}}</span>{{if and .Works .Details}}<span>{{.Details}}</span>{{end}}{{with .Project}}<span>Default project: {{.}}</span>{{end}}</p>
+{{if .HasHTTPLogin}}<p class="quiet">HTTP mode has a login of its own for this server, which everyone who can reach it uses.</p>{{end}}
+</li>
+{{end}}
+</ul>
+{{if .Full}}<p>No more servers can be added. Remove one first.</p>{{end}}
+{{else}}
+<p>No server is saved yet. Add the address of your OpenGrok, and every MCP client on this computer can use it.</p>
+<a class="main lead" href="add">Add a server</a>
+{{end}}
+<footer>
+<p class="quiet">MCP clients that set <code>OPENGROK_MCP_BASE_URL</code> do not use these servers.</p>
+<form method="post" action="close"><button class="small">Done</button></form>
+</footer>
+
+{{else if eq .View "form"}}
+<h1>{{if .LoginStep}}Log in to {{.Server.Name}}{{else if .Server.ID}}Edit {{or .Server.Name "the server"}}{{else}}Add {{if .First}}your OpenGrok server{{else}}a server{{end}}{{end}}</h1>
+{{if .LoginStep}}<p class="address target">{{.OpenGrok}}</p>
+<p class="quiet">This OpenGrok needs a login. It is sent only to this address and saved in the credential store of this computer. The AI does not see it.</p>{{end}}
+{{template "problems" .}}
+<form method="post" action="save">
+{{template "which" .Server}}
+{{if .LoginStep}}{{template "login" .}}
+<details>
+<summary>Change the server settings</summary>
+{{end}}
+<label>Name <input name="name"{{if not .LoginStep}} required{{end}} maxlength="32" autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="name-hint" value="{{.Server.Name}}"{{if not (or .Error .LoginStep)}} autofocus{{end}}></label>
+<span class="hint" id="name-hint">What you call it when you talk to your agent, such as work. Use small letters, digits and hyphens.</span>
+<label>Address <input name="address"{{if not .LoginStep}} required{{end}} inputmode="url" autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="address-hint" value="{{.Server.Address}}"></label>
+<span class="hint" id="address-hint">The start page of OpenGrok, such as https://opengrok.example.com/source</span>
+<label>Default project <small>(optional)</small> <input name="project" autocomplete="off" autocapitalize="none" spellcheck="false" value="{{.Server.Project}}"></label>
+<details{{if .FormIsOpen}} open{{end}}>
+<summary>Separate web address and certificates</summary>
+<label>Web address <input name="web" inputmode="url" autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="web-hint" value="{{.Server.WebAddress}}"></label>
+<span class="hint" id="web-hint">Only if the web pages have another address than the API. The address above must then be that of the API, including /api/v1.</span>
+<label>Certificate file <input name="ca" autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="ca-hint" value="{{.Server.CAFile}}"></label>
+<span class="hint" id="ca-hint">Full path of a PEM file on this computer with certificates to trust as well.</span>
+<label class="check"><input name="legacy" type="checkbox" value="yes"{{if .Server.LegacyTLS}} checked{{end}}> <span>Allow outdated TLS (1.0 and 1.1)</span></label>
+<label class="check"><input name="insecure" type="checkbox" value="yes"{{if .Server.Insecure}} checked{{end}}> <span>Do not check the certificate. Another server could then pretend to be this one.</span></label>
+</details>
+{{if .LoginStep}}</details>{{else if .AskLogin}}{{template "login" .}}{{end}}
+{{if .AskLogin}}<input type="hidden" name="asked" value="yes"><input type="hidden" name="for" value="{{.Server.For}}">{{end}}
+<div class="buttons">{{if not .First}}<a class="main second" href="./">Cancel</a>{{end}}<button>Test and save</button></div>
+</form>
+
+{{else if eq .View "login"}}
+<h1>Log in to {{.Server.Name}}</h1>
+<p class="address target">{{.OpenGrok}}</p>
+<p class="quiet">The login is sent only to this address and saved in the credential store of this computer. The AI does not see it.</p>
+{{template "problems" .}}
+<form method="post" action="login">
+{{template "which" .Server}}
+{{template "login" .}}
+<div class="buttons"><a class="main second" href="./">Cancel</a><button>Log in</button></div>
+</form>
+
+{{else if eq .View "remove"}}
+<h1>Remove {{.Server.Name}}?</h1>
+<p class="address target">{{.Server.Address}}</p>
+<p>This removes the server and its saved logins from this computer. Nothing changes on OpenGrok itself.</p>
+<form method="post" action="remove">
+{{template "which" .Server}}
+<div class="buttons"><a class="main second" href="./">Cancel</a><button>Remove</button></div>
+</form>
+
+{{else if eq .View "added"}}
+<h1>Server added</h1>
+<p class="notice" role="status">{{.Notice}}</p>
+<p>You can close this page and go back to your chat. To change it or to add more, run <code>opengrok-go-mcp servers</code>.</p>
+
+{{else if eq .View "closed"}}
+<h1>Closed</h1>
+{{with .Error}}<p class="error" role="alert">{{.}}</p>{{end}}
+<p>You can close this page. To open it again, run <code>opengrok-go-mcp servers</code>.</p>
+
+{{else}}
+<h1>This link does not work any more</h1>
+<p>To see or change your servers, run <code>opengrok-go-mcp servers</code>. If you came here from a chat, ask there for a new link.</p>
+{{end}}
+</main>
+{{.Scene.Script}}
+</body>
+</html>
