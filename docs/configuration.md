@@ -260,7 +260,7 @@ with the one that gives up the least:
 
 On the page for servers (`opengrok_servers` or `opengrok-go-mcp servers`), a test that fails on the certificate
 or on outdated TLS offers to connect anyway, after a warning. The server is then saved with that setting, and
-the list shows "Certificate not checked".
+the list shows "Certificate: Not checked".
 
 Without verification, anyone on the network path can pose as OpenGrok and read the login.
 A server with both problems needs both settings. They apply to every request to OpenGrok:

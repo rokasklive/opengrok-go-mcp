@@ -134,7 +134,7 @@ func TestManageServersOnThePage(t *testing.T) {
 	has(t, page, `no project "nope"`)
 	add.Set("project", "platform")
 	_, page = m.send(t, "save", add)
-	has(t, page, "work is saved.", "Login: user name and password", "Default project: platform", "Works")
+	has(t, page, "work is saved.", "<dd>User name and password</dd>", "<dt>Default project</dt><dd>platform</dd>", "Works")
 	work := servers(t)[0]
 	if work.Name != "work" || work.Address != grok.URL+"/source" || work.Login == "" {
 		t.Fatalf("saved %+v", work)
@@ -170,7 +170,7 @@ func TestManagedLogins(t *testing.T) {
 	m := openTestManager(t, false)
 	entry := func(i int) config.SavedServer { return servers(t)[i] }
 	_, page := m.send(t, "login", formFor(entry(0), "token", "for-work"))
-	has(t, page, "Logged in to work.", "Login: API token", "Login: none")
+	has(t, page, "Logged in to work.", "<dd>API token</dd>", "<dd>None</dd>")
 	if oss.logins() != "" || entry(1).Login != "" {
 		t.Fatal("the other server got the login")
 	}
@@ -191,7 +191,7 @@ func TestManagedLogins(t *testing.T) {
 	// The login of an old address does not go to a new one.
 	oss.require("")
 	_, page = m.send(t, "save", formFor(entry(0), "address", oss.URL+"/source"))
-	if has(t, page, "Its login was for the old address"); oss.logins() != "" || entry(0).Login != "" {
+	if has(t, page, "The login of work was for the old address"); oss.logins() != "" || entry(0).Login != "" {
 		t.Errorf("sent %q, saved %+v", oss.logins(), entry(0))
 	}
 
@@ -249,7 +249,7 @@ func TestManagerTellsTheTruth(t *testing.T) {
 	has(t, page, "could not be read")
 	keyring.MockInit()
 	_, page = m.get(t, "")
-	has(t, page, "missing from the credential store")
+	has(t, page, "Missing from the credential store")
 }
 
 func TestLoginPageOfTheManagerExplainsFailures(t *testing.T) {
@@ -647,24 +647,24 @@ func TestConnectDespiteABadCertificate(t *testing.T) {
 	// The server is old in both ways, and the page offers one after the other.
 	add := url.Values{"name": {"work"}, "address": {bad.URL + "/source"}}
 	_, page := m.send(t, "save", add)
-	has(t, page, "Connect anyway?", `name="legacy" value="yes">Connect with`)
+	has(t, page, `name="legacy" value="yes">Connect with`)
 	add.Set("legacy", "yes")
 	_, page = m.send(t, "save", add)
-	has(t, page, "failed to verify certificate", "Connect anyway?", `name="insecure" value="yes">Connect without`, `name="legacy" type="checkbox" value="yes" checked`)
+	has(t, page, "failed to verify certificate", `name="insecure" value="yes">Connect anyway`, `name="legacy" type="checkbox" value="yes" checked`)
 	if strings.Contains(page, "last resort") || len(servers(t)) != 0 {
 		t.Fatalf("saved %v, page %s", servers(t), page)
 	}
 	add.Set("insecure", "yes")
 	_, page = m.send(t, "save", add)
-	has(t, page, "Log in to work", "certificate of OpenGrok is not checked")
-	if strings.Contains(page, "Connect anyway?") {
+	has(t, page, "Log in to work", "Certificate not checked")
+	if strings.Contains(page, "Connect anyway") {
 		t.Fatal("still offered")
 	}
 	add.Set("for", hidden(t, page, "for"))
 	add.Set("username", "jane")
 	add.Set("password", "s3cret")
 	_, page = m.send(t, "save", add)
-	has(t, page, "work is saved.", "Works", "Certificate not checked")
+	has(t, page, "work is saved.", "Works", "Not checked")
 	work := servers(t)[0]
 	if !work.InsecureSkipTLSVerify || !work.AllowLegacyTLS {
 		t.Fatalf("saved %+v", work)
@@ -679,5 +679,5 @@ func TestConnectDespiteABadCertificate(t *testing.T) {
 	_, page = m.send(t, "test", formFor(work))
 	has(t, page, "Not working", "failed to verify certificate")
 	_, page = m.get(t, "edit?id="+work.ID)
-	has(t, page, "failed to verify certificate", "Connect without checking the certificate")
+	has(t, page, "failed to verify certificate", "Connect anyway")
 }

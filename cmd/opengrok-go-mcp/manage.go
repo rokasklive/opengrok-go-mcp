@@ -42,7 +42,8 @@ type manager struct {
 	out   io.Writer // for the details of a failed test; nil in an MCP server, which has a log
 
 	mu       sync.Mutex // one request at a time
-	notice   string     // for the next list
+	notice   string     // for the next list, which shows it only for a moment
+	caution  string     // also for the next list, but it stays
 	failures int
 	tested   map[string]testResult // by ID
 	kinds    map[string]string     // of saved logins, by name
@@ -54,6 +55,8 @@ type testResult struct {
 	seen                        string // what was tested
 	works, rejected, needsLogin bool
 	text, offer                 string
+	projects                    int    // if it works
+	refused                     string // functions that OpenGrok does not allow
 }
 
 // leftoverLogin is not used any more, but still in the credential store.
@@ -220,7 +223,8 @@ func (m *manager) post(w http.ResponseWriter, r *http.Request, action string, se
 		m.save(w, r, entry, servers)
 	case "test":
 		if !m.test(entry) {
-			m.back(w, r, entry.Name+" was not tested again, because OpenGrok rejected its login and repeated failures can lock the account. Log in first.")
+			m.caution = entry.Name + " was not tested again, because OpenGrok rejected its login and repeated failures can lock the account. Log in first."
+			m.back(w, r, "")
 			return
 		}
 		m.back(w, r, "Tested "+entry.Name+".")
@@ -255,7 +259,9 @@ func (m *manager) back(w http.ResponseWriter, r *http.Request, notice string) {
 func (m *manager) list(w http.ResponseWriter, status int, servers []config.SavedServer, problem string) {
 	page := login.ServersPage{View: "list", Error: problem, Full: len(servers) >= config.MaxServers, Leftover: len(m.leftover)}
 	if problem == "" {
-		page.Notice, m.notice = m.notice, ""
+		if page.Notice, m.notice = m.notice, ""; m.caution != "" {
+			page.Warnings, m.caution = []string{m.caution}, ""
+		}
 	}
 	m.storeErr = nil // it can work again, for example once it is unlocked
 	for _, server := range servers {
@@ -263,6 +269,7 @@ func (m *manager) list(w http.ResponseWriter, status int, servers []config.Saved
 			Login: m.kind(server), Status: "Not tested here yet", HasLogin: server.Login != "", Insecure: server.InsecureSkipTLSVerify, HasHTTPLogin: server.HTTPLogin != ""}
 		if result := m.tested[server.ID]; result.seen == row.Seen {
 			row.Tested, row.Works, row.NeedsLogin, row.Details = true, result.works, result.needsLogin, result.text
+			row.Projects, row.Refused = result.projects, upperFirst(result.refused)
 			switch {
 			case result.works:
 				row.Status = "Works"
@@ -280,13 +287,13 @@ func (m *manager) list(w http.ResponseWriter, status int, servers []config.Saved
 // kind describes the saved login, which is never shown.
 func (m *manager) kind(server config.SavedServer) string {
 	if server.Login == "" {
-		return "none"
+		return "None"
 	}
 	if kind := m.kinds[server.Login]; kind != "" {
 		return kind
 	}
 	if m.storeErr != nil {
-		return "saved, but the credential store could not be read"
+		return "Saved, but the credential store could not be read"
 	}
 	api, web := server.Addresses()
 	header, err := login.NewNamedStore(server.Login, api, web, false).Load()
@@ -295,7 +302,7 @@ func (m *manager) kind(server config.SavedServer) string {
 		m.storeErr = err // do not ask it for each server
 		return m.kind(server)
 	case header == "":
-		return "missing from the credential store. Log in again"
+		return "Missing from the credential store. Log in again"
 	}
 	return m.remember(server.Login, header)
 }
@@ -304,7 +311,7 @@ func (m *manager) kind(server config.SavedServer) string {
 func (m *manager) remember(name, header string) string {
 	kind := "API token"
 	if strings.HasPrefix(strings.ToLower(header), "basic ") {
-		kind = "user name and password"
+		kind = "User name and password"
 	}
 	m.kinds[name] = kind
 	return kind
@@ -340,11 +347,18 @@ func (m *manager) form(w http.ResponseWriter, status int, server, entry config.S
 	login.RenderServers(w, status, page)
 }
 
+// pageWarnings leaves out the certificate, because the page shows that next to
+// the address, and the user has accepted it before.
+func pageWarnings(cfg config.Config) []string {
+	cfg.InsecureSkipTLSVerify = false
+	return loginWarnings(cfg, false)
+}
+
 func (m *manager) loginForm(w http.ResponseWriter, status int, entry config.SavedServer, page login.ServersPage) {
 	page.View, page.Server, page.OpenGrok = "login", formOf(entry, entry), entry.Address
 	if cfg, _, err := newTest(entry, config.SavedServer{}); err == nil {
 		page.OpenGrok = loginAddress(cfg)
-		page.Warnings = loginWarnings(cfg, false)
+		page.Warnings = pageWarnings(cfg)
 	}
 	login.RenderServers(w, status, page)
 }
@@ -468,7 +482,7 @@ func (m *manager) save(w http.ResponseWriter, r *http.Request, entry config.Save
 		return
 	}
 	if page.OpenGrok = loginAddress(cfg); entered {
-		page.Warnings = loginWarnings(cfg, false)
+		page.Warnings = pageWarnings(cfg)
 	}
 	var resolved config.Config
 	if entered {
@@ -484,7 +498,7 @@ func (m *manager) save(w http.ResponseWriter, r *http.Request, entry config.Save
 		if opengrok.IsAuthRejection(err) { // it was the saved one
 			m.tested[entry.ID] = rejectedLogin(entry)
 		}
-		page.AskLogin, page.LoginStep, page.Warnings = true, true, loginWarnings(cfg, false)
+		page.AskLogin, page.LoginStep, page.Warnings = true, true, pageWarnings(cfg)
 		if moved {
 			again("You changed where the login goes, so it was not sent. Check the address and the server settings, then enter the login again.")
 		} else if opengrok.IsAuthRejection(err) {
@@ -524,7 +538,7 @@ func (m *manager) put(w http.ResponseWriter, r *http.Request, server, entry conf
 		again(saveError(err))
 		return
 	}
-	notice := saved.Name + " is saved."
+	notice, caution := saved.Name+" is saved.", ""
 	if resolved.OpenGrokAPIBaseURL == "" {
 		if result, ok := m.tested[entry.ID]; ok && result.seen == fingerprint(entry) {
 			result.seen = fingerprint(saved)
@@ -545,23 +559,24 @@ func (m *manager) put(w http.ResponseWriter, r *http.Request, server, entry conf
 	}
 	switch {
 	case loginErr != nil:
-		notice += " The login could not be saved in the credential store, so your AI client asks for it again."
+		caution = " The login could not be saved in the credential store, so your AI client asks for it again."
 	case header != "":
 		m.remember(saved.Login, header)
 	case entry.Login != "" && saved.Login == "":
-		notice += " Its login was for the old address, so it is not used any more."
+		caution = " The login of " + saved.Name + " was for the old address, so it is not used any more."
 	}
 	if entry.HTTPLogin != "" && saved.HTTPLogin == "" {
-		notice += " The login for HTTP mode was for the old address too. To set a new one, run: opengrok-go-mcp login " + saved.Name + " --http"
+		caution += " The login for HTTP mode was for the old address too. To set a new one, run: opengrok-go-mcp login " + saved.Name + " --http"
 	}
 	if m.first {
-		if notice += " It works."; len(resolved.Capabilities.Refused) > 0 {
+		if notice += caution + " It works."; len(resolved.Capabilities.Refused) > 0 {
 			notice += " " + m.tested[saved.ID].text
 		}
 		login.RenderServers(w, http.StatusOK, login.ServersPage{View: "added", Notice: notice})
 		m.site.Close()
 		return
 	}
+	m.caution = strings.TrimSpace(caution)
 	m.back(w, r, notice)
 }
 
@@ -588,7 +603,8 @@ func (m *manager) works(server config.SavedServer, resolved config.Config) {
 			text += " " + refusedNote(resolved)
 		}
 	}
-	m.tested[server.ID] = testResult{seen: fingerprint(server), works: true, text: strings.TrimSpace(text)}
+	m.tested[server.ID] = testResult{seen: fingerprint(server), works: true, text: strings.TrimSpace(text),
+		projects: len(resolved.Projects), refused: refusedFunctions(resolved)}
 }
 
 func rejectedLogin(entry config.SavedServer) testResult {
@@ -688,7 +704,14 @@ func sentence(err error) string {
 	if text == "" {
 		return ""
 	}
-	return strings.ToUpper(text[:1]) + strings.TrimSuffix(text[1:], ".") + "."
+	return upperFirst(strings.TrimSuffix(text, ".")) + "."
+}
+
+func upperFirst(text string) string {
+	if text == "" {
+		return ""
+	}
+	return strings.ToUpper(text[:1]) + text[1:]
 }
 
 func saveError(err error) string {
