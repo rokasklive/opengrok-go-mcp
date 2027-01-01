@@ -212,7 +212,7 @@ A page has 10 commits by default and 100 at most; pass
 `next_cursor` for more. Here `total_hits` counts commits. Messages are cut at 500
 characters with `COMMIT_MESSAGES_SHORTENED`. The email addresses of authors are
 removed, also from trailers such as `Co-Authored-By`; others in a message stay. `NO_HISTORY` means that OpenGrok has none for this path. If OpenGrok answers 404 to the history of a whole
-project, the error says that it may have none or not offer history and, if the list of projects is unknown, that the project may not exist. The
+project, the error says that dates and authors are not available for it and, if the list of projects is unknown, that the project may not exist. The
 operation is hidden if `/history` failed the same check at startup.
 
 **Source in `content`** has the line number and `|` before each line, as in `12|text`, in file reads,

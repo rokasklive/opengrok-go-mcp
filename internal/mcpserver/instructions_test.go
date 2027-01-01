@@ -107,7 +107,7 @@ func TestInstructionsNameTheDefaultProjects(t *testing.T) {
 	cfg.DefaultProject = ""
 	work, oss := config.SavedServer{Name: "work", DefaultProject: "platform"}, config.SavedServer{Name: "oss"}
 	if text := severalInstructions(cfg, []config.SavedServer{work, oss}); !strings.Contains(text, `Without project, calls use the saved default: work "platform". Check project in the result.`) ||
-		!strings.Contains(text, "1. Unless a default project is meant, find the project with") {
+		!strings.Contains(text, "1. Unless the user names a project or a default is meant, find the project with") {
 		t.Error(text)
 	}
 	if text := severalInstructions(cfg, []config.SavedServer{oss, oss}); strings.Contains(text, "efault project") || !strings.Contains(text, "1. Find the project with") {

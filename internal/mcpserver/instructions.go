@@ -107,7 +107,7 @@ func serverInstructions(cfg config.Config) string {
 func severalInstructions(cfg config.Config, servers []config.SavedServer) string {
 	defaults, general := defaultProjects(servers), serverInstructions(cfg)
 	if defaults != "" {
-		general = strings.Replace(general, "1. Find the project with", "1. Unless a default project is meant, find the project with", 1)
+		general = strings.Replace(general, "1. Find the project with", "1. Unless the user names a project or a default is meant, find the project with", 1)
 	}
 	return fmt.Sprintf("Saved OpenGrok servers: %s. Every call to OpenGrok needs server. Use the one that the user names, and ask if that is unclear. "+
 		"Do not try one after the other.%s\n%s", cmp.Or(config.ServerNames(servers), "none"), defaults, general)

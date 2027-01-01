@@ -71,7 +71,7 @@ func TestMissingHistoryOfAProjectDoesNotBlameAPath(t *testing.T) {
 		cfg := testConfig()
 		cfg.Projects = projects
 		_, err := NewService(cfg, noSuchPath{&fakeBackend{}}).GetFileHistory(context.Background(), FileHistoryInput{})
-		if !IsCode(err, codeFileNotFound) || !strings.Contains(err.Error(), `no history for the project "platform".`) ||
+		if !IsCode(err, codeFileNotFound) || !strings.Contains(err.Error(), `no history for the project "platform", so`) ||
 			strings.Contains(err.Error(), "file_path") || strings.Contains(err.Error(), "query") {
 			t.Errorf("error = %v", err)
 		}
