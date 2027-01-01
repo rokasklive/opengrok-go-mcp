@@ -20,24 +20,19 @@
 
 ---
 
-Agent-oriented MCP server for searching, navigating, and reading code through
-OpenGrok.
+An MCP server that lets coding agents search, navigate, read and cite the code in
+your [OpenGrok](https://oracle.github.io/opengrok/), without cloning it.
 
-It turns OpenGrok into a safer code-intelligence surface for LLM agents:
+- **Search and read:** full text, symbols, references, file outlines, commit history and single line ranges.
+- **Citations:** results link to the file and line in OpenGrok, so you can check an answer.
+- **Honest results:** warnings say when a result is cut, heuristic or from an old copy of the code.
+- **Small replies:** pages, line limits and short formats keep the agent's context free.
+- **Only what works:** operations that your OpenGrok does not support are left out. If something is set up wrong, the agent can tell you what to fix.
+- **Private logins:** you log in on a page on your own computer. The AI does not see your password.
+- **Several servers:** use more than one OpenGrok from the same MCP server.
 
-- capability-gated tools that only appear when the backing OpenGrok feature works
-- paginated search and file reads with stable cursors
-- compact code search errors that point callers from `max_results` to `page_size`
-- source citations with file-level links and warnings when a fetched file no
-  longer contains the indexed line
-- warnings for broad, heuristic, truncated, or best-effort results (`warnings[]`
-  codes plus a legacy `warning` string in full responses)
-- automatic context expansion around search hits with explicit limits
-- full, compact, and experimental gateway tool surfaces for different agent styles
-
-> **Pre-1.0 note:** this MCP server is still evolving. Some tools, responses,
-> and configuration paths may be broken or change before a stable 1.0 release.
-> Please report issues on [GitHub](https://github.com/rokasklive/opengrok-go-mcp/issues).
+Coming from 0.7.1? Read [Upgrade from 0.7.1](CHANGELOG.md#upgrade-from-071) first. Before 1.0, tools, responses and settings can
+still change between versions. Please report problems on [GitHub](https://github.com/rokasklive/opengrok-go-mcp/issues).
 
 ## When To Use It
 
@@ -51,38 +46,88 @@ search plus ctags definitions, not a full semantic call graph or AST engine.
 For structural questions, use this server to find the right files and symbols,
 then verify relationships with language-aware tools when needed.
 
-## Client Setup
+## Setup
 
-**Required:** `OPENGROK_MCP_BASE_URL` — the address of your OpenGrok, as in the browser. On
-startup the server discovers projects, probes capabilities, and keeps only tools that
-work. If a setting is wrong or OpenGrok cannot be reached, the tools say why. A typical reverse-proxied instance needs nothing else.
+Install the plugin for Claude Code or Codex. It brings the server and teaches your agent how to search well. You need
+neither Go nor a configuration file. It works on macOS, Linux and Windows.
 
-Copy a block below, replace the URL, and restart the client. The `go run` and
-`go install` commands require Go 1.26.0 or later. Release binaries are built
-with the Go patch pinned in [`.go-version`](.go-version). The first
-`go run` downloads and compiles the server. If the client gives up waiting on a slow
-machine, restart it.
+**Claude Code**
 
-From v0.8.0 you can also save the address once for all clients:
+```bash
+claude plugin marketplace add rokasklive/non-human-resources
+claude plugin install opengrok@non-human-resources
+```
+
+**Codex**
+
+```bash
+codex plugin marketplace add rokasklive/non-human-resources
+codex plugin add opengrok@non-human-resources
+```
+
+Then:
+
+1. Start a new chat and say "Open my OpenGrok servers". A page opens in your browser.
+2. Add the address of your OpenGrok. The page asks for a login only if OpenGrok needs one.
+3. Ask something, such as "Use OpenGrok to find which projects use `RetryPolicy`."
+
+To add, change or remove servers later, say the same again, or use `/opengrok:servers` in Claude Code. If you set up
+`opengrok-go-mcp` by hand before, remove that entry from your client, so that the agent does not have the tools twice.
+For more, see the [plugin](https://github.com/rokasklive/non-human-resources/tree/main/plugins/opengrok).
+
+For Cursor, VS Code, OpenCode and containers, see [Setup Without The Plugin](#setup-without-the-plugin).
+
+## Tools
+
+| Tool | What an agent does with it |
+|---|---|
+| `opengrok_projects` | List projects, get an overview of one, list its files |
+| `opengrok_search` | Search code, file names and commit messages, and read around the hits in the same call |
+| `opengrok_symbols` | Find definitions, references and likely implementations, also across projects |
+| `opengrok_read` | Read a file, a range of lines, its outline, its history or blame |
+| `opengrok_servers` | Open the page where you manage your servers, if they are saved and not set in a variable |
+
+This is the default, compact surface. There is also a full one with one tool for each operation, and an experimental gateway.
+See [tool contracts](docs/tool-contracts.md) and [usage patterns](docs/agent-usage-patterns.md).
+
+## Benchmark
+
+The same coding agent answered the same 24 questions about real codebases with 0.7.1 and with 0.8.0, three times each.
+
+<img src="assets/benchmark-0.8.0.svg" alt="0.8.0 compared with 0.7.1, average per question: correct facts 96.4 and 95.9 percent, no proven difference. Input tokens 187 and 163 thousand, 13 percent less. Time 46 and 42 seconds, 10 percent less. Model cost 8.4 and 7.5 cents, 10 percent less. Data from the server 1.09 and 0.17 megabytes, 84 percent less." width="760" />
+
+- **Equally good answers for less:** the agent needed fewer steps and got smaller replies. Calls that failed fell from 18 to 3.
+- **Not better every time:** 4 of the 24 questions used more tokens, and the first call after a start is slower.
+
+This was one agent with one model, and the questions were also used while developing 0.8.0. It was measured
+shortly before the release. Expect other numbers with your
+code and client. The cost is an estimate from list prices.
+
+## Setup Without The Plugin
+
+Use this for other clients, for containers, or to choose the version yourself. `go run` needs Go 1.26.0 or later. The first
+run downloads and compiles the server, so if the client gives up waiting, restart it. Without Go, use the released binary below.
+
+**Required:** `OPENGROK_MCP_BASE_URL`, the address of your OpenGrok as you see it in the browser. At startup the server finds the
+projects and checks what your OpenGrok supports. A typical instance needs nothing else. Copy a block, replace the address, and restart the client.
+
+Or save the address once for all clients, and leave `OPENGROK_MCP_BASE_URL` out of the blocks:
 
 ```bash
 go run github.com/rokasklive/opengrok-go-mcp/cmd/opengrok-go-mcp@v0.8.0 setup https://your-opengrok-host/source
 ```
 
-It tests the connection, lists the projects and says what to change if something fails. Then
-leave `OPENGROK_MCP_BASE_URL` out of the blocks below. If OpenGrok requires a login, a page opens in your browser. With
-`--name work` you can save [several servers](docs/configuration.md#several-servers); see also
-[Settings File](docs/configuration.md#settings-file). The command `servers` opens a page to manage them.
+This tests the connection, lists the projects and says what to change if something fails. If OpenGrok requires a login, a page
+opens in your browser. With `--name work` you can save [several servers](docs/configuration.md#several-servers), and the command `servers`
+opens the [page to manage them](docs/configuration.md#page-for-servers).
 
-See [docs/configuration.md](docs/configuration.md) for every environment variable.
-
-<details open>
+<details>
 <summary><strong>Claude Code</strong></summary>
 
 ```bash
 claude mcp add opengrok --scope user \
-  -e OPENGROK_MCP_BASE_URL=https://your-opengrok-host/source/api/v1 \
-  -- go run github.com/rokasklive/opengrok-go-mcp/cmd/opengrok-go-mcp@v0.7.1
+  -e OPENGROK_MCP_BASE_URL=https://your-opengrok-host/source \
+  -- go run github.com/rokasklive/opengrok-go-mcp/cmd/opengrok-go-mcp@v0.8.0
 ```
 
 Or, to share it with a project, add this to `.mcp.json` in the project root:
@@ -95,10 +140,10 @@ Or, to share it with a project, add this to `.mcp.json` in the project root:
       "command": "go",
       "args": [
         "run",
-        "github.com/rokasklive/opengrok-go-mcp/cmd/opengrok-go-mcp@v0.7.1"
+        "github.com/rokasklive/opengrok-go-mcp/cmd/opengrok-go-mcp@v0.8.0"
       ],
       "env": {
-        "OPENGROK_MCP_BASE_URL": "https://your-opengrok-host/source/api/v1"
+        "OPENGROK_MCP_BASE_URL": "https://your-opengrok-host/source"
       }
     }
   }
@@ -112,8 +157,8 @@ Or, to share it with a project, add this to `.mcp.json` in the project root:
 
 ```bash
 codex mcp add opengrok \
-  --env OPENGROK_MCP_BASE_URL=https://your-opengrok-host/source/api/v1 \
-  -- go run github.com/rokasklive/opengrok-go-mcp/cmd/opengrok-go-mcp@v0.7.1
+  --env OPENGROK_MCP_BASE_URL=https://your-opengrok-host/source \
+  -- go run github.com/rokasklive/opengrok-go-mcp/cmd/opengrok-go-mcp@v0.8.0
 ```
 
 Or add this to `~/.codex/config.toml`, or to `.codex/config.toml` in a trusted project:
@@ -121,10 +166,10 @@ Or add this to `~/.codex/config.toml`, or to `.codex/config.toml` in a trusted p
 ```toml
 [mcp_servers.opengrok]
 command = "go"
-args = ["run", "github.com/rokasklive/opengrok-go-mcp/cmd/opengrok-go-mcp@v0.7.1"]
+args = ["run", "github.com/rokasklive/opengrok-go-mcp/cmd/opengrok-go-mcp@v0.8.0"]
 
 [mcp_servers.opengrok.env]
-OPENGROK_MCP_BASE_URL = "https://your-opengrok-host/source/api/v1"
+OPENGROK_MCP_BASE_URL = "https://your-opengrok-host/source"
 ```
 
 </details>
@@ -142,10 +187,10 @@ Add to `~/.cursor/mcp.json`, or to `.cursor/mcp.json` in the project root:
       "command": "go",
       "args": [
         "run",
-        "github.com/rokasklive/opengrok-go-mcp/cmd/opengrok-go-mcp@v0.7.1"
+        "github.com/rokasklive/opengrok-go-mcp/cmd/opengrok-go-mcp@v0.8.0"
       ],
       "env": {
-        "OPENGROK_MCP_BASE_URL": "https://your-opengrok-host/source/api/v1"
+        "OPENGROK_MCP_BASE_URL": "https://your-opengrok-host/source"
       }
     }
   }
@@ -167,10 +212,10 @@ Add to `.mcp.json` in the workspace root, or to `~/.copilot/mcp-config.json` for
       "command": "go",
       "args": [
         "run",
-        "github.com/rokasklive/opengrok-go-mcp/cmd/opengrok-go-mcp@v0.7.1"
+        "github.com/rokasklive/opengrok-go-mcp/cmd/opengrok-go-mcp@v0.8.0"
       ],
       "env": {
-        "OPENGROK_MCP_BASE_URL": "https://your-opengrok-host/source/api/v1"
+        "OPENGROK_MCP_BASE_URL": "https://your-opengrok-host/source"
       },
       "tools": ["*"]
     }
@@ -197,10 +242,10 @@ Add to `opencode.json` in the project root, or to `~/.config/opencode/opencode.j
         "command": [
           "go",
           "run",
-          "github.com/rokasklive/opengrok-go-mcp/cmd/opengrok-go-mcp@v0.7.1"
+          "github.com/rokasklive/opengrok-go-mcp/cmd/opengrok-go-mcp@v0.8.0"
         ],
         "environment": {
-          "OPENGROK_MCP_BASE_URL": "https://your-opengrok-host/source/api/v1"
+          "OPENGROK_MCP_BASE_URL": "https://your-opengrok-host/source"
         }
       }
     }
@@ -217,7 +262,7 @@ Download the archive for your OS and architecture from [GitHub Releases](https:/
 
 ```bash
 claude mcp add opengrok --scope user \
-  -e OPENGROK_MCP_BASE_URL=https://your-opengrok-host/source/api/v1 \
+  -e OPENGROK_MCP_BASE_URL=https://your-opengrok-host/source \
   -- /path/to/opengrok-go-mcp
 ```
 
@@ -240,7 +285,7 @@ Optional HTTP mode from a clone:
 
 ```bash
 OPENGROK_MCP_TRANSPORT=http \
-OPENGROK_MCP_BASE_URL=https://your-opengrok-host/source/api/v1 \
+OPENGROK_MCP_BASE_URL=https://your-opengrok-host/source \
 go run ./cmd/opengrok-go-mcp
 ```
 
@@ -248,13 +293,17 @@ MCP endpoint: `http://127.0.0.1:8765/mcp`
 
 </details>
 
-### Common environment variables
+### Common Environment Variables
+
+See [docs/configuration.md](docs/configuration.md) for all of them.
 
 | Variable | Required | When to set |
 |---|---|---|
-| `OPENGROK_MCP_BASE_URL` | **yes** | Address of the OpenGrok start page, such as `https://host/source`. `/api/v1` is added if missing |
+| `OPENGROK_MCP_BASE_URL` | yes, unless saved | Address of the OpenGrok start page, such as `https://host/source`. `/api/v1` is added if missing. Not needed if a server is saved |
 | `OPENGROK_MCP_API_TOKEN` | no | Login for OpenGrok, instead of the [login page](docs/configuration.md#login-page). Either `Bearer <token>` or `Basic <user>:<password>`. Never logged. |
 | `OPENGROK_MCP_DEFAULT_PROJECT` | no | Multiple projects and you want one implicit on calls that omit `project`. Auto-set when exactly one project is discovered. |
+
+### Login
 
 If OpenGrok requires a login, the first tool call gives you a link to a page on your computer. Log in there with your user
 name and password, or an API token; the AI does not see it. Tick "Remember" to keep the login in the credential store of your
@@ -302,7 +351,7 @@ Operational caveats:
 - Set `OPENGROK_MCP_CURSOR_SECRET` for shared deployments if cursor integrity
   matters.
 
-## Evaluation
+## Automated Checks
 
 Hermetic stdio evals in [`evals/`](evals/) run the real binary against a fake
 OpenGrok backend on every PR: MCP contract checks plus a token-economy
