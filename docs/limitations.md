@@ -341,7 +341,8 @@ change before a stable release.
   server cannot say which one has the code: it only knows their names. A client that ignores `tools/list_changed` does not see the
   field `server` until it is reconnected, and its calls return `SERVER_REQUIRED`.
 
-- **Saved servers are managed with commands and the settings file.** There is no page for them yet, and removing one means deleting its entry.
+- **The agent can only open the page for servers over stdio, in the browser of the computer that runs the MCP server.** In a remote session, run
+  `opengrok-go-mcp setup` or `login` there. If a system reports that a browser opened but it did not, the agent does not know.
 
 - **The login page takes a user name and password, or an API token.** Single sign-on in front of OpenGrok is not supported.
   In a container the page cannot be reached with stdio; use `OPENGROK_MCP_API_TOKEN`.

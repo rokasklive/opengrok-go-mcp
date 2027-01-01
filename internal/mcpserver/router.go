@@ -39,6 +39,8 @@ type router struct {
 	client *mcp.Server
 	// first offers a page to add a server while none is saved, or is nil.
 	first *startupGate
+	// manage opens the page for the saved servers in the browser, or is nil.
+	manage func() error
 
 	mu      sync.Mutex
 	servers []config.SavedServer
@@ -61,11 +63,12 @@ type OpenFunc func(entry config.SavedServer, saved *config.Saved, changed func()
 
 // NewRouter returns a server for the saved servers. cfg has the settings that
 // they share, and open connects to one of them. first offers the page that adds
-// the first server; it is nil if there is no such page.
-func NewRouter(cfg config.Config, version string, open OpenFunc, first Login) *mcp.Server {
+// the first server, and manage opens the page for all of them in the browser.
+// Both are nil if the user may be at another computer.
+func NewRouter(cfg config.Config, version string, open OpenFunc, first Login, manage func() error) *mcp.Server {
 	cfg = withAllTools(cfg)
 	r := &router{
-		cfg: cfg, open: open, all: &Runtime{}, runtimes: map[string]*savedRuntime{},
+		cfg: cfg, open: open, manage: manage, all: &Runtime{}, runtimes: map[string]*savedRuntime{},
 		client: mcp.NewServer(&mcp.Implementation{Name: "opengrok-go-mcp", Version: version}, nil),
 	}
 	if first != nil {
@@ -213,11 +216,15 @@ func (r *router) pick(name string, named bool) (runtime *savedRuntime, several b
 	asked := strings.ToLower(strings.TrimSpace(name))
 	i, err := config.FindServer(r.servers, asked)
 	if asked == "" || err != nil || i < 0 { // FindServer takes no name for the only server
+		page := "the command \"opengrok-go-mcp servers\""
+		if r.manage != nil {
+			page = "the tool " + serversTool
+		}
 		return nil, r.several, &ToolErrorBody{
 			ErrorCode: codeUnknownServer, Details: details,
 			Message: fmt.Sprintf("No OpenGrok server with the name %s is saved. Servers: %s.", strconv.Quote(name), names),
 			Suggestion: "Use one of these names. If it is unclear which one the user means, ask, and do not guess. " +
-				"The user can add a server on the page that the command \"opengrok-go-mcp servers\" opens, or with \"opengrok-go-mcp setup <address> --name <name>\"; no restart is needed.",
+				"The user can add a server on the page that " + page + " opens, or with the command \"opengrok-go-mcp setup <address> --name <name>\"; no restart is needed.",
 		}
 	}
 	return r.runtime(r.servers[i]), r.several, nil
@@ -226,7 +233,37 @@ func (r *router) pick(name string, named bool) (runtime *savedRuntime, several b
 // isLocalTool reports whether a tool never calls OpenGrok.
 func isLocalTool(name string) bool { return strings.HasPrefix(name, "memory_") }
 
-const discoverTool = "opengrok_discover"
+const (
+	discoverTool = "opengrok_discover"
+	serversTool  = "opengrok_servers"
+)
+
+func serversPageTool() *mcp.Tool {
+	no := false
+	return &mcp.Tool{
+		Name:        serversTool,
+		Description: "Open a page in the user's browser to add, change or remove OpenGrok servers, or to log in or out. Only if the user asks.",
+		InputSchema: map[string]any{"type": "object", "properties": map[string]any{}},
+		Annotations: &mcp.ToolAnnotations{DestructiveHint: &no},
+	}
+}
+
+// openServersPage does not return the link: whoever has it can change the
+// servers, and the agent reads texts that others wrote.
+func (r *router) openServersPage() (mcp.Result, error) {
+	if err := r.manage(); err != nil {
+		log.Printf("the page for the servers could not be opened: %v", err)
+		return structuredToolErrorBodyResult(ToolErrorBody{
+			ErrorCode:  CodeConfigInvalid,
+			Message:    "The page for the saved OpenGrok servers could not be opened in a browser on the computer where the OpenGrok MCP server runs.",
+			Suggestion: "Ask the user to run the command \"opengrok-go-mcp servers\" there. It opens the same page, or shows its link.",
+		})
+	}
+	return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{
+		Text: "The page for the saved OpenGrok servers is open in the browser on the computer where the OpenGrok MCP server runs. Tell the user to make the changes there. " +
+			"They count from the next call, without a restart.",
+	}}}, nil
+}
 
 func (r *router) middleware(next mcp.MethodHandler) mcp.MethodHandler {
 	return func(ctx context.Context, method string, req mcp.Request) (mcp.Result, error) {
@@ -242,10 +279,15 @@ func (r *router) middleware(next mcp.MethodHandler) mcp.MethodHandler {
 		case *mcp.ListToolsRequest, *mcp.ListResourcesRequest, *mcp.ListResourceTemplatesRequest:
 			source, servers := r.lists()
 			result, err := source.handle(ctx, method, req)
-			if err != nil || servers == nil {
-				return result, err
+			if err == nil && servers != nil {
+				result, err = forSeveral(result, servers)
 			}
-			return forSeveral(result, servers)
+			if list, ok := result.(*mcp.ListToolsResult); ok && err == nil && r.manage != nil && list.NextCursor == "" {
+				longer := *list
+				longer.Tools = append(slices.Clone(list.Tools), serversPageTool())
+				return &longer, nil
+			}
+			return result, err
 		}
 		result, err := next(ctx, method, req)
 		switch result := result.(type) {
@@ -285,13 +327,16 @@ func (r *router) instructions() string {
 		return text
 	}
 	text := severalInstructions(r.cfg, servers)
-	if r.first != nil { // the user is at the computer of this process
-		text += "\nTo add, change or remove an OpenGrok server, the user runs the command \"opengrok-go-mcp servers\", which opens a page."
+	if r.manage != nil {
+		text += "\nTo add, change or remove an OpenGrok server, call " + serversTool + " if the user asks for it. It opens a page in their browser."
 	}
 	return text
 }
 
 func (r *router) callTool(ctx context.Context, method string, req *mcp.CallToolRequest) (mcp.Result, error) {
+	if r.manage != nil && req.Params.Name == serversTool {
+		return r.openServersPage()
+	}
 	result, err, problem := r.tryTool(ctx, method, req)
 	if problem == nil {
 		return result, err

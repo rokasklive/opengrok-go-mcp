@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -406,7 +407,9 @@ func TestOneSavedServerLooksLikeAVariable(t *testing.T) {
 				seen := []string{search()} // first, so that the tools are final
 				_, read := call(t, session, tools.read, tools.wrap(map[string]any{"project": "platform", "file_path": "work.go"}))
 				_, wrong := call(t, session, tools.search, map[string]any{"querry": "x"})
-				list, _ := listed(t, session)
+				_, tools := listed(t, session)
+				delete(tools, "opengrok_servers") // only saved servers have a page
+				list, _ := json.Marshal(tools)
 				resources, err := session.ListResources(t.Context(), nil)
 				if err != nil {
 					t.Fatal(err)
@@ -420,7 +423,7 @@ func TestOneSavedServerLooksLikeAVariable(t *testing.T) {
 					t.Fatal(err)
 				}
 				rest, _ := json.Marshal([]any{session.InitializeResult(), resources, templates, content})
-				return append(seen, read, wrong, list, string(rest))
+				return append(seen, read, wrong, string(list), string(rest))
 			}
 			want, got := look(variable), look(saved)
 			for i := range want {
@@ -438,6 +441,77 @@ func TestOneSavedServerLooksLikeAVariable(t *testing.T) {
 				t.Errorf("a wrong name: %s", raw)
 			}
 		})
+	}
+}
+
+// The page for the servers opens in the browser of the user, and the agent does
+// not get its link, which is enough to change them.
+func TestAgentOpensTheServersPage(t *testing.T) {
+	const tool = "opengrok_servers"
+	for surface := range surfaces {
+		for count := range 3 {
+			t.Run(fmt.Sprint(surface, " with ", count), func(t *testing.T) {
+				setupHome(t)
+				for _, name := range []string{"zebra", "quokka"}[:count] {
+					saveServer(t, config.SavedServer{Name: name, Address: newRecordingOpenGrok(t, name).URL + "/source"})
+				}
+				var links []string
+				useBrowser(t, func(link string) { links = append(links, link) })
+				session := savedSession(t, func(cfg *config.Config) { cfg.ToolSurface = surface })
+				if _, tools := listed(t, session); tools[tool] == nil {
+					t.Fatal("the tool is not listed")
+				}
+				for range 2 {
+					result, err := session.CallTool(t.Context(), &mcp.CallToolParams{Name: tool})
+					if err != nil || result.IsError {
+						t.Fatal(result, err)
+					}
+					raw, _ := json.Marshal(result)
+					for _, link := range links {
+						parts := strings.Split(strings.Trim(link, "/"), "/")
+						if strings.Contains(string(raw), "127.0.0.1") || strings.Contains(string(raw), parts[len(parts)-1]) {
+							t.Errorf("the agent sees the link: %s", raw)
+						}
+					}
+				}
+				if len(links) != 2 || links[0] != links[1] {
+					t.Fatalf("opened %v, want the same page twice", links)
+				}
+				response, err := http.Get(links[0])
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer response.Body.Close()
+				page, _ := io.ReadAll(response.Body)
+				if response.StatusCode != http.StatusOK || strings.Contains(string(page), "zebra") != (count > 0) || strings.Contains(string(page), "quokka") != (count > 1) {
+					t.Errorf("%d: %s", response.StatusCode, page)
+				}
+			})
+		}
+	}
+}
+
+func TestServersPageWithoutABrowser(t *testing.T) {
+	setupHome(t)
+	before := openBrowser
+	t.Cleanup(func() { openBrowser = before })
+	openBrowser = func(string) error { return errors.New("no browser") }
+	body, raw := call(t, savedSession(t, nil), "opengrok_servers", nil)
+	if body.ErrorCode != "CONFIG_INVALID" || !strings.Contains(raw, "opengrok-go-mcp servers") || strings.Contains(raw, "127.0.0.1") {
+		t.Error(raw)
+	}
+}
+
+// Over HTTP the user may be at another computer.
+func TestNoServersPageOverHTTP(t *testing.T) {
+	setupHome(t)
+	useBrowser(t, func(string) { t.Error("a page was opened") })
+	session := savedSession(t, func(cfg *config.Config) { cfg.Transport = config.TransportHTTP })
+	if _, tools := listed(t, session); tools["opengrok_servers"] != nil {
+		t.Error("the tool is listed")
+	}
+	if result, err := session.CallTool(t.Context(), &mcp.CallToolParams{Name: "opengrok_servers"}); err == nil && !result.IsError {
+		t.Error("the tool can be called")
 	}
 }
 
@@ -461,7 +535,7 @@ func TestServersChangeWhileAClientIsConnected(t *testing.T) {
 	if body, raw := searchCompact(t, session); body.ErrorCode != "CONFIG_INVALID" || !strings.Contains(raw, "opengrok-go-mcp setup") || !strings.Contains(raw, "no restart is needed") {
 		t.Fatalf("no server: %s", raw)
 	}
-	if _, tools := listed(t, session); len(tools) != 4 {
+	if _, tools := listed(t, session); len(tools) != 5 {
 		t.Errorf("tools without a server: %d", len(tools))
 	}
 	work, oss := newRecordingOpenGrok(t, "work"), newRecordingOpenGrok(t, "oss")
@@ -481,7 +555,7 @@ func TestServersChangeWhileAClientIsConnected(t *testing.T) {
 	}
 	wantNotice()
 	list, tools := listed(t, session)
-	if len(tools) != 4 || strings.Count(list, "work, oss") != 4 {
+	if len(tools) != 5 || strings.Count(list, "work, oss") != 4 {
 		t.Errorf("two servers: %s", list)
 	}
 
@@ -766,12 +840,16 @@ func TestToolDefinitionsForTwoServersStaySmall(t *testing.T) {
 		saveServer(t, config.SavedServer{Name: name, Address: "https://opengrok.invalid/" + name})
 	}
 	list, tools := listed(t, savedSession(t, nil))
-	if len(list) > 22_500 {
-		t.Errorf("compact tool definitions take %d bytes, more than the budget of 22500", len(list))
+	if len(list) > 22_800 {
+		t.Errorf("compact tool definitions take %d bytes, more than the budget of 22800", len(list))
 	}
 	if !strings.Contains(list, "A server can lack some.") || strings.Contains(list, "Discriminator") {
 		t.Error("the operations are described as if every server had them")
 	}
+	if tools["opengrok_servers"] == nil {
+		t.Error("no tool for the page")
+	}
+	delete(tools, "opengrok_servers") // it is for all servers
 	for name, tool := range tools {
 		var schema struct {
 			Properties map[string]any
