@@ -213,7 +213,16 @@ func (s *Service) fileError(ctx context.Context, project, path string, err error
 	switch mapped := mapToolError(err); mapped.ErrorCode {
 	case codeFileNotFound:
 		var status *opengrok.StatusError
-		if path == "" || !errors.As(err, &status) {
+		if !errors.As(err, &status) {
+			return &Error{Code: mapped.ErrorCode, Message: mapped.Message}
+		}
+		if path == "" {
+			if status.Path == "/history" {
+				return &Error{
+					Code:    mapped.ErrorCode,
+					Message: fmt.Sprintf("OpenGrok has no history for project %s. The project may not exist, or the server may not offer history.", project),
+				}
+			}
 			return &Error{Code: mapped.ErrorCode, Message: mapped.Message}
 		}
 		message := fmt.Sprintf("OpenGrok has no file %s in its copy of %s, or it is a directory.", path, project)
