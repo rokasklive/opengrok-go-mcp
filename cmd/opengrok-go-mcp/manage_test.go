@@ -7,9 +7,11 @@ import (
 	"context"
 	"encoding/base64"
 	"errors"
+	"fmt"
 	"html"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"regexp"
 	"strings"
@@ -188,6 +190,81 @@ func TestManagedLogins(t *testing.T) {
 	keyring.MockInit()
 	_, page = m.send(t, "retry", nil)
 	has(t, page, "The unused logins are deleted.")
+}
+
+// The page says what it did not do.
+func TestManagerTellsTheTruth(t *testing.T) {
+	work, oss := workAndOSS(t)
+	m := openTestManager(t, false)
+	entry := func() config.SavedServer { return servers(t)[0] }
+	m.send(t, "login", formFor(entry(), "token", "for-work"))
+
+	work.require("Bearer another")
+	m.send(t, "test", formFor(entry()))
+	_, page := m.send(t, "test", formFor(entry()))
+	if has(t, page, "was not tested again"); strings.Contains(page, "Tested work.") {
+		t.Error("says that it was tested")
+	}
+
+	// A login that is entered with the settings as they were is used.
+	before := entry().Login
+	m.send(t, "save", formFor(entry(), "asked", "yes", "token", "another"))
+	if entry().Login == before {
+		t.Error("the entered login was ignored")
+	}
+
+	// Replaced logins that cannot be deleted are reported, and so is the lost one of HTTP mode.
+	editServers(t, func(servers []config.SavedServer) []config.SavedServer {
+		servers[0].HTTPLogin = "SHARED"
+		return servers
+	})
+	oss.require("")
+	keyring.MockInitWithError(errors.New("locked"))
+	_, page = m.send(t, "save", formFor(entry(), "address", oss.URL+"/source"))
+	has(t, page, "The login for HTTP mode was for the old address too", "2 logins that are not used any more are")
+
+	// The store can work again later.
+	editServers(t, func(servers []config.SavedServer) []config.SavedServer {
+		servers[0].Login = "OTHER"
+		return servers
+	})
+	_, page = m.get(t, "")
+	has(t, page, "could not be read")
+	keyring.MockInit()
+	_, page = m.get(t, "")
+	has(t, page, "missing from the credential store")
+}
+
+func TestLoginPageOfTheManagerExplainsFailures(t *testing.T) {
+	setupHome(t)
+	keyring.MockInit()
+	broken := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		if conn, _, err := http.NewResponseController(w).Hijack(); err == nil {
+			fmt.Fprint(conn, "nonsense\r\n\r\n")
+			conn.Close()
+		}
+	}))
+	defer broken.Close()
+	entry := saveServer(t, config.SavedServer{Name: "work", Address: broken.URL + "/source"})
+	var out bytes.Buffer
+	m := openTestManager(t, false)
+	m.out = &out
+	_, page := m.send(t, "login", formFor(entry, "token", "for-work"))
+	has(t, page, "the terminal has the details")
+	if out.Len() == 0 || strings.Contains(out.String(), "for-work") {
+		t.Errorf("the terminal has %q", out.String())
+	}
+}
+
+func TestFirstServerPageTellsLimits(t *testing.T) {
+	setupHome(t)
+	m := openTestManager(t, true)
+	answer := httptest.NewRecorder()
+	server := config.SavedServer{Name: "work", Address: "https://opengrok.example.com/source"}
+	resolved := config.Config{OpenGrokAPIBaseURL: "https://opengrok.example.com/source/api/v1", Projects: []string{"platform"}}
+	resolved.Capabilities.Refused = []string{"list_files"}
+	m.put(answer, httptest.NewRequest("POST", "/save", nil), server, config.SavedServer{}, resolved, "", func(problem string) { t.Error(problem) })
+	has(t, answer.Body.String(), "It works.", "Missing or limited without a login: file lists")
 }
 
 // Forms of a page that is older than the settings change and send nothing.

@@ -209,7 +209,10 @@ func (m *manager) post(w http.ResponseWriter, r *http.Request, action string, se
 	case "save":
 		m.save(w, r, entry, servers)
 	case "test":
-		m.test(entry)
+		if !m.test(entry) {
+			m.back(w, r, entry.Name+" was not tested again, because OpenGrok rejected its login and repeated failures can lock the account. Log in first.")
+			return
+		}
 		m.back(w, r, "Tested "+entry.Name+".")
 	case "login":
 		m.login(w, r, entry)
@@ -244,6 +247,7 @@ func (m *manager) list(w http.ResponseWriter, status int, servers []config.Saved
 	if problem == "" {
 		page.Notice, m.notice = m.notice, ""
 	}
+	m.storeErr = nil // it can work again, for example once it is unlocked
 	for _, server := range servers {
 		row := login.ServerRow{ID: server.ID, Seen: fingerprint(server), Name: server.Name, Address: server.Address, Project: server.DefaultProject,
 			Login: m.kind(server), Status: "Not tested", HasLogin: server.Login != "", HasHTTPLogin: server.HTTPLogin != ""}
@@ -354,10 +358,10 @@ func (m *manager) login(w http.ResponseWriter, r *http.Request, entry config.Sav
 		again(errors.New(m.explain(err)))
 		return
 	}
-	resolved, err := tryLogin(cfg, httpClient, header)
+	resolved, err := m.quietly(func() (config.Config, error) { return tryLogin(cfg, httpClient, header) })
 	if err != nil {
 		if !m.failed(w) {
-			again(err)
+			again(errors.New(m.explain(err)))
 		}
 		return
 	}
@@ -371,6 +375,7 @@ func (m *manager) login(w http.ResponseWriter, r *http.Request, entry config.Sav
 		again(fmt.Errorf("The login works, but it could not be saved: %w.", err))
 		return
 	}
+	m.discard(entry, entry.Login, false) // again if that failed, to tell the user
 	entry.Login = name
 	m.remember(name, header)
 	m.works(entry, resolved)
@@ -413,13 +418,13 @@ func (m *manager) save(w http.ResponseWriter, r *http.Request, entry config.Save
 		again("Give the full path of the certificate file.")
 		return
 	}
+	entered := value("username") != "" || r.PostForm.Get("password") != "" || value("token") != ""
 	renamed := entry
-	if renamed.Name = server.Name; entry.ID != "" && server == withoutIDs(renamed) {
+	if renamed.Name = server.Name; entry.ID != "" && !entered && server == withoutIDs(renamed) {
 		m.put(w, r, renamed, entry, config.Config{}, "", again) // nothing to test
 		return
 	}
 
-	entered := value("username") != "" || r.PostForm.Get("password") != "" || value("token") != ""
 	header := ""
 	if entered {
 		var err error
@@ -444,9 +449,9 @@ func (m *manager) save(w http.ResponseWriter, r *http.Request, entry config.Save
 	}
 	var resolved config.Config
 	if entered {
-		if resolved, err = tryLogin(cfg, httpClient, header); err != nil {
+		if resolved, err = m.quietly(func() (config.Config, error) { return tryLogin(cfg, httpClient, header) }); err != nil {
 			if !m.failed(w) {
-				again(err.Error())
+				again(m.explain(err))
 			}
 			return
 		}
@@ -496,6 +501,13 @@ func (m *manager) put(w http.ResponseWriter, r *http.Request, server, entry conf
 	} else {
 		m.works(saved, resolved)
 	}
+	// Try those again that could not be deleted, and tell the user if that fails.
+	if entry.Login != saved.Login {
+		m.discard(entry, entry.Login, false)
+	}
+	if entry.HTTPLogin != saved.HTTPLogin {
+		m.discard(entry, entry.HTTPLogin, true)
+	}
 	switch {
 	case loginErr != nil:
 		notice += " The login could not be saved in the credential store, so your AI client asks for it again."
@@ -504,8 +516,14 @@ func (m *manager) put(w http.ResponseWriter, r *http.Request, server, entry conf
 	case entry.Login != "" && saved.Login == "":
 		notice += " Its login was for the old address, so it is not used any more."
 	}
+	if entry.HTTPLogin != "" && saved.HTTPLogin == "" {
+		notice += " The login for HTTP mode was for the old address too. To set a new one, run: opengrok-go-mcp login " + saved.Name + " --http"
+	}
 	if m.first {
-		login.RenderServers(w, http.StatusOK, login.ServersPage{View: "added", Notice: notice + " It works."})
+		if notice += " It works."; len(resolved.Capabilities.Refused) > 0 {
+			notice += " " + m.tested[saved.ID].text
+		}
+		login.RenderServers(w, http.StatusOK, login.ServersPage{View: "added", Notice: notice})
 		m.site.Close()
 		return
 	}
@@ -538,9 +556,10 @@ func (m *manager) works(server config.SavedServer, resolved config.Config) {
 	m.tested[server.ID] = testResult{seen: fingerprint(server), works: true, text: strings.TrimSpace(text)}
 }
 
-func (m *manager) test(entry config.SavedServer) {
+// test returns false if the login was rejected before, and then sends nothing.
+func (m *manager) test(entry config.SavedServer) bool {
 	if old := m.tested[entry.ID]; old.rejected && old.seen == fingerprint(entry) {
-		return // sending it again can lock the account
+		return false // sending it again can lock the account
 	}
 	result := testResult{seen: fingerprint(entry)}
 	cfg, httpClient, err := newTest(entry, entry)
@@ -548,7 +567,7 @@ func (m *manager) test(entry config.SavedServer) {
 		var resolved config.Config
 		if resolved, err = m.quietly(func() (config.Config, error) { return runTest(cfg, httpClient) }); err == nil {
 			m.works(entry, resolved)
-			return
+			return true
 		}
 	}
 	switch {
@@ -562,6 +581,7 @@ func (m *manager) test(entry config.SavedServer) {
 		result.text = m.explain(err)
 	}
 	m.tested[entry.ID] = result
+	return true
 }
 
 // quietly runs a test and shows its log only if the error refers to it.

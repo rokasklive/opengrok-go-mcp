@@ -112,8 +112,8 @@ A client that does not update its list of tools must be reconnected after the se
 remove them, and log in and out of each.
 
 - A new or changed server is tested first and saved only if it works. If it needs a login, the page asks for it. A new name alone is saved without a test.
-- The page shows the kind of each login, never the login itself. Removing a server deletes its logins. If the credential store
-  refuses that, the page says so and can try again.
+- The page shows the kind of each login, never the login itself. Logins that are replaced or whose server is removed are
+  deleted. If the credential store refuses that, the page says so and can try again.
 - If a server was changed elsewhere in the meantime, the page changes and sends nothing, and shows how it is now.
 - It is only reachable from this computer and only with its link, which has a random code. Anyone who has the link can change the servers,
   so do not pass it on. The page closes with **Done**, with Ctrl+C in the terminal, after 30 minutes without use, or after 5 failed logins in a row.
